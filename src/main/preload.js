@@ -1,0 +1,49 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+function subscribe(channel, callback) {
+  const handler = (_event, payload) => callback(payload);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
+contextBridge.exposeInMainWorld('desktop', {
+  isDesktop: true,
+  platform: process.platform,
+
+  // Clipboard & links
+  writeClipboard: (text) => ipcRenderer.invoke('clipboard:write', String(text ?? '')),
+  openExternal: (url) => ipcRenderer.invoke('shell:open-external', String(url ?? '')),
+
+  // Window chrome
+  minimize: () => ipcRenderer.invoke('window:minimize'),
+  toggleMaximize: () => ipcRenderer.invoke('window:toggle-maximize'),
+  close: () => ipcRenderer.invoke('window:close'),
+  isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
+  onMaximizeChange: (callback) => subscribe('window:maximized', callback),
+
+  // Workspace persistence
+  loadState: () => ipcRenderer.invoke('state:load'),
+  saveState: (state) => ipcRenderer.invoke('state:save', state),
+
+  // Native file save (exports)
+  saveFile: (options) => ipcRenderer.invoke('file:save', options),
+  pickFolder: (options) => ipcRenderer.invoke('dialog:pick-folder', options),
+  openPath: (target) => ipcRenderer.invoke('shell:open-path', String(target ?? '')),
+
+  // API tester proxy (avoids CORS and keeps sockets in the main process)
+  request: (options) => ipcRenderer.invoke('api:request', options),
+
+  // Application menu commands
+  onMenuCommand: (callback) => subscribe('menu:command', callback),
+
+  // Auto-update
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  downloadUpdate: () => ipcRenderer.invoke('update:download'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
+  updateStatus: () => ipcRenderer.invoke('update:current-status'),
+  onUpdateStatus: (callback) => subscribe('update:status', callback),
+
+  appInfo: () => ipcRenderer.invoke('app:info'),
+});

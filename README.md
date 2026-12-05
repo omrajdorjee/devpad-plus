@@ -1,0 +1,301 @@
+# DevPad++
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build--distribute)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+
+**DevPad++** is an open-source desktop smart-notes workspace for developer projects. It keeps
+credentials, links, shell commands, environment variables, code snippets and an HTTP client in
+one Notepad++-style window — with masked secrets, one-click copy, search, filters, tab actions,
+a configurable save folder and auto-updates.
+
+It started as a high-fidelity port of the DevPad++ HTML design and now ships with a fully generic
+example workspace (`example.md`) that you can replace with your own notes.
+
+![DevPad++ example workspace](docs/screenshot.png)
+
+_Settings page — save folder, behaviour toggles, update status and version info:_
+
+![DevPad++ settings](docs/settings.png)
+
+---
+
+## Table of contents
+
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Quick start](#quick-start)
+- [Using the app](#using-the-app)
+- [Data, privacy and security](#data-privacy-and-security)
+- [Build & distribute](#build--distribute)
+- [Managing updates](#managing-updates)
+- [Project structure](#project-structure)
+- [Architecture](#architecture)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Features
+
+### Workspace
+
+- **Tabbed notes** with a project outline, workspace file list and status bar.
+- **Tab actions** on right-click: Close, Close others, Close to the right, Duplicate, Rename,
+  Export note and Delete note (with confirmation). A hover ✕ is available on every tab.
+- **New smart note** — paste raw Notepad++ text and it is parsed into sections and rows.
+- **Raw notepad mode** — edit the underlying text; “Rebuild smart view” re-parses it.
+- **Drag to reorder** sections; the outline follows the new order.
+
+### Smart tokens
+
+| Token | What you can do |
+| --- | --- |
+| Credentials | Copy email/password, reveal masked password, open the portal link |
+| Links | Open the URL in your browser, copy it, delete with confirm |
+| Commands / SSH | Copy the command, delete with confirm |
+| Environment variables | Add, filter STAGING/PROD, reveal, copy, export `.env`, delete |
+| Code snippets | Tag filters, syntax highlighting, copy, delete |
+| API tester | Choose method, edit headers, send requests, inspect status/latency/size/JSON |
+| Notes / checklist | Check off QA items, copy text, delete |
+
+- **Search** (`Ctrl+K`) filters rows live; chips filter by token type and environment.
+- **Copy** uses the native clipboard and shows a toast; password values stay masked until revealed.
+- **Export** note or `.env` through a native save dialog; files default to the configured folder.
+
+### Desktop integration
+
+- Frameless window with custom minimize/maximize/close controls, app icon and remembered bounds.
+- Native menu with keyboard shortcuts, native file/folder dialogs and an external-browser link
+  handler.
+- Local JSON persistence for notes, order, settings, env vars and window state.
+- Auto-update support through `electron-updater` and GitHub Releases (or any generic HTTPS feed).
+- Offline: Tailwind is compiled locally and all fonts (Outfit, Geist, Geist Mono, Material
+  Symbols) are bundled.
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Shell | Electron 45 (main + sandboxed renderer, `contextIsolation`) |
+| UI | Plain JavaScript + HTML, Tailwind CSS 3 (precompiled), Material Symbols |
+| Fonts | Outfit, Geist, Geist Mono — bundled woff2 subsets |
+| Persistence | Atomic JSON files in Electron `userData` |
+| Packaging | electron-builder → NSIS installer + portable `.exe` |
+| Updates | electron-updater (GitHub Releases or generic feed) |
+| CI/CD | GitHub Actions (CI packaging + tagged releases) |
+
+## Quick start
+
+**Prerequisites:** Node.js 20 or newer and npm. Git is optional (needed to clone/contribute).
+
+```powershell
+git clone https://github.com/omrajdorjee/devpad-plus.git
+cd devpad-plus
+npm install
+npm start
+```
+
+`npm start` compiles Tailwind automatically (`prestart`) and launches the app. The first run
+downloads the Electron binary, so it can take a minute.
+
+Other scripts:
+
+| Script | Purpose |
+| --- | --- |
+| `npm run build:css` | Compile `styles/input.css` → `styles/app.css` |
+| `npm run watch:css` | Rebuild CSS while editing markup |
+| `npm run dev` | Launch Electron with DevTools opened |
+| `npm run fonts` | Re-download the bundled web fonts (needs internet) |
+| `npm run dist` | Build the Windows NSIS installer |
+| `npm run dist:portable` | Build a single portable `.exe` |
+| `npm run dist:all` | Build installer + portable `.exe` |
+| `npm run dist:dir` | Unpacked build in `release/win-unpacked` (quick test) |
+| `npm run release` | Build the installer plus `latest.yml` for the update feed |
+
+## Using the app
+
+### Tabs and notes
+
+- **example.md** is the smart editor; `config.env`, `workflows.md`, `commands.txt` and
+  `snippets.lib` show the document and snippet-library views.
+- **New note** (`Ctrl+N`) opens a dialog: give it a filename, paste raw text, and DevPad++ creates
+  a tab with parsed sections. Recognised patterns: `## headings`, URLs, labels ending in `:`,
+  emails followed by `Password - …`, `KEY=value`, shell commands and plain notes.
+- **Right-click a tab** for close/duplicate/rename/export/delete. Deleting asks for confirmation
+  (configurable in Settings).
+- Closing the last tab opens a fresh blank note.
+
+### Search, filters and deletion
+
+- `Ctrl+K` focuses the global search; matching rows stay visible and empty sections hide.
+- Filter chips: All, Credentials, Links, Commands, Env & SSH, Snippets, API.
+- Env rows can be filtered by STAGING/PROD; snippets by tag; the library by language.
+- Hover a row or section header for its trash button. Delete prompts unless you turn
+  “Confirm before deleting” off in Settings.
+
+### Environment variables and exports
+
+- **Environment Variables Manager**: add variables inline, choose STAGING or PROD, reveal/copy
+  values, delete them, and export the visible scope as a `.env` file.
+- **Export .env** shows the generated content first; **Copy .env** copies it, **Save file…** writes
+  it through a native dialog using Settings → Default save folder.
+- **Export note** (tab menu or `Ctrl+Shift+S`) saves Markdown/text for the current tab.
+
+### API tester
+
+- Enter method, URL and headers, then **Send**. Requests execute in the Electron main process, so
+  there is no browser CORS restriction.
+- Responses show status, latency, size and pretty-printed JSON (Copy JSON is available).
+- Requests time out after 20 s and response bodies are capped at 1 MB.
+- **Copy cURL** builds a ready-to-run command from the current form.
+
+### Settings (`Ctrl+,`)
+
+- **Default save folder** — native folder picker; used by `.env` and note exports. Clear it to be
+  asked every time. The display shows `%APPDATA%`/`~` instead of your full home path.
+- **App data folder** — shows where `workspace.json` lives and opens it in the file manager.
+- **Confirm before deleting** and **Reopen the last note on launch** toggles (persisted).
+- **Updates** — current version, update status, Check / Download / Restart & install.
+- **Reset example data** restores the built-in workspace while keeping your settings.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+K` | Focus global search |
+| `Ctrl+N` | New smart note |
+| `Ctrl+S` | Save workspace |
+| `Ctrl+E` | Toggle raw notepad / smart editor |
+| `Ctrl+Shift+E` | Open `.env` export |
+| `Ctrl+Shift+S` | Export the current note |
+| `Ctrl+,` | Open Settings |
+| `Ctrl+W` | Close the app window |
+| `Esc` | Close the open dialog or menu |
+
+## Data, privacy and security
+
+All notes, settings and secrets are stored locally as plain JSON:
+
+| OS | Location |
+| --- | --- |
+| Windows | `%APPDATA%\DevPad++\workspace.json` |
+| macOS | `~/Library/Application Support/DevPad++/workspace.json` |
+| Linux | `~/.config/DevPad++/workspace.json` |
+
+Passwords are **masked only in the UI**. Anyone with access to your user profile can read the
+file, so use full-disk encryption and avoid storing secrets you would not keep in a local notes
+file. Window bounds live next to it in `window-state.json`.
+
+Security model:
+
+- Sandboxed renderer with `contextIsolation: true`, no Node integration and a strict CSP.
+- Narrow preload bridge (`window.desktop`); IPC handlers validate the sender.
+- Links open in the OS browser and only `http(s)`/`mailto` are allowed.
+- Save/open operations require native dialogs or absolute paths.
+- Updates are fetched over HTTPS feeds and installed only on user action.
+
+See [SECURITY.md](SECURITY.md) for reporting vulnerabilities and the full policy.
+
+## Build & distribute
+
+Windows targets are configured out of the box:
+
+```powershell
+npm run dist            # release\DevPad++-Setup-<version>.exe (~117 MB)
+npm run dist:portable   # release\DevPad++-Portable-<version>.exe (~106 MB)
+npm run dist:all        # both
+npm run dist:dir        # release\win-unpacked\DevPad++.exe (no installer)
+```
+
+The `build` block in [package.json](package.json) controls the app id, icon, NSIS options and
+publish provider. Builds are **unsigned** by default, so Windows SmartScreen warns on first run.
+To sign, provide a certificate through `CSC_LINK` + `CSC_KEY_PASSWORD` (or `win.certificateFile`
+and `win.certificatePassword` in the build config).
+
+macOS and Linux targets are not configured yet; add `mac`/`linux` targets and platform icons to
+the `build` block to produce `.dmg`/`.AppImage`/`.deb` artifacts.
+
+### CI and releases
+
+- `.github/workflows/ci.yml` packages the app on every push/PR and uploads the unpacked build.
+- `.github/workflows/release.yml` runs on `v*` tags, checks that the tag matches
+  `package.json`, builds the NSIS installer, verifies that `latest.yml` references the uploaded
+  file name, and creates a single GitHub release with the installer, `.blockmap` and `latest.yml`
+  using `gh release create` (not electron-builder's publisher, which can split assets across
+  duplicate releases).
+
+## Managing updates
+
+The app uses **electron-updater** with the NSIS installer. Updates are checked against the feed
+configured in `build.publish` (GitHub Releases by default for this repository); automatic checks
+only run when a real feed is configured. Settings → Updates and Help → Check for updates… expose
+the manual flow:
+
+1. **Check** → “Version X is available.”
+2. **Download update** → progress bar.
+3. **Restart & install** → quits and installs the new version.
+
+### Publishing a new version
+
+```powershell
+npm version patch        # bumps package.json + creates a git tag
+git push --follow-tags   # triggers the Release workflow
+```
+
+The workflow publishes the installer to GitHub Releases using the update-safe asset name
+`devpad-plus-setup-<version>.exe` (GitHub rewrites spaces and special characters), attaches the
+matching `.blockmap` for differential downloads, and uploads `latest.yml`. Local builds keep the
+friendlier `DevPad++-Setup-<version>.exe` name. If you publish by hand, upload the installer under
+the safe name that `latest.yml` references — mismatched names make update checks fail.
+
+Installed apps detect the new version on their next check; portable builds never auto-update.
+
+### Using a different feed
+
+Edit the `build.publish` block in `package.json`:
+
+```jsonc
+// Static HTTPS host
+"publish": [{ "provider": "generic", "url": "https://updates.example.com/devpad" }]
+```
+
+Upload the setup `.exe`, `.blockmap` and `latest.yml` to that URL on each release. You can also
+override the feed at runtime with the `DEV_PAD_UPDATE_URL` environment variable — handy for
+testing against a local HTTP server. Update checks require an installed NSIS build; the portable
+exe and dev mode report that updates are only available in the installed app.
+
+## Project structure
+
+```
+.github/workflows/   CI + tagged release automation
+build/               App icon
+docs/                Screenshots + architecture notes
+scripts/             Font fetcher
+src/main/            Electron main process, preload bridge, JSON store
+src/renderer/        HTML shell, workspace model, UI logic, Tailwind CSS, bundled fonts
+tailwind.config.js   Design tokens from the original design
+```
+
+## Architecture
+
+A short tour is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): process boundaries, workspace
+schema, IPC surface, persistence, parsing rules, update flow and packaging.
+
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for the development
+setup, coding conventions, adding new token types and the manual test checklist. Bug reports and
+feature ideas can be filed in the
+[issue tracker](https://github.com/omrajdorjee/devpad-plus/issues).
+
+## License
+
+Released under the [MIT License](LICENSE). © 2026 DevPad++ contributors.
+
+## Acknowledgements
+
+- The original DevPad++ HTML design that defined the layout and design tokens.
+- [Electron](https://www.electronjs.org/), [Tailwind CSS](https://tailwindcss.com/),
+  [electron-builder](https://www.electron.build/) and
+  [electron-updater](https://www.electron.build/auto-update).
+- Outfit, Geist and Material Symbols fonts, bundled for offline use.

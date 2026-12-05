@@ -1,0 +1,601 @@
+'use strict';
+
+const path = require('node:path');
+const fs = require('node:fs');
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  dialog,
+  ipcMain,
+  clipboard,
+  shell,
+  net,
+  screen,
+} = require('electron');
+const { autoUpdater } = require('electron-updater');
+const { JsonStore } = require('./store');
+
+const isDev = process.argv.includes('--dev');
+const RENDERER_HTML = path.join(__dirname, '..', 'renderer', 'index.html');
+const MAX_STATE_BYTES = 8 * 1024 * 1024;
+const MAX_RESPONSE_BYTES = 1024 * 1024;
+
+/** @type {BrowserWindow | null} */
+let mainWindow = null;
+/** @type {JsonStore | null} */
+let workspaceStore = null;
+/** @type {JsonStore | null} */
+let windowStore = null;
+
+let updaterReady = false;
+let lastUpdateStatus = {
+  state: 'idle',
+  message: app.isPackaged
+    ? 'Updates are checked against the feed configured for this build.'
+    : 'Update checks are available in the installed desktop app.',
+};
+
+app.setAppUserModelId('com.devpadplus.app');
+
+// Packaged apps can be launched without a console; ignore writes to a broken pipe.
+process.stdout?.on('error', () => {});
+process.stderr?.on('error', () => {});
+
+function sendUpdateStatus(status) {
+  lastUpdateStatus = { ...lastUpdateStatus, ...status };
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('update:status', lastUpdateStatus);
+  }
+}
+
+/** True when a real update feed is configured (env override or non-placeholder app-update.yml). */
+function updaterConfigured() {
+  if (process.env.DEV_PAD_UPDATE_URL) return true;
+  try {
+    const config = fs.readFileSync(path.join(process.resourcesPath, 'app-update.yml'), 'utf8');
+    return !config.includes('updates.example.com');
+  } catch {
+    return false;
+  }
+}
+
+function configureUpdater() {
+  if (updaterReady) return;
+  updaterReady = true;
+
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowPrerelease = false;
+  // Avoid console writes (a closed stdout pipe can crash the main process with EPIPE).
+  autoUpdater.logger = { info() {}, warn() {}, error() {}, debug() {} };
+
+  const feedUrl = process.env.DEV_PAD_UPDATE_URL;
+  if (feedUrl && /^https?:\/\//i.test(feedUrl)) {
+    // A runtime feed override also needs its own update config (portable/unpacked builds
+    // may not ship resources/app-update.yml, and the downloader reads it for its cache dir).
+    try {
+      const configPath = path.join(app.getPath('userData'), 'devpad-update-feed.yml');
+      fs.mkdirSync(path.dirname(configPath), { recursive: true });
+      fs.writeFileSync(
+        configPath,
+        `provider: generic\nurl: ${feedUrl}\nupdaterCacheDirName: devpad-plus-updater\n`,
+        'utf8'
+      );
+      autoUpdater.updateConfigPath = configPath;
+    } catch {
+      /* fall back to the packaged app-update.yml */
+    }
+    autoUpdater.setFeedURL({ provider: 'generic', url: feedUrl });
+  }
+
+  autoUpdater.on('checking-for-update', () =>
+    sendUpdateStatus({ state: 'checking', message: 'Checking for updates…' })
+  );
+  autoUpdater.on('update-available', (info) =>
+    sendUpdateStatus({
+      state: 'available',
+      version: info.version,
+      message: `Version ${info.version} is available.`,
+    })
+  );
+  autoUpdater.on('update-not-available', () =>
+    sendUpdateStatus({
+      state: 'current',
+      version: app.getVersion(),
+      message: 'You are on the latest version.',
+    })
+  );
+  autoUpdater.on('download-progress', (progress) => {
+    const percent = Math.round(progress.percent || 0);
+    sendUpdateStatus({ state: 'downloading', percent, message: `Downloading update… ${percent}%` });
+  });
+  autoUpdater.on('update-downloaded', (info) =>
+    sendUpdateStatus({
+      state: 'downloaded',
+      version: info.version,
+      message: `Version ${info.version} is ready to install.`,
+    })
+  );
+  autoUpdater.on('error', (error) => {
+    const message = error?.message ? `Update failed: ${error.message}` : 'Update failed';
+    sendUpdateStatus({ state: 'error', message });
+  });
+}
+
+function trusted(event) {
+  return mainWindow && event.sender === mainWindow.webContents;
+}
+
+function buildMenu() {
+  const send = (command) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('menu:command', command);
+    }
+  };
+
+  const template = [
+    {
+      label: 'File',
+      submenu: [
+        { label: 'New note', accelerator: 'CmdOrCtrl+N', click: () => send('new-note') },
+        { label: 'Save workspace', accelerator: 'CmdOrCtrl+S', click: () => send('save-workspace') },
+        {
+          label: 'Close window',
+          accelerator: 'CmdOrCtrl+W',
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+          },
+        },
+        { type: 'separator' },
+        { label: 'Export current note…', accelerator: 'CmdOrCtrl+Shift+S', click: () => send('export-note') },
+        { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => send('open-settings') },
+        {
+          label: 'Export .env…',
+          accelerator: 'CmdOrCtrl+Shift+E',
+          click: () => send('export-env'),
+        },
+        { type: 'separator' },
+        { role: 'quit', label: 'Quit DevPad++' },
+      ],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { label: 'Toggle raw notepad', accelerator: 'CmdOrCtrl+E', click: () => send('toggle-raw') },
+        { label: 'Focus search', accelerator: 'CmdOrCtrl+K', click: () => send('focus-search') },
+        { type: 'separator' },
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { role: 'toggleDevTools' },
+        { type: 'separator' },
+        { role: 'resetZoom' },
+        { role: 'zoomIn' },
+        { role: 'zoomOut' },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' },
+        {
+          label: 'Maximize / Restore',
+          click: () => {
+            if (!mainWindow) return;
+            if (mainWindow.isMaximized()) mainWindow.unmaximize();
+            else mainWindow.maximize();
+          },
+        },
+      ],
+    },
+    {
+      label: 'Help',
+      submenu: [
+        { label: 'Check for updates…', click: () => send('check-updates') },
+        { type: 'separator' },
+        {
+          label: 'About DevPad++',
+          click: () => {
+            const options = {
+              type: 'info',
+              title: 'About DevPad++',
+              message: 'DevPad++',
+              detail:
+                `Version ${app.getVersion()}\n` +
+                'Smart notes for developer projects: credentials, links, commands, env vars, snippets and API tests.\n\n' +
+                `Electron ${process.versions.electron} · Chromium ${process.versions.chrome} · Node ${process.versions.node}`,
+              buttons: ['OK'],
+            };
+            if (mainWindow) dialog.showMessageBox(mainWindow, options);
+            else dialog.showMessageBox(options);
+          },
+        },
+      ],
+    },
+  ];
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function resolveWindowBounds(saved) {
+  const fallback = { width: 1440, height: 900 };
+  const bounds = {
+    width: Number.isFinite(saved.width) ? saved.width : fallback.width,
+    height: Number.isFinite(saved.height) ? saved.height : fallback.height,
+  };
+
+  if (Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
+    const visible = screen.getAllDisplays().some((display) => {
+      const area = display.workArea;
+      return (
+        saved.x < area.x + area.width - 80 &&
+        saved.x + bounds.width > area.x + 80 &&
+        saved.y < area.y + area.height - 40 &&
+        saved.y + 80 > area.y
+      );
+    });
+    if (visible) {
+      bounds.x = saved.x;
+      bounds.y = saved.y;
+    }
+  }
+  return bounds;
+}
+
+function persistWindowState() {
+  if (!mainWindow || mainWindow.isDestroyed() || !windowStore) return;
+  const isMaximized = mainWindow.isMaximized();
+  const normal = isMaximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
+  windowStore.write({ ...normal, maximized: isMaximized });
+}
+
+function createWindow() {
+  const saved = windowStore.read();
+  const bounds = resolveWindowBounds(saved);
+
+  mainWindow = new BrowserWindow({
+    ...bounds,
+    minWidth: 1024,
+    minHeight: 640,
+    show: false,
+    frame: false,
+    icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
+    backgroundColor: '#FAF8FF',
+    title: 'DevPad++',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: false,
+    },
+  });
+
+  mainWindow.setMenuBarVisibility(false);
+  mainWindow.loadFile(RENDERER_HTML);
+
+  mainWindow.once('ready-to-show', () => {
+    if (saved.maximized) mainWindow.maximize();
+    mainWindow.show();
+    if (isDev) mainWindow.webContents.openDevTools({ mode: 'detach' });
+  });
+
+  const pushMaximized = () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('window:maximized', mainWindow.isMaximized());
+    }
+  };
+  mainWindow.on('maximize', pushMaximized);
+  mainWindow.on('unmaximize', pushMaximized);
+  mainWindow.on('close', persistWindowState);
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  // Keep the shell a single-page app: links leave through the OS browser.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const current = mainWindow.webContents.getURL();
+    if (url !== current) {
+      event.preventDefault();
+      if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    }
+  });
+}
+
+function registerIpc() {
+  ipcMain.handle('clipboard:write', (event, text) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    clipboard.writeText(String(text ?? ''));
+    return true;
+  });
+
+  ipcMain.handle('shell:open-external', async (event, url) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const value = String(url ?? '');
+    if (!/^(https?:|mailto:)/i.test(value)) throw new Error('Blocked URL scheme');
+    await shell.openExternal(value);
+    return true;
+  });
+
+  ipcMain.handle('window:minimize', (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    mainWindow.minimize();
+  });
+
+  ipcMain.handle('window:toggle-maximize', (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+    return mainWindow.isMaximized();
+  });
+
+  ipcMain.handle('window:close', (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    mainWindow.close();
+  });
+
+  ipcMain.handle('window:is-maximized', (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    return mainWindow.isMaximized();
+  });
+
+  ipcMain.handle('state:load', (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    return workspaceStore.read();
+  });
+
+  ipcMain.handle('state:save', (event, state) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (!state || typeof state !== 'object' || Array.isArray(state)) {
+      throw new Error('Invalid workspace state');
+    }
+    const serialized = JSON.stringify(state);
+    if (serialized.length > MAX_STATE_BYTES) throw new Error('Workspace state too large');
+    workspaceStore.write(state);
+    return true;
+  });
+
+  ipcMain.handle('dialog:pick-folder', async (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose default save folder',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (result.canceled || !result.filePaths.length) return { canceled: true, path: null };
+    return { canceled: false, path: result.filePaths[0] };
+  });
+
+  ipcMain.handle('shell:open-path', async (event, target) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const value = String(target ?? '');
+    if (!path.isAbsolute(value)) throw new Error('Blocked path');
+    return shell.openPath(value);
+  });
+
+  ipcMain.handle('file:save', async (event, options) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const content = String(options?.content ?? '');
+    if (content.length > MAX_STATE_BYTES) throw new Error('File too large');
+
+    const fileName = String(options?.fileName || options?.defaultPath || 'notes.txt').replace(/[\\/:*?"<>|]/g, '-');
+    const defaultDir = typeof options?.defaultDir === 'string' ? options.defaultDir : '';
+    const hasUsableDir = defaultDir && path.isAbsolute(defaultDir) && fs.existsSync(defaultDir);
+    const defaultPath = hasUsableDir ? path.join(defaultDir, fileName) : fileName;
+
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: options?.title ?? 'Save file',
+      defaultPath,
+      filters: Array.isArray(options?.filters) ? options.filters : [{ name: 'All files', extensions: ['*'] }],
+    });
+    if (result.canceled || !result.filePath) return { canceled: true };
+
+    const { writeFile } = require('node:fs/promises');
+    await writeFile(result.filePath, content, 'utf8');
+    return { canceled: false, filePath: result.filePath };
+  });
+
+  ipcMain.handle('api:request', async (event, options) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+
+    const method = String(options?.method ?? 'GET').toUpperCase();
+    if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(method)) {
+      throw new Error('Unsupported HTTP method');
+    }
+
+    let url;
+    try {
+      url = new URL(String(options?.url ?? ''));
+    } catch {
+      return { error: 'Invalid URL' };
+    }
+    if (!/^https?:$/.test(url.protocol)) return { error: 'Only http(s) URLs are supported' };
+
+    const headers = {};
+    if (options?.headers && typeof options.headers === 'object') {
+      for (const [key, value] of Object.entries(options.headers)) {
+        if (key && value !== undefined && value !== null) headers[String(key)] = String(value);
+      }
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    const started = performance.now();
+
+    try {
+      const response = await net.fetch(url.toString(), {
+        method,
+        headers,
+        body: method === 'GET' || method === 'HEAD' ? undefined : (options?.body ?? undefined),
+        redirect: 'follow',
+        signal: controller.signal,
+      });
+
+      const reader = response.body?.getReader();
+      const chunks = [];
+      let received = 0;
+      let truncated = false;
+      if (reader) {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const remaining = MAX_RESPONSE_BYTES - received;
+          if (value.byteLength > remaining) {
+            chunks.push(value.subarray(0, remaining));
+            received = MAX_RESPONSE_BYTES;
+            truncated = true;
+            await reader.cancel().catch(() => {});
+            break;
+          }
+          chunks.push(value);
+          received += value.byteLength;
+        }
+      }
+
+      const body = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString('utf8');
+      return {
+        status: response.status,
+        statusText: response.statusText,
+        ok: response.ok,
+        headers: Object.fromEntries(response.headers.entries()),
+        body,
+        truncated,
+        sizeBytes: received,
+        timeMs: Math.round(performance.now() - started),
+      };
+    } catch (error) {
+      const aborted = error?.name === 'AbortError';
+      return {
+        error: aborted ? 'Request timed out after 20s' : (error?.message ?? 'Request failed'),
+        timeMs: Math.round(performance.now() - started),
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  ipcMain.handle('update:check', async (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (!app.isPackaged) {
+      const message = 'Update checks are available in the installed desktop app.';
+      sendUpdateStatus({ state: 'dev', message });
+      return { state: 'dev', message };
+    }
+    if (!updaterConfigured()) {
+      const message = 'No update feed is configured. Set build.publish in package.json or DEV_PAD_UPDATE_URL.';
+      sendUpdateStatus({ state: 'error', message });
+      return { state: 'error', message };
+    }
+    configureUpdater();
+    try {
+      await autoUpdater.checkForUpdates();
+      return { state: 'checking' };
+    } catch (error) {
+      const message = error?.message || 'Update check failed';
+      sendUpdateStatus({ state: 'error', message });
+      return { state: 'error', message };
+    }
+  });
+
+  ipcMain.handle('update:download', async (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (!app.isPackaged) return { state: 'dev', message: 'Updates are available in the installed app.' };
+    configureUpdater();
+    try {
+      await autoUpdater.downloadUpdate();
+      return { state: 'downloading' };
+    } catch (error) {
+      const message = error?.message || 'Update download failed';
+      sendUpdateStatus({ state: 'error', message });
+      return { state: 'error', message };
+    }
+  });
+
+  ipcMain.handle('update:install', (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (!app.isPackaged) return { state: 'dev', message: 'Updates are available in the installed app.' };
+    configureUpdater();
+    setImmediate(() => autoUpdater.quitAndInstall(false, true));
+    return { state: 'installing' };
+  });
+
+  ipcMain.handle('update:current-status', (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    return { ...lastUpdateStatus, packaged: app.isPackaged, configured: updaterConfigured() };
+  });
+
+  ipcMain.handle('app:info', (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    return {
+      name: app.getName(),
+      version: app.getVersion(),
+      electron: process.versions.electron,
+      chrome: process.versions.chrome,
+      node: process.versions.node,
+      userData: app.getPath('userData'),
+    };
+  });
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    const userData = app.getPath('userData');
+    workspaceStore = new JsonStore(path.join(userData, 'workspace.json'), {});
+    windowStore = new JsonStore(path.join(userData, 'window-state.json'), {
+      width: 1440,
+      height: 900,
+      maximized: false,
+    });
+
+    registerIpc();
+    buildMenu();
+    configureUpdater();
+    createWindow();
+
+    // Only poll automatically when a real feed is configured; manual checks always work.
+    if (app.isPackaged && updaterConfigured()) {
+      setTimeout(() => {
+        autoUpdater.checkForUpdates().catch(() => {
+          /* surfaced through the update:error event */
+        });
+      }, 30000);
+    }
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}

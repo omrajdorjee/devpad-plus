@@ -1,0 +1,160 @@
+@import "./fonts.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  ::selection {
+    background: #0037b0;
+    color: #ffffff;
+  }
+
+  /* Keep icon glyph metrics identical to the Material Symbols stylesheet. */
+  .material-symbols-outlined {
+    font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+    font-size: inherit;
+    width: 1em;
+    height: 1em;
+    line-height: 1 !important;
+    box-sizing: content-box;
+    overflow: hidden;
+    vertical-align: middle;
+    flex: none;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #c4c5d7 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #c4c5d7;
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: #747686;
+    border-width: 2px;
+  }
+
+  input[type="search"]::-webkit-search-cancel-button {
+    display: none;
+  }
+}
+
+@layer components {
+  /* The shell never moves with page scroll, so the titlebar controls always stay reachable. */
+  .app-shell {
+    position: fixed;
+    inset: 0;
+  }
+
+  .editor-scroll {
+    contain: paint;
+    overscroll-behavior: contain;
+  }
+
+  .sidebar-scroll {
+    overscroll-behavior: contain;
+  }
+
+  .app-drag {
+    -webkit-app-region: drag;
+  }
+
+  .app-no-drag {
+    -webkit-app-region: no-drag;
+  }
+
+  .line-num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .snippet-code {
+    white-space: pre;
+  }
+
+  .secret-value {
+    min-width: 88px;
+    text-align: left;
+    word-break: break-all;
+  }
+
+  .row-hidden {
+    display: none !important;
+  }
+
+  .win-control {
+    width: 44px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #434655;
+    transition: background-color 100ms ease-out, color 100ms ease-out;
+  }
+
+  .win-control:hover {
+    background: rgba(26, 27, 35, 0.08);
+    color: #1a1b23;
+  }
+
+  .win-control.is-close:hover {
+    background: #ba1a1a;
+    color: #ffffff;
+  }
+
+  .modal-backdrop {
+    background: rgba(26, 27, 35, 0.32);
+    backdrop-filter: blur(2px);
+  }
+
+  .modal-enter {
+    animation: modal-in 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .toast-enter {
+    animation: toast-in 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

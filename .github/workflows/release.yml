@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Verify tag matches package.json version
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            throw "Tag ${{ github.ref_name }} does not match package.json version v$version"
+          }
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build CSS
+        run: npm run build:css
+
+      # Build only. electron-builder's GitHub publisher can create duplicate
+      # releases and split assets between them, so publish explicitly below.
+      - name: Build installer
+        run: npx electron-builder --win nsis --publish never
+        env:
+          # Optional code signing. Empty secrets are ignored by electron-builder.
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $setup = "release/DevPad++-Setup-$version.exe"
+          $blockmap = "$setup.blockmap"
+          foreach ($file in @($setup, $blockmap, 'release/latest.yml')) {
+            if (-not (Test-Path $file)) { throw "Missing build artifact: $file" }
+          }
+
+          # Upload under the update-safe name that latest.yml references.
+          $safe = "devpad-plus-setup-$version.exe"
+          Copy-Item $setup "release/$safe" -Force
+          Copy-Item $blockmap "release/$safe.blockmap" -Force
+          $yml = Get-Content 'release/latest.yml' -Raw
+          if ($yml -notmatch [regex]::Escape($safe)) {
+            throw "latest.yml does not reference $safe"
+          }
+
+          gh release create "v$version" `
+            "release/$safe" `
+            "release/$safe.blockmap" `
+            'release/latest.yml' `
+            --verify-tag `
+            --title "$version" `
+            --notes "DevPad++ $version" `
+            --latest

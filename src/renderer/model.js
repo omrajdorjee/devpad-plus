@@ -1,0 +1,766 @@
+/* Workspace model, seed content and the raw-notepad parser. */
+(function () {
+  'use strict';
+
+  const DevPad = (window.DevPad = window.DevPad || {});
+
+  const uid = (prefix) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  const stripExtension = (value) => String(value || '').replace(/\.[a-z0-9]+$/i, '');
+
+  const DEFAULT_SETTINGS = {
+    defaultSaveDir: '',
+    confirmDelete: true,
+    reopenLastNote: true,
+  };
+
+  const SEED_VERSION = 2;
+
+  const SEED = {
+    version: SEED_VERSION,
+    activeTabId: 'example',
+    view: 'smart',
+    settings: { ...DEFAULT_SETTINGS },
+    tabs: [
+      {
+        id: 'example',
+        title: 'example.md',
+        icon: 'description',
+        type: 'smart',
+        custom: false,
+        rawText: `## Getting started
+npm run dev
+Run the smoke tests and attach a failing report
+## Project links
+Docs:
+https://example.com/docs
+API reference:
+https://api.example.com/docs
+Design file:
+https://example.com/design
+Issue tracker:
+https://github.com/example/project/issues
+Status page:
+https://status.example.com
+Deployment guide:
+https://example.com/guides/deploy
+Runbook:
+https://example.com/runbooks/on-call
+## Demo accounts
+demo@example.com
+Password - Password123!
+admin@example.com (ADMIN)
+Password - Password123!
+manager@example.com (MANAGER)
+Password - Password123!
+staff@example.com (EMPLOYEE)
+Password - Password123!
+## Service accounts
+bot@example.com
+Password - ChangeMe123!
+ops@example.com
+Password - ChangeMe123!
+## Environment variables
+API_BASE_URL=https://api.example.com
+DATABASE_URL=postgres://demo:changeme@localhost:5432/example
+ssh demo@example.com
+## Snippets
+curl -X GET https://api.example.com/health -H 'Authorization: Bearer $TOKEN'
+SELECT id, name, status FROM jobs WHERE status = 'FAILED';
+export const authHeader = (token: string) => ({ Authorization: \`Bearer \${token}\` });
+## API tester
+https://api.example.com/health`,
+        sections: [
+          {
+            id: 'sec-start',
+            kind: 'command',
+            title: 'Getting started',
+            outlineLabel: 'Getting Started',
+            icon: 'tag',
+            headingSize: 'lg',
+            meta: 'Drag to reorder',
+            badge: { text: 'EXAMPLE', tone: 'status' },
+            rows: [
+              { id: 'row-dev', type: 'command', command: 'npm run dev' },
+              { id: 'row-qa', type: 'check', text: 'Run the smoke tests and attach a failing report', done: false },
+            ],
+          },
+          {
+            id: 'sec-links',
+            kind: 'link',
+            title: 'Project links',
+            outlineLabel: 'Project Links',
+            icon: 'link',
+            headingSize: 'md',
+            meta: '7 links',
+            rows: [
+              { id: 'link-docs', type: 'link', label: 'Docs', url: 'https://example.com/docs' },
+              { id: 'link-api', type: 'link', label: 'API reference', url: 'https://api.example.com/docs' },
+              { id: 'link-design', type: 'link', label: 'Design file', url: 'https://example.com/design' },
+              { id: 'link-tracker', type: 'link', label: 'Issue tracker', url: 'https://github.com/example/project/issues' },
+              { id: 'link-status', type: 'link', label: 'Status page', url: 'https://status.example.com' },
+              { id: 'link-deploy', type: 'link', label: 'Deployment guide', url: 'https://example.com/guides/deploy' },
+              { id: 'link-runbook', type: 'link', label: 'Runbook', url: 'https://example.com/runbooks/on-call' },
+            ],
+          },
+          {
+            id: 'sec-demo',
+            kind: 'credential',
+            title: 'Demo accounts',
+            outlineLabel: 'Demo Accounts',
+            icon: 'person',
+            headingSize: 'sm',
+            meta: '4 accounts',
+            rows: [
+              {
+                id: 'cred-demo',
+                type: 'credential',
+                email: 'demo@example.com',
+                password: 'Password123!',
+                badges: [{ text: 'Verified', tone: 'success', icon: 'check_circle' }],
+              },
+              {
+                id: 'cred-admin',
+                type: 'credential',
+                email: 'admin@example.com',
+                password: 'Password123!',
+                badges: [
+                  { text: 'ADMIN', tone: 'status' },
+                  { text: 'Verified', tone: 'success', icon: 'check_circle' },
+                ],
+              },
+              {
+                id: 'cred-manager',
+                type: 'credential',
+                email: 'manager@example.com',
+                password: 'Password123!',
+                badges: [{ text: 'LEVEL 2 · MANAGER', tone: 'neutral' }],
+              },
+              {
+                id: 'cred-staff',
+                type: 'credential',
+                email: 'staff@example.com',
+                password: 'Password123!',
+                badges: [{ text: 'LEVEL 1 · EMPLOYEE', tone: 'neutral' }],
+              },
+            ],
+          },
+          {
+            id: 'sec-service',
+            kind: 'credential',
+            title: 'Service accounts',
+            outlineLabel: 'Service Accounts',
+            icon: 'support_agent',
+            headingSize: 'sm',
+            meta: '2 accounts',
+            rows: [
+              { id: 'cred-bot', type: 'credential', email: 'bot@example.com', password: 'ChangeMe123!', badges: [] },
+              { id: 'cred-ops', type: 'credential', email: 'ops@example.com', password: 'ChangeMe123!', badges: [] },
+            ],
+          },
+          {
+            id: 'sec-env',
+            kind: 'env',
+            title: 'Environment Variables Manager',
+            outlineLabel: 'Env & SSH',
+            icon: 'terminal',
+            headingSize: 'sm',
+            meta: '',
+            controls: 'env',
+            rows: [
+              { id: 'env-api', type: 'env', key: 'API_BASE_URL', value: 'https://api.example.com', scope: 'STAGING' },
+              {
+                id: 'env-database',
+                type: 'env',
+                key: 'DATABASE_URL',
+                value: 'postgres://demo:changeme@localhost:5432/example',
+                scope: 'PROD',
+              },
+              { id: 'env-ssh', type: 'ssh', scope: 'STAGING', command: 'ssh demo@example.com' },
+            ],
+          },
+          {
+            id: 'sec-snippets',
+            kind: 'snippet',
+            title: 'Code Snippet Manager',
+            outlineLabel: 'Code Snippets',
+            icon: 'code',
+            headingSize: 'sm',
+            meta: '',
+            controls: 'snippets',
+            rows: [
+              {
+                id: 'snip-curl',
+                type: 'snippet',
+                title: 'Check Service Health',
+                lang: 'bash',
+                tags: ['curl', 'api'],
+                code: "curl -X GET https://api.example.com/health \\\n  -H 'Authorization: Bearer $TOKEN'",
+              },
+              {
+                id: 'snip-sql',
+                type: 'snippet',
+                title: 'Find Failed Jobs',
+                lang: 'sql',
+                tags: ['sql', 'jobs'],
+                code: "SELECT id, name, status FROM jobs\nWHERE status = 'FAILED';",
+              },
+              {
+                id: 'snip-ts',
+                type: 'snippet',
+                title: 'Auth Header Helper',
+                lang: 'typescript',
+                tags: ['typescript', 'auth'],
+                code: 'export const authHeader = (token: string) => ({\n  Authorization: `Bearer ${token}`\n});',
+              },
+            ],
+          },
+          {
+            id: 'sec-api',
+            kind: 'api',
+            title: 'API Request Tester',
+            outlineLabel: 'API Tester',
+            icon: 'api',
+            headingSize: 'sm',
+            meta: '',
+            rows: [],
+            api: {
+              method: 'GET',
+              url: 'https://api.example.com/health',
+              headers: [
+                { key: 'Authorization', value: 'Bearer $API_TOKEN' },
+                { key: 'Content-Type', value: 'application/json' },
+              ],
+            },
+          },
+        ],
+      },
+      {
+        id: 'config',
+        title: 'config.env',
+        icon: 'key',
+        type: 'doc',
+        custom: false,
+        description: 'Local environment keys for the example service.',
+        rows: [{ id: 'config-row-1', code: 'API_BASE_URL=https://api.example.com' }],
+      },
+      {
+        id: 'workflows',
+        title: 'workflows.md',
+        icon: 'receipt_long',
+        type: 'doc',
+        custom: false,
+        description: 'Build and test commands used by the example project.',
+        rows: [{ id: 'workflows-row-1', code: 'npm run build && npm test' }],
+      },
+      {
+        id: 'commands',
+        title: 'commands.txt',
+        icon: 'code',
+        type: 'doc',
+        custom: false,
+        description: 'Frequently used container commands.',
+        rows: [{ id: 'commands-row-1', code: 'docker compose up -d --build' }],
+      },
+      {
+        id: 'snippets',
+        title: 'snippets.lib',
+        icon: 'library_books',
+        type: 'library',
+        custom: false,
+        description: 'Shared syntax-highlighted snippets across all your projects.',
+        cards: [
+          {
+            id: 'lib-ts',
+            title: 'Retry Async Fetch',
+            lang: 'typescript',
+            code:
+              'export async function retry<T>(fn: () => Promise<T>, tries = 3) {\n' +
+              '  try { return await fn(); }\n' +
+              '  catch (e) { return tries <= 1 ? Promise.reject(e) : retry(fn, tries - 1); }\n' +
+              '}',
+          },
+          {
+            id: 'lib-sql',
+            title: 'Active Database Locks',
+            lang: 'sql',
+            code: "SELECT pid, state, query FROM pg_stat_activity\nWHERE state != 'idle';",
+          },
+          { id: 'lib-bash', title: 'Prune Stopped Containers', lang: 'bash', code: 'docker system prune -af --volumes' },
+          {
+            id: 'lib-python',
+            title: 'Pretty Print JSON Pipe',
+            lang: 'python',
+            code: 'python3 -m json.tool --indent 2 response.json',
+          },
+        ],
+      },
+    ],
+  };
+
+  const SECTION_ICON = {
+    command: 'tag',
+    link: 'link',
+    credential: 'person',
+    env: 'terminal',
+    snippet: 'code',
+    api: 'api',
+    note: 'description',
+  };
+
+  function createDefaultWorkspace() {
+    return clone(SEED);
+  }
+
+  function countTokens(sections) {
+    const counts = { credential: 0, link: 0, command: 0, env: 0, snippet: 0, api: 0, all: 0 };
+    for (const section of sections || []) {
+      for (const row of section.rows || []) {
+        switch (row.type) {
+          case 'credential':
+            counts.credential += 1;
+            break;
+          case 'link':
+            counts.link += 1;
+            break;
+          case 'command':
+            counts.command += 1;
+            break;
+          case 'env':
+          case 'ssh':
+            counts.env += 1;
+            break;
+          case 'snippet':
+            counts.snippet += 1;
+            break;
+          default:
+            break;
+        }
+      }
+      if (section.kind === 'api') counts.api += 1;
+    }
+    counts.all = counts.credential + counts.link + counts.command + counts.env + counts.snippet + counts.api;
+    return counts;
+  }
+
+  function sectionTokenCount(section) {
+    if (!section) return 0;
+    if (section.kind === 'api') return 1;
+    return (section.rows || []).filter((row) => row.type !== 'check').length;
+  }
+
+  function metaForKind(kind, count) {
+    switch (kind) {
+      case 'credential':
+        return `${count} account${count === 1 ? '' : 's'}`;
+      case 'link':
+        return `${count} link${count === 1 ? '' : 's'}`;
+      case 'env':
+        return `${count} variable${count === 1 ? '' : 's'}`;
+      case 'snippet':
+        return `${count} snippet${count === 1 ? '' : 's'}`;
+      case 'command':
+        return count === 1 ? '1 command' : `${count} commands`;
+      default:
+        return `${count} note${count === 1 ? '' : 's'}`;
+    }
+  }
+
+  const URL_RE = /^https?:\/\/\S+$/i;
+  const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+  const KEY_VALUE_RE = /^([A-Z][A-Z0-9_]{1,63})=(.*)$/;
+  const PASSWORD_RE = /^(?:pass(?:word)?)\s*[-:=]\s*(.+)$/i;
+  const COMMAND_RE =
+    /^(?:make|npm|pnpm|yarn|docker|docker-compose|git|curl|ssh|scp|stripe|python3?|node|npx|kubectl|aws|gcloud|psql|mysql|redis-cli|systemctl|brew|choco|winget|terraform|helm|bash|sh|powershell|pwsh|cd|ls|cat|tail|grep|rg)\b/i;
+
+  function looksLikeCommand(line) {
+    if (!COMMAND_RE.test(line)) return false;
+    if (URL_RE.test(line)) return false;
+    if (line.includes('=') && KEY_VALUE_RE.test(line)) return false;
+    return true;
+  }
+
+  function inferKind(section) {
+    const types = new Set((section.rows || []).map((row) => row.type));
+    if (types.has('credential')) return 'credential';
+    if (types.has('snippet')) return 'snippet';
+    if (types.has('env') || types.has('ssh')) return 'env';
+    if (types.has('link')) return 'link';
+    if (types.has('command')) return 'command';
+    return 'note';
+  }
+
+  /**
+   * Turns pasted Notepad++ text into smart sections. Recognises headings, links,
+   * emails + passwords, KEY=value pairs, shell commands and plain notes.
+   */
+  function parseRawNote(title, raw) {
+    const sections = [];
+    let current = null;
+    let pendingLabel = '';
+    let pendingBadges = [];
+
+    const ensureSection = (heading) => {
+      current = {
+        id: uid('sec'),
+        kind: 'command',
+        title: heading || stripExtension(title) || 'Untitled note',
+        icon: SECTION_ICON.note,
+        headingSize: sections.length === 0 ? 'lg' : 'md',
+        meta: '',
+        badge: null,
+        rows: [],
+      };
+      sections.push(current);
+      pendingLabel = '';
+      pendingBadges = [];
+      return current;
+    };
+
+    const lastCredential = () => {
+      for (let i = sections.length - 1; i >= 0; i -= 1) {
+        const rows = sections[i].rows || [];
+        for (let j = rows.length - 1; j >= 0; j -= 1) {
+          if (rows[j].type === 'credential') return rows[j];
+        }
+      }
+      return null;
+    };
+
+    const lines = String(raw || '')
+      .replace(/\r\n?/g, '\n')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    for (const rawLine of lines) {
+      const line = rawLine.replace(/^[-*•]\s+/, '');
+
+      const heading = line.match(/^#{1,6}\s+(.+)$/);
+      if (heading) {
+        ensureSection(heading[1].trim());
+        continue;
+      }
+
+      if (!current) ensureSection(stripExtension(title) || 'Untitled note');
+
+      if (/^[A-Za-z][A-Za-z0-9 &()/.+-]{0,60}:$/.test(line) && !URL_RE.test(line)) {
+        pendingLabel = line.slice(0, -1).trim();
+        continue;
+      }
+
+      const password = line.match(PASSWORD_RE);
+      if (password) {
+        const target = lastCredential();
+        if (target) target.password = password[1].trim();
+        else current.rows.push({ id: uid('row'), type: 'note', text: line });
+        continue;
+      }
+
+      if (URL_RE.test(line)) {
+        const url = line.replace(/[.,;]$/, '');
+        const fallbackLabel = (() => {
+          try {
+            return new URL(url).hostname.replace(/^www\./, '');
+          } catch {
+            return 'Link';
+          }
+        })();
+        current.rows.push({ id: uid('row'), type: 'link', label: pendingLabel || fallbackLabel, url });
+        pendingLabel = '';
+        continue;
+      }
+
+      if (EMAIL_RE.test(line)) {
+        const email = line.match(EMAIL_RE)[0];
+        const rest = line.slice(line.indexOf(email) + email.length);
+        const badges = [...pendingBadges];
+        const group = rest.match(/\(([^)]+)\)/);
+        if (group) {
+          for (const piece of group[1].split(',')) {
+            const text = piece.trim();
+            if (!text) continue;
+            const upper = text.toUpperCase();
+            if (/^(ADMIN|MANAGER|EMPLOYEE|LEVEL\s*\d+|SUPER\s*ADMIN)$/.test(upper)) {
+              badges.push({ text: upper, tone: upper === 'ADMIN' ? 'status' : 'neutral' });
+            }
+          }
+        }
+        if (rest.includes('✅') || /verified/i.test(rest)) {
+          badges.push({ text: 'Verified', tone: 'success', icon: 'check_circle' });
+        }
+        current.rows.push({ id: uid('row'), type: 'credential', email, password: '', badges });
+        pendingBadges = [];
+        continue;
+      }
+
+      const kv = line.match(KEY_VALUE_RE);
+      if (kv) {
+        current.rows.push({
+          id: uid('row'),
+          type: 'env',
+          key: kv[1],
+          value: kv[2].trim(),
+          scope: /prod/i.test(kv[2]) ? 'PROD' : 'STAGING',
+        });
+        continue;
+      }
+
+      if (/^\(.*\)$/.test(line)) {
+        pendingBadges = line
+          .replace(/[()]/g, '')
+          .split(',')
+          .map((piece) => piece.trim())
+          .filter(Boolean)
+          .map((text) => ({ text: text.toUpperCase(), tone: 'neutral' }));
+        continue;
+      }
+
+      if (looksLikeCommand(line)) {
+        current.rows.push({ id: uid('row'), type: 'command', command: line });
+        continue;
+      }
+
+      current.rows.push({ id: uid('row'), type: 'note', text: line });
+    }
+
+    if (!sections.length) ensureSection(stripExtension(title));
+
+    for (const section of sections) {
+      section.kind = inferKind(section);
+      section.icon = SECTION_ICON[section.kind] || SECTION_ICON.note;
+      section.rows = section.rows.map((row) => {
+        if (row.type === 'credential' && row.password === undefined) row.password = '';
+        return row;
+      });
+      section.meta = metaForKind(section.kind, sectionTokenCount(section));
+    }
+
+    return sections;
+  }
+
+  function normalizeSettings(raw) {
+    return {
+      defaultSaveDir: typeof raw?.defaultSaveDir === 'string' ? raw.defaultSaveDir : DEFAULT_SETTINGS.defaultSaveDir,
+      confirmDelete: raw?.confirmDelete !== false,
+      reopenLastNote: raw?.reopenLastNote !== false,
+    };
+  }
+
+  function normalizeWorkspace(raw) {
+    if (!raw || typeof raw !== 'object' || raw.version !== SEED_VERSION) {
+      return createDefaultWorkspace();
+    }
+    if (!Array.isArray(raw.tabs) || raw.tabs.length === 0) {
+      return createDefaultWorkspace();
+    }
+
+    const seen = new Set();
+    const tabs = [];
+
+    for (const candidate of raw.tabs) {
+      if (!candidate || typeof candidate !== 'object') continue;
+      const id = typeof candidate.id === 'string' && candidate.id ? candidate.id : uid('tab');
+      if (seen.has(id)) continue;
+      seen.add(id);
+
+      const tab = {
+        id,
+        title: String(candidate.title || 'Untitled note'),
+        icon: String(candidate.icon || 'description'),
+        type: ['smart', 'doc', 'library', 'settings'].includes(candidate.type) ? candidate.type : 'doc',
+        custom: Boolean(candidate.custom),
+      };
+
+      if (tab.type === 'smart') {
+        const sections = Array.isArray(candidate.sections) ? candidate.sections : [];
+        tab.sections = sections
+          .filter((section) => section && typeof section === 'object')
+          .map((section) => ({
+            id: typeof section.id === 'string' ? section.id : uid('sec'),
+            kind: SECTION_ICON[section.kind] ? section.kind : 'note',
+            title: String(section.title || 'Section'),
+            outlineLabel: String(section.outlineLabel || ''),
+            icon: String(section.icon || SECTION_ICON[section.kind] || 'description'),
+            headingSize: ['lg', 'md', 'sm'].includes(section.headingSize) ? section.headingSize : 'sm',
+            meta: String(section.meta || ''),
+            badge:
+              section.badge && section.badge.text
+                ? { text: String(section.badge.text), tone: String(section.badge.tone || 'status') }
+                : null,
+            controls: ['env', 'snippets', 'api'].includes(section.controls) ? section.controls : null,
+            rows: (Array.isArray(section.rows) ? section.rows : [])
+              .filter((row) => row && typeof row === 'object')
+              .map((row) => ({ ...row, id: typeof row.id === 'string' ? row.id : uid('row') })),
+            api:
+              section.api && typeof section.api === 'object'
+                ? {
+                    method: String(section.api.method || 'GET'),
+                    url: String(section.api.url || ''),
+                    headers: (Array.isArray(section.api.headers) ? section.api.headers : [])
+                      .filter((header) => header && typeof header === 'object')
+                      .map((header) => ({ key: String(header.key || ''), value: String(header.value || '') })),
+                  }
+                : null,
+          }));
+        if (!tab.sections.length) {
+          tab.sections = [
+            {
+              id: uid('sec'),
+              kind: 'note',
+              title: stripExtension(tab.title),
+              icon: 'description',
+              headingSize: 'lg',
+              meta: '',
+              badge: null,
+              controls: null,
+              rows: [],
+            },
+          ];
+        }
+        tab.rawText = typeof candidate.rawText === 'string' ? candidate.rawText : '';
+      } else if (tab.type === 'doc') {
+        tab.description = String(candidate.description || '');
+        tab.rows = (Array.isArray(candidate.rows) ? candidate.rows : [])
+          .filter((row) => row && typeof row === 'object')
+          .map((row) => ({ id: typeof row.id === 'string' ? row.id : uid('row'), code: String(row.code || '') }));
+      } else if (tab.type === 'library') {
+        tab.description = String(candidate.description || '');
+        tab.cards = (Array.isArray(candidate.cards) ? candidate.cards : [])
+          .filter((card) => card && typeof card === 'object')
+          .map((card) => ({
+            id: typeof card.id === 'string' ? card.id : uid('card'),
+            title: String(card.title || 'Snippet'),
+            lang: String(card.lang || 'text'),
+            code: String(card.code || ''),
+          }));
+      }
+
+      tabs.push(tab);
+    }
+
+    if (!tabs.length) return createDefaultWorkspace();
+
+    const activeTabId = tabs.some((tab) => tab.id === raw.activeTabId) ? raw.activeTabId : tabs[0].id;
+    return {
+      version: SEED_VERSION,
+      activeTabId,
+      view: raw.view === 'raw' ? 'raw' : 'smart',
+      settings: normalizeSettings(raw.settings),
+      tabs,
+    };
+  }
+
+  function duplicateTab(tab) {
+    const copy = clone(tab);
+    copy.id = uid('tab');
+    copy.custom = true;
+    copy.title = tab.title.includes('.')
+      ? tab.title.replace(/(\.[a-z0-9]+)$/i, '-copy$1')
+      : `${tab.title} copy`;
+    if (copy.type === 'smart') {
+      copy.sections = (copy.sections || []).map((section) => ({
+        ...section,
+        id: uid('sec'),
+        rows: (section.rows || []).map((row) => ({ ...row, id: uid('row') })),
+        api: section.api
+          ? { ...section.api, headers: (section.api.headers || []).map((header) => ({ ...header })) }
+          : null,
+      }));
+    } else if (copy.type === 'doc') {
+      copy.rows = (copy.rows || []).map((row) => ({ ...row, id: uid('row') }));
+    } else if (copy.type === 'library') {
+      copy.cards = (copy.cards || []).map((card) => ({ ...card, id: uid('card') }));
+    }
+    return copy;
+  }
+
+  function sectionsToMarkdown(tab) {
+    const lines = [];
+    for (const section of tab.sections || []) {
+      if (section.kind === 'api') {
+        lines.push(`## ${section.title}`);
+        if (section.api) {
+          lines.push(`${section.api.method} ${section.api.url}`);
+          for (const header of section.api.headers || []) {
+            if (header.key) lines.push(`- ${header.key}: ${header.value}`);
+          }
+        }
+        lines.push('');
+        continue;
+      }
+      lines.push(`## ${section.title}`);
+      for (const row of section.rows || []) {
+        switch (row.type) {
+          case 'command':
+            lines.push(row.command);
+            break;
+          case 'check':
+            lines.push(`- [${row.done ? 'x' : ' '}] ${row.text}`);
+            break;
+          case 'link':
+            lines.push(`${row.label}: ${row.url}`);
+            break;
+          case 'credential':
+            lines.push(row.email);
+            if (row.password) lines.push(`Password - ${row.password}`);
+            break;
+          case 'env':
+            lines.push(`${row.key}=${row.value}`);
+            break;
+          case 'ssh':
+            lines.push(row.command);
+            break;
+          case 'snippet':
+            lines.push(row.title);
+            lines.push('```' + row.lang);
+            lines.push(row.code);
+            lines.push('```');
+            break;
+          default:
+            lines.push(row.text || '');
+        }
+      }
+      lines.push('');
+    }
+    return lines.join('\n').trim();
+  }
+
+  function serializeTab(tab) {
+    if (!tab) return '';
+    if (tab.type === 'smart') return tab.rawText || sectionsToMarkdown(tab);
+    if (tab.type === 'doc') return [tab.description, '', ...(tab.rows || []).map((row) => row.code)].join('\n').trim();
+    if (tab.type === 'library') {
+      return (tab.cards || [])
+        .map((card) => `## ${card.title}\n\n\`\`\`${card.lang}\n${card.code}\n\`\`\``)
+        .join('\n\n');
+    }
+    return '';
+  }
+
+  function exportFileName(tab) {
+    if (!tab) return 'note.md';
+    const title = tab.title || 'note';
+    if (/\.[a-z0-9]+$/i.test(title)) return title;
+    if (tab.type === 'library' || tab.type === 'doc') return `${title}.txt`;
+    return `${title}.md`;
+  }
+
+  Object.assign(DevPad, {
+    uid,
+    clone,
+    stripExtension,
+    createDefaultWorkspace,
+    normalizeWorkspace,
+    parseRawNote,
+    countTokens,
+    sectionTokenCount,
+    metaForKind,
+    duplicateTab,
+    serializeTab,
+    exportFileName,
+    sectionsToMarkdown,
+    DEFAULT_SETTINGS,
+    SECTION_ICON,
+  });
+})();
