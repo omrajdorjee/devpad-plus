@@ -250,6 +250,23 @@ the safe name that `latest.yml` references — mismatched names make update chec
 
 Installed apps detect the new version on their next check; portable builds never auto-update.
 
+If GitHub Actions is unavailable (for example an account billing lock), build and publish from
+your machine with the same safe names:
+
+```powershell
+npm run dist
+$version = node -p "require('./package.json').version"
+Copy-Item "release/DevPad++-Setup-$version.exe" "release/devpad-plus-setup-$version.exe"
+Copy-Item "release/DevPad++-Setup-$version.exe.blockmap" "release/devpad-plus-setup-$version.exe.blockmap"
+gh release create "v$version" `
+  "release/devpad-plus-setup-$version.exe" `
+  "release/devpad-plus-setup-$version.exe.blockmap" `
+  "release/latest.yml" `
+  --verify-tag --title "$version" --notes "DevPad++ $version" --latest
+```
+
+This needs the GitHub CLI (`gh auth login`) and a tag whose version matches `package.json`.
+
 ### Using a different feed
 
 Edit the `build.publish` block in `package.json`:
