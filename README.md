@@ -14,7 +14,7 @@ save folder and auto-updates.
 It started as a high-fidelity port of the DevPad++ HTML design and now ships with a fully generic
 example workspace (`example.md`) that you can replace with your own notes.
 
-[![Download for Windows](https://img.shields.io/badge/Download_v1.0.1-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.1/devpad-plus-setup-1.0.1.exe)
+[![Download for Windows](https://img.shields.io/badge/Download_v1.0.2-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.2/devpad-plus-setup-1.0.2.exe)
 [![All releases](https://img.shields.io/badge/All_releases-GitHub-444444?style=for-the-badge&logo=github&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases)
 
 ![DevPad++ workspace in the Amber Sand theme](docs/screenshot.png)
@@ -47,9 +47,9 @@ then save back in place._
    - The portable build runs directly from the `.exe` with no installation.
 4. Uninstall the installer build from **Windows Settings → Apps** whenever you want.
 
-Direct installer for the current **v1.0.1** release:
+Direct installer for the current **v1.0.2** release:
 
-<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.1/devpad-plus-setup-1.0.1.exe>
+<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.2/devpad-plus-setup-1.0.2.exe>
 
 Direct asset URLs always include the tag:
 `releases/download/v<version>/devpad-plus-setup-<version>.exe`.
@@ -394,7 +394,7 @@ are tied to the release tag:
 - Portable: `https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-portable-<version>.exe`
 
 For example:
-`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.1/devpad-plus-setup-1.0.1.exe`
+`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.2/devpad-plus-setup-1.0.2.exe`
 
 Local builds keep the friendlier `DevPad++-Setup-<version>.exe` and
 `DevPad++-Portable-<version>.exe` names. If you publish by hand, upload the installer under the
