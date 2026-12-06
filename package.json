@@ -1,7 +1,7 @@
 {
   "name": "devpad-plus",
   "productName": "DevPad++",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Desktop smart-notes workspace for developer projects: credentials, links, commands, env vars, snippets, API testing and configurable file exports.",
   "main": "src/main/main.js",
   "license": "MIT",
