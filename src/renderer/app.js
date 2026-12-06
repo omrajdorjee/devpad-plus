@@ -3,6 +3,7 @@
   'use strict';
 
   const D = window.DevPad;
+  const THEMES = window.DevPad.themes || null;
   const desktop = window.desktop || null;
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -35,16 +36,16 @@
     primary: 'bg-primary-container text-on-primary-container border-primary/30',
     secondary: 'bg-secondary-container text-on-secondary-container border-secondary/30',
     tertiary: 'bg-tertiary-container text-on-tertiary-container border-tertiary/30',
-    success: 'bg-[#DDF3E4] text-[#0B5B24] border-[#A8DCB8]',
-    warning: 'bg-[#FFF1D6] text-[#6B4A00] border-[#F0D48F]',
+    success: 'bg-success-container text-on-success-container border-success/30',
+    warning: 'bg-warning-container text-on-warning-container border-warning/30',
     danger: 'bg-error-container text-on-error-container border-error/30',
   };
 
   const TAG_COLOR_OPTIONS = [
     { key: 'neutral', label: 'Neutral' },
-    { key: 'primary', label: 'Blue' },
-    { key: 'secondary', label: 'Teal' },
-    { key: 'tertiary', label: 'Orange' },
+    { key: 'primary', label: 'Primary' },
+    { key: 'secondary', label: 'Secondary' },
+    { key: 'tertiary', label: 'Tertiary' },
     { key: 'success', label: 'Green' },
     { key: 'warning', label: 'Amber' },
     { key: 'danger', label: 'Red' },
@@ -55,8 +56,8 @@
     primary: 'bg-primary border-primary',
     secondary: 'bg-secondary border-secondary',
     tertiary: 'bg-tertiary border-tertiary',
-    success: 'bg-[#1B7F3B] border-[#1B7F3B]',
-    warning: 'bg-[#B26A00] border-[#B26A00]',
+    success: 'bg-success border-success',
+    warning: 'bg-warning border-warning',
     danger: 'bg-error border-error',
   };
 
@@ -123,7 +124,7 @@
   }
 
   function renderTag(tag) {
-    return `<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm border ${tagColorClasses(
+    return `<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full border ${tagColorClasses(
       tag.color
     )} font-label text-label-sm whitespace-nowrap">${tag.icon ? ICON(tag.icon, 12) : ''}<span>${esc(
       tag.text
@@ -146,10 +147,14 @@
       filter: 'all',
       search: '',
       envFilter: 'all',
+      envSearch: '',
       snippetTags: {},
       libLang: 'all',
       envFormSectionId: null,
     },
+    envByProject: new Map(),
+    workspaceDialog: null,
+    envFileProjectId: null,
     apiRuntime: new Map(),
     scrollTop: 0,
     pendingFocus: null,
@@ -158,6 +163,8 @@
     draggedSectionId: null,
     draggedTabId: null,
     edit: null,
+    themeDraft: null,
+    themeEditingId: '',
     appInfo: null,
     confirmAction: null,
     tabMenuTabId: null,
@@ -300,6 +307,91 @@
     return workspace.tabs.find((tab) => tab.id === workspace.activeTabId) || workspace.tabs[0];
   }
 
+  function activeWorkspace() {
+    const workspace = state.workspace;
+    const list = workspace?.workspaces || [];
+    return list.find((entry) => entry.id === workspace.activeWorkspaceId) || list[0] || null;
+  }
+
+  function activeProject() {
+    const workspace = activeWorkspace();
+    const projects = workspace?.projects || [];
+    return projects.find((entry) => entry.id === state.workspace.activeProjectId) || projects[0] || null;
+  }
+
+  function projectById(projectId) {
+    for (const workspace of state.workspace.workspaces || []) {
+      const project = (workspace.projects || []).find((entry) => entry.id === projectId);
+      if (project) return { workspace, project };
+    }
+    return null;
+  }
+
+  function syncActiveProjectAlias() {
+    const workspace = activeWorkspace();
+    const project = activeProject();
+    if (!workspace || !project) return;
+    workspace.activeProjectId = project.id;
+    state.workspace.activeWorkspaceId = workspace.id;
+    state.workspace.activeProjectId = project.id;
+    project.tabs = state.workspace.tabs;
+    project.activeTabId = state.workspace.activeTabId;
+  }
+
+  function resetViewState() {
+    state.ui.filter = 'all';
+    state.ui.envFilter = 'all';
+    state.ui.snippetTags = {};
+    state.ui.libLang = 'all';
+    state.ui.envFormSectionId = null;
+    state.ui.envSearch = '';
+    state.scrollTop = 0;
+    state.pendingFocus = null;
+  }
+
+  function setActiveProject(project, workspace = activeWorkspace(), options = {}) {
+    if (!project || !workspace) return;
+    if (!options.skipSync) syncActiveProjectAlias();
+    state.workspace.activeWorkspaceId = workspace.id;
+    state.workspace.activeProjectId = project.id;
+    workspace.activeProjectId = project.id;
+    if (!project.tabs.length) project.tabs.push(D.createStarterTab(`${project.name}.md`));
+    if (!project.tabs.some((tab) => tab.id === project.activeTabId)) {
+      project.activeTabId = project.tabs[0].id;
+    }
+    state.workspace.tabs = project.tabs;
+    state.workspace.activeTabId = project.activeTabId;
+    resetViewState();
+  }
+
+  function setActiveWorkspace(workspace) {
+    if (!workspace) return;
+    syncActiveProjectAlias();
+    const project =
+      workspace.projects.find((entry) => entry.id === workspace.activeProjectId) || workspace.projects[0];
+    if (!project) return;
+    setActiveProject(project, workspace);
+  }
+
+  function selectWorkspace(workspaceId) {
+    const workspace = (state.workspace.workspaces || []).find((entry) => entry.id === workspaceId);
+    if (!workspace || workspace.id === state.workspace.activeWorkspaceId) return;
+    setActiveWorkspace(workspace);
+    markDirty();
+    render({ resetScroll: true });
+    showToast(`Workspace: ${workspace.name}`);
+  }
+
+  function selectProject(projectId) {
+    const found = projectById(projectId);
+    if (!found) return;
+    if (projectId === state.workspace.activeProjectId && found.workspace.id === state.workspace.activeWorkspaceId) return;
+    setActiveProject(found.project, found.workspace);
+    markDirty();
+    render({ resetScroll: true });
+    showToast(`Project: ${found.project.name}`);
+  }
+
   function formatBytes(bytes) {
     if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
     if (bytes < 1024) return `${bytes} B`;
@@ -380,6 +472,7 @@
     }
     const workspace = state.workspace;
     if (!workspace) return;
+    syncActiveProjectAlias();
     try {
       if (desktop?.saveState) await desktop.saveState(workspace);
       else localStorage.setItem('devpad.workspace', JSON.stringify(workspace));
@@ -390,6 +483,7 @@
   }
 
   function markDirty() {
+    syncActiveProjectAlias();
     scheduleSave();
   }
 
@@ -416,7 +510,7 @@
           <span class="truncate max-w-[180px]">${esc(entry.title)}</span>
           ${
             isActive
-              ? `<span role="status" aria-label="Active file" class="inline-block w-2 h-2 rounded-full bg-secondary"></span>`
+              ? `<span role="status" aria-label="Active file" class="inline-block w-2 h-2 rounded-none bg-secondary"></span>`
               : ''
           }
           <span role="button" tabindex="-1" aria-label="Close ${esc(
@@ -431,12 +525,6 @@
         </button>`;
       })
       .join('');
-
-    const toggleWrap = $('#raw-toggle-wrap');
-    toggleWrap.classList.toggle('hidden', tab.type !== 'smart');
-    const isRaw = state.workspace.view === 'raw' && tab.type === 'smart';
-    $('#toggle-raw-label').textContent = isRaw ? 'Smart editor' : 'Raw notepad';
-    $('#toggle-raw-icon').textContent = isRaw ? 'data_object' : 'code';
 
     bindTabDragAndDrop();
   }
@@ -456,11 +544,23 @@
     }
     if (tab.type === 'settings') {
       return [
-        { target: 'settings-storage', label: 'Storage', icon: 'folder', count: 1, active: true },
+        { target: 'settings-appearance', label: 'Appearance', icon: 'crop_square', count: 1, active: true },
+        { target: 'settings-storage', label: 'Storage', icon: 'folder', count: 1, active: false },
         { target: 'settings-behavior', label: 'Behavior', icon: 'settings', count: 1, active: false },
         { target: 'settings-updates', label: 'Updates', icon: 'refresh', count: 1, active: false },
         { target: 'settings-about', label: 'About', icon: 'info', count: 1, active: false },
       ];
+    }
+    if (tab.type === 'env') {
+      const env = envForProject(activeProject());
+      const entries = env ? env.lines.filter((line) => line.kind === 'entry') : [];
+      const comments = env ? env.lines.filter((line) => line.kind === 'comment').length : 0;
+      const items = [{ target: 'env-file', label: 'Environment', icon: 'key', count: entries.length, active: true }];
+      if (env?.loaded) {
+        items.push({ target: 'env-add', label: 'Add variable', icon: 'create', count: 1, active: false });
+      }
+      items.push({ target: 'env-file', label: 'Comments', icon: 'notes', count: comments, active: false });
+      return items;
     }
     const byLang = new Map();
     for (const card of tab.cards || []) {
@@ -476,16 +576,123 @@
     }));
   }
 
-  function renderSidebar(tab) {
-    const rawBase = D.stripExtension(tab.title);
+  function sidebarAction(action, icon, title, disabled = false) {
+    return `<button type="button" data-action="${action}" title="${esc(title)}" aria-label="${esc(title)}" ${
+      disabled ? 'disabled' : ''
+    } class="inline-flex items-center justify-center w-6 h-6 rounded-none text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:opacity-30 disabled:pointer-events-none transition-colors duration-state-change">${ICON(
+      icon,
+      14
+    )}</button>`;
+  }
+
+  function projectNoteCount(project) {
+    return (project?.tabs || []).filter((tab) => !['env', 'settings'].includes(tab.type)).length;
+  }
+
+  function renderWorkspaceSwitcher() {
+    const host = $('#workspace-switcher');
+    if (!host) return;
+    const workspace = activeWorkspace();
+    const workspaces = state.workspace.workspaces || [];
+    if (!workspace) {
+      host.innerHTML = '';
+      return;
+    }
+    host.innerHTML = `
+      <div class="flex items-center justify-between mb-gutter-sm">
+        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Workspace</span>
+        <div class="flex items-center gap-0.5">
+          ${sidebarAction('workspace-new', 'add', 'New workspace')}
+          ${sidebarAction('workspace-edit', 'edit', 'Rename workspace')}
+          ${sidebarAction('workspace-delete', 'delete', 'Delete workspace', workspaces.length <= 1)}
+        </div>
+      </div>
+      <label for="workspace-select" class="sr-only">Active workspace</label>
+      <select id="workspace-select" class="w-full px-gutter-sm py-1.5 bg-surface-container-lowest border border-outline-variant text-body-sm text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary">
+        ${workspaces
+          .map(
+            (entry) =>
+              `<option value="${esc(entry.id)}" ${entry.id === workspace.id ? 'selected' : ''}>${esc(
+                entry.name
+              )}</option>`
+          )
+          .join('')}
+      </select>
+      <div class="mt-gutter-xs flex items-center justify-between font-mono text-mono-sm text-on-surface-variant">
+        <span>${workspaces.length} workspace${workspaces.length === 1 ? '' : 's'}</span>
+        <span>${workspace.projects.length} project${workspace.projects.length === 1 ? '' : 's'}</span>
+      </div>`;
+  }
+
+  function renderProjectsPanel() {
+    const host = $('#projects-panel');
+    if (!host) return;
+    const workspace = activeWorkspace();
+    if (!workspace) {
+      host.innerHTML = '';
+      return;
+    }
+    const activeId = activeProject()?.id;
+    host.innerHTML = `
+      <div class="flex items-center justify-between mb-gutter-sm">
+        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Projects</span>
+        ${sidebarAction('project-new', 'create_new_folder', 'New project')}
+      </div>
+      <ul class="flex flex-col gap-0.5 text-body-sm">
+        ${workspace.projects
+          .map((project) => {
+            const active = project.id === activeId;
+            const notes = projectNoteCount(project);
+            return `<li class="group flex items-center gap-0.5 ${
+              active
+                ? 'bg-surface-container-high text-on-surface'
+                : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+            } transition-colors duration-state-change">
+              <button type="button" data-action="select-project" data-project-id="${esc(project.id)}"
+                title="${esc(project.name)} · ${notes} note${notes === 1 ? '' : 's'}${project.envPath ? ` · ${project.envPath}` : ''}"
+                class="flex min-w-0 flex-1 items-center gap-gutter-xs px-gutter-sm py-1 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary">
+                ${ICON(active ? 'folder_open' : 'folder', 15, active ? 'text-primary' : '')}
+                <span class="truncate">${esc(project.name)}</span>
+              </button>
+              <div class="flex items-center shrink-0 pr-0.5">
+                ${`<button type="button" data-action="open-project-env" data-project-id="${esc(
+                  project.id
+                )}" title="${project.envPath ? 'Open environment file' : 'Configure environment file'}" aria-label="Environment file" class="inline-flex items-center justify-center w-5 h-5 ${
+                  project.envPath ? 'text-primary' : 'text-on-surface-variant'
+                } hover:bg-surface-container-highest hover:text-on-surface focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary">${ICON(
+                  'key',
+                  13
+                )}</button>`}
+                ${`<button type="button" data-action="project-edit" data-project-id="${esc(
+                  project.id
+                )}" title="Project settings" aria-label="Project settings" class="inline-flex items-center justify-center w-5 h-5 text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary">${ICON(
+                  'tune',
+                  13
+                )}</button>`}
+                ${`<button type="button" data-action="project-delete" data-project-id="${esc(
+                  project.id
+                )}" title="Delete project" aria-label="Delete project" ${
+                  workspace.projects.length <= 1 ? 'disabled' : ''
+                } class="inline-flex items-center justify-center w-5 h-5 text-on-surface-variant hover:bg-error-container hover:text-on-error-container focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:opacity-30 disabled:pointer-events-none">${ICON(
+                  'delete',
+                  13
+                )}</button>`}
+              </div>
+            </li>`;
+          })
+          .join('')}
+      </ul>`;
+  }
+
+  function renderOutlinePanel(tab) {
+    const rawBase = tab.type === 'env' ? 'Environment' : D.stripExtension(tab.title);
     const base = rawBase.charAt(0).toUpperCase() + rawBase.slice(1);
     const items = outlineItems(tab);
     const total = items.reduce((sum, item) => sum + item.count, 0);
-
-    const outlineHtml = `
+    return `
       <div class="flex items-center justify-between mb-gutter-sm">
         <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">${esc(base)} Outline</span>
-        <span role="status" class="inline-flex items-center justify-center px-gutter-sm py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant font-mono text-mono-sm tabular-nums">${total}</span>
+        <span role="status" class="inline-flex items-center justify-center px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-mono text-mono-sm tabular-nums">${total}</span>
       </div>
       <nav aria-label="Jump to section" class="flex flex-col gap-0.5 outline-nav">
         ${items
@@ -498,24 +705,38 @@
               } transition-colors duration-state-change">
               <span class="flex items-center gap-gutter-xs ${item.active ? 'font-medium' : ''}">
                 ${ICON(item.icon, 15, item.active ? 'text-primary' : '')}
-                <span class="truncate max-w-[140px]">${esc(item.label)}</span>
+                <span class="truncate max-w-[125px]">${esc(item.label)}</span>
               </span>
               <span class="font-mono text-mono-sm text-on-surface-variant">${item.count}</span>
             </a>`
           )
           .join('')}
       </nav>`;
+  }
 
-    $('#outline-panel').innerHTML = outlineHtml;
+  function renderSidebar(tab) {
+    renderWorkspaceSwitcher();
+    renderProjectsPanel();
 
+    const notes = state.workspace.tabs.filter((entry) => !['env', 'settings'].includes(entry.type));
     $('#workspace-panel').innerHTML = `
-      <span class="block font-label text-label-sm text-on-surface-variant uppercase tracking-wider mb-gutter-sm">Workspace</span>
+      <div class="flex items-center justify-between mb-gutter-sm">
+        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Notes</span>
+        <div class="flex items-center gap-1">
+          <span role="status" class="inline-flex items-center justify-center px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-mono text-mono-sm tabular-nums">${
+            notes.length
+          }</span>
+          ${sidebarAction('open-new-note', 'note_add', 'New note')}
+        </div>
+      </div>
       <ul class="flex flex-col gap-0.5 text-body-sm">
-        ${state.workspace.tabs
-          .map((entry) => {
-            const isActive = entry.id === tab.id;
-            const icon = entry.type === 'smart' ? (isActive ? 'folder_open' : entry.icon) : entry.icon;
-            return `<li data-action="select-tab" data-tab-id="${esc(entry.id)}"
+        ${
+          notes.length
+            ? notes
+                .map((entry) => {
+                  const isActive = entry.id === tab.id;
+                  const icon = entry.type === 'smart' ? (isActive ? 'folder_open' : entry.icon) : entry.icon;
+                  return `<li data-action="select-tab" data-tab-id="${esc(entry.id)}"
               class="flex items-center gap-gutter-xs px-gutter-sm py-1 rounded cursor-pointer ${
                 isActive
                   ? 'text-on-surface font-medium bg-surface-container-high'
@@ -524,9 +745,13 @@
               ${ICON(icon, 15, isActive ? 'text-primary' : '')}
               <span class="truncate">${esc(entry.title)}</span>
             </li>`;
-          })
-          .join('')}
+                })
+                .join('')
+            : '<li class="px-gutter-sm py-1 font-body text-body-sm text-on-surface-variant italic">No notes yet</li>'
+        }
       </ul>`;
+
+    $('#outline-panel').innerHTML = renderOutlinePanel(tab);
   }
 
   function filterCounts(tab) {
@@ -540,15 +765,26 @@
 
     if (tab.type !== 'smart') {
       const sectionLabel =
-        tab.type === 'library' ? 'Snippets library' : tab.type === 'settings' ? 'Preferences' : 'Document';
-      const sectionMeta =
-        tab.type === 'library' ? 'Multi-language snippets' : tab.type === 'settings' ? 'Local configuration' : 'Plain text';
+        tab.type === 'library'
+          ? 'Snippets library'
+          : tab.type === 'settings'
+            ? 'Preferences'
+            : tab.type === 'env'
+              ? 'Environment file'
+              : 'Document';
+      const project = tab.type === 'env' ? activeProject() : null;
+      const projectEnv = project ? envForProject(project) : null;
+      const envPath = projectEnv?.path || project?.envPath || '';
       host.innerHTML = `
         <div class="px-gutter-lg py-gutter-sm border-b border-outline-variant bg-surface-container-lowest flex flex-wrap items-center justify-between gap-gutter-md">
           <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">${sectionLabel}</span>
-          <div class="flex items-center gap-gutter-sm font-mono text-mono-sm text-on-surface-variant">
-            <span>UTF-8</span><span>·</span><span>${sectionMeta}</span>
-          </div>
+          ${
+            project
+              ? `<span class="font-mono text-mono-sm text-on-surface-variant truncate max-w-[60%]" title="${esc(
+                  envPath || 'No .env file configured'
+                )}">${esc(project.name)}${envPath ? ` · ${esc(envPath)}` : ''}</span>`
+              : ''
+          }
         </div>`;
       return;
     }
@@ -581,18 +817,26 @@
               .join('')}
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-gutter-md">
+        <div class="flex flex-wrap items-center justify-end gap-gutter-sm">
           ${
             isRaw
               ? ''
               : `<button type="button" data-action="new-section"
-                  class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+                  class="inline-flex h-[34px] items-center justify-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm rounded font-label text-label-sm hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
                   ${ICON('add', 14)}<span>New section</span>
                 </button>`
           }
-          <div class="flex items-center gap-gutter-sm font-mono text-mono-sm text-on-surface-variant">
-            <span>UTF-8</span><span>·</span><span>${isRaw ? 'Raw notepad' : 'Markdown + Secrets'}</span>
-          </div>
+          <button
+            id="toggle-raw-btn"
+            data-action="toggle-raw"
+            type="button"
+            class="inline-flex h-[34px] items-center justify-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm rounded font-label text-label-sm hover:bg-surface-container-high hover:border-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change"
+          >
+            <span id="toggle-raw-icon" class="material-symbols-outlined text-[14px]" aria-hidden="true">${
+              isRaw ? 'data_object' : 'code'
+            }</span>
+            <span id="toggle-raw-label">${isRaw ? 'Smart editor' : 'Raw notepad'}</span>
+          </button>
         </div>
       </div>`;
   }
@@ -611,7 +855,7 @@
   }
 
   function renderBadge(badge) {
-    return `<span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm ${badgeTone(
+    return `<span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full ${badgeTone(
       badge.tone
     )} font-label text-label-sm">${badge.icon ? ICON(badge.icon, 13) : ''}<span>${esc(badge.text)}</span></span>`;
   }
@@ -827,11 +1071,11 @@
   function renderEnvRow(row, ctx) {
     const isProd = row.scope === 'PROD';
     const badge = isProd
-      ? `<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm bg-error-container text-on-error-container font-label text-label-sm">${ICON(
+      ? `<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-error-container text-on-error-container font-label text-label-sm">${ICON(
           'warning',
           13
         )}<span>PROD</span></span>`
-      : `<span class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant font-label text-label-sm">STAGING</span>`;
+      : `<span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label text-label-sm">STAGING</span>`;
 
     return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row env-var-row" data-row-id="${esc(
       row.id
@@ -904,7 +1148,7 @@
         <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
           <div class="flex flex-wrap items-center gap-gutter-sm">
             <span class="edit-on-dblclick font-title text-title-sm text-on-surface">${esc(row.title)}</span>
-            <span class="px-gutter-sm py-0.5 rounded-sm ${langBadgeTone(
+            <span class="px-gutter-sm py-0.5 rounded-full ${langBadgeTone(
               row.lang
             )} font-mono text-mono-sm">${esc(row.lang)}</span>
             ${renderTags(row.tags)}
@@ -1090,7 +1334,7 @@
               <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
                 <div class="flex items-center gap-gutter-sm">
                   <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Response</span>
-                  <span data-api-status class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm ${statusTone} font-mono text-mono-sm">${esc(
+                  <span data-api-status class="inline-flex items-center px-gutter-sm py-0.5 rounded-full ${statusTone} font-mono text-mono-sm">${esc(
                     runtime.statusText
                   )}</span>
                   <span data-api-latency class="font-mono text-mono-sm text-on-surface-variant tabular-nums">${esc(
@@ -1408,7 +1652,7 @@
                 <div class="flex items-center justify-between gap-gutter-sm">
                   <div class="flex items-center gap-gutter-sm">
                     <span class="font-title text-title-sm text-on-surface">${esc(card.title)}</span>
-                    <span class="px-gutter-sm py-0.5 rounded-sm ${langBadgeTone(
+                    <span class="px-gutter-sm py-0.5 rounded-full ${langBadgeTone(
                       card.lang
                     )} font-mono text-mono-sm">${esc(card.lang)}</span>
                   </div>
@@ -1441,6 +1685,346 @@
     return 'Check for updates';
   }
 
+  function currentTheme() {
+    if (!THEMES) return null;
+    const settings = state.workspace?.settings || {};
+    return THEMES.resolveTheme(settings.themeId, settings.customThemes);
+  }
+
+  function applyCurrentTheme() {
+    const theme = currentTheme();
+    if (!theme || !THEMES) return;
+    if (state.workspace?.settings && state.workspace.settings.themeId !== theme.id) {
+      state.workspace.settings.themeId = theme.id;
+    }
+    THEMES.applyTheme(theme);
+    try {
+      localStorage.setItem(
+        'devpad.theme-cache',
+        JSON.stringify({
+          themeId: theme.id,
+          customThemes: state.workspace?.settings?.customThemes || [],
+        })
+      );
+    } catch {
+      /* localStorage can be unavailable in hardened environments */
+    }
+  }
+
+  function customThemeSpecs() {
+    return state.workspace?.settings?.customThemes || [];
+  }
+
+  function customThemeList() {
+    if (!THEMES) return [];
+    return THEMES.customThemes(customThemeSpecs());
+  }
+
+  function renderThemeCard(theme, selected, custom = false) {
+    const swatches = theme.palette
+      .map(
+        (color) =>
+          `<span class="h-6 flex-1" style="background:${esc(color)}" title="${esc(color)}"></span>`
+      )
+      .join('');
+    const roleSwatches = ['background', 'surface', 'primary', 'accent']
+      .map(
+        (role) =>
+          `<span class="w-3.5 h-3.5 shrink-0 border border-outline-variant" style="background:${esc(
+            theme.roles[role]
+          )}" title="${role}"></span>`
+      )
+      .join('');
+    return `<div class="group flex flex-col border ${
+      selected
+        ? 'border-primary bg-primary-container/20'
+        : 'border-outline-variant bg-surface-container-low hover:bg-surface-container'
+    }">
+      <button type="button" data-action="theme-select" data-theme-id="${esc(
+        theme.id
+      )}" aria-pressed="${selected}" class="w-full text-left p-gutter-md flex flex-col gap-gutter-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="flex items-start justify-between gap-gutter-sm">
+          <span class="flex flex-col gap-0.5 min-w-0">
+            <span class="font-title text-title-sm text-on-surface truncate">${esc(theme.name)}</span>
+            <span class="font-body text-label-sm text-on-surface-variant">${
+              theme.mode === 'light' ? 'Light' : 'Dark'
+            }${custom ? ' · Custom' : ' · Built-in'}</span>
+          </span>
+          <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full font-label text-label-sm ${
+            selected
+              ? 'bg-primary text-on-primary'
+              : 'bg-surface-container-high text-on-surface-variant'
+          }">${selected ? 'Active' : 'Use'}</span>
+        </span>
+        <span class="flex h-7 border border-outline-variant overflow-hidden">${swatches}</span>
+        <span class="flex items-center gap-gutter-xs min-w-0">
+          ${roleSwatches}
+          <span class="font-mono text-mono-sm text-on-surface-variant truncate">${esc(
+            theme.palette.join(' ')
+          )}</span>
+        </span>
+      </button>
+      ${
+        custom
+          ? `<div class="flex items-center justify-end gap-gutter-xs px-gutter-md py-gutter-xs border-t border-outline-variant">
+              <button type="button" data-action="theme-edit" data-theme-id="${esc(
+                theme.id
+              )}" aria-label="Edit ${esc(theme.name)} theme" title="Edit theme"
+                class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                ${ICON('edit', 13)}
+              </button>
+              <button type="button" data-action="theme-delete" data-theme-id="${esc(
+                theme.id
+              )}" aria-label="Delete ${esc(theme.name)} theme" title="Delete theme"
+                class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-error-container hover:text-on-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                ${ICON('delete', 13)}
+              </button>
+            </div>`
+          : ''
+      }
+    </div>`;
+  }
+
+  function renderAppearanceSettings() {
+    if (!THEMES) {
+      return `<div id="settings-appearance" class="flex flex-col gap-gutter-md">
+        <h3 class="font-headline text-headline-md text-on-surface">Appearance</h3>
+        <p class="font-body text-body-sm text-on-surface-variant">The theme engine could not be loaded.</p>
+      </div>`;
+    }
+    const settings = state.workspace.settings;
+    const builtIns = THEMES.THEMES;
+    const darkThemes = builtIns.filter((theme) => theme.mode === 'dark');
+    const lightThemes = builtIns.filter((theme) => theme.mode === 'light');
+    const customThemes = customThemeList();
+    const selectedId = settings.themeId;
+    const themeGrid = (items, custom = false) =>
+      items
+        .map((theme) => renderThemeCard(theme, theme.id === selectedId, custom))
+        .join('');
+    return `<div id="settings-appearance" class="flex flex-col gap-gutter-md">
+      <div class="flex flex-wrap items-start justify-between gap-gutter-md">
+        <div class="flex flex-col gap-0.5">
+          <h3 class="font-headline text-headline-md text-on-surface">Appearance</h3>
+          <p class="font-body text-body-sm text-on-surface-variant">Switch palettes or build your own theme. Changes apply instantly and are saved with this workspace.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-gutter-xs">
+          <button type="button" data-action="theme-import-open"
+            class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+            ${ICON('download', 14)}<span>Import JSON</span>
+          </button>
+          <button type="button" data-action="theme-new"
+            class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-on-primary-container">
+            ${ICON('add', 14)}<span>New theme</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-gutter-sm">
+        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Dark themes</span>
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-gutter-sm">${themeGrid(darkThemes)}</div>
+      </div>
+
+      <div class="flex flex-col gap-gutter-sm">
+        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Light themes</span>
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-gutter-sm">${themeGrid(lightThemes)}</div>
+      </div>
+
+      <div class="flex flex-col gap-gutter-sm">
+        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Custom themes</span>
+        ${
+          customThemes.length
+            ? `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-gutter-sm">${themeGrid(
+                customThemes,
+                true
+              )}</div>`
+            : `<div class="border border-dashed border-outline-variant bg-surface-container-low p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+                <span class="font-body text-body-sm text-on-surface-variant">No custom themes yet. Start from a palette or paste theme JSON.</span>
+                <button type="button" data-action="theme-new"
+                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+                  ${ICON('add', 14)}<span>Create theme</span>
+                </button>
+              </div>`
+        }
+      </div>
+    </div>`;
+  }
+
+  function syncThemeModeButtons() {
+    if (!state.themeDraft) return;
+    for (const mode of ['light', 'dark']) {
+      const button = $(`#theme-mode-${mode}`);
+      if (!button) continue;
+      const active = state.themeDraft.mode === mode;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  function renderThemePreview() {
+    const preview = $('#theme-preview');
+    if (!preview || !THEMES || !state.themeDraft) return;
+    const nameInput = $('#theme-name');
+    const theme = THEMES.buildTheme({
+      ...state.themeDraft,
+      name: (nameInput?.value || state.themeDraft.name || 'Theme preview').trim(),
+    });
+    const colors = theme.colors;
+    preview.innerHTML = `<div style="background:${colors.background};color:${colors.onBackground};border:1px solid ${colors.outlineVariant}" class="p-gutter-md flex flex-col gap-gutter-sm">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <span class="font-title text-title-sm">${esc(theme.name || 'Theme preview')}</span>
+        <span style="background:${colors.primaryContainer};color:${colors.onPrimaryContainer};border:1px solid ${colors.outline}" class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm">Badge</span>
+      </div>
+      <div style="background:${colors.surface};border:1px solid ${colors.outlineVariant};color:${colors.onSurface}" class="p-gutter-sm flex items-center justify-between gap-gutter-sm">
+        <span class="font-body text-body-sm">Surface card</span>
+        <button type="button" style="background:${colors.primary};color:${colors.onPrimary}" class="px-gutter-sm py-1 rounded-none font-label text-label-sm">Action</button>
+      </div>
+      <div style="background:${colors.surfaceContainerLow};border:1px solid ${colors.outlineVariant};color:${colors.onSurfaceVariant}" class="p-gutter-sm font-mono text-mono-sm">surface-container-low</div>
+      <div class="flex flex-wrap items-center gap-gutter-xs">
+        <span style="background:${colors.successContainer};color:${colors.onSuccessContainer}" class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm">Success</span>
+        <span style="background:${colors.warningContainer};color:${colors.onWarningContainer}" class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm">Warning</span>
+        <span style="background:${colors.errorContainer};color:${colors.onErrorContainer}" class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm">Danger</span>
+      </div>
+    </div>`;
+    for (let index = 0; index < 4; index += 1) {
+      const label = $(`#theme-color-label-${index}`);
+      if (label) label.textContent = state.themeDraft.palette[index] || '—';
+      const input = $(`#theme-color-${index}`);
+      if (input && document.activeElement !== input) input.value = state.themeDraft.palette[index] || '#000000';
+    }
+  }
+
+  function openThemeModal(themeId = '', options = {}) {
+    if (!THEMES) {
+      showToast('Theme engine unavailable');
+      return;
+    }
+    const existing = themeId ? customThemeSpecs().find((spec) => spec.id === themeId) : null;
+    if (themeId && !existing) return;
+    const current = currentTheme();
+    const fallback = THEMES.THEMES[0];
+    state.themeEditingId = existing ? existing.id : '';
+    state.themeDraft = existing
+      ? { ...existing, palette: [...existing.palette] }
+      : {
+          name: 'Custom theme',
+          mode: current?.mode || fallback.mode,
+          palette: [...(current?.palette || fallback.palette)],
+        };
+
+    const modal = $('#theme-modal');
+    if (!modal) return;
+    $('#theme-modal-title').textContent = existing ? 'Edit theme' : 'New theme';
+    $('#theme-modal-subtitle').textContent = existing
+      ? 'Update the palette or mode, then save the theme.'
+      : 'Pick four colours and choose a mode. The rest of the scale is derived automatically.';
+    $('#theme-save-label').textContent = existing ? 'Save changes' : 'Save theme';
+    $('#theme-name').value = state.themeDraft.name;
+    for (let index = 0; index < 4; index += 1) {
+      const input = $(`#theme-color-${index}`);
+      if (input) input.value = state.themeDraft.palette[index] || '#000000';
+    }
+    syncThemeModeButtons();
+    const details = $('#theme-import-details');
+    if (details) details.open = Boolean(options.importMode);
+    const json = $('#theme-json');
+    if (json) json.value = '';
+    renderThemePreview();
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    setTimeout(() => {
+      const focusTarget = options.importMode ? $('#theme-json') : $('#theme-name');
+      focusTarget?.focus();
+    }, 40);
+  }
+
+  function closeThemeModal() {
+    const modal = $('#theme-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    state.themeDraft = null;
+    state.themeEditingId = '';
+  }
+
+  function saveThemeDraft() {
+    if (!THEMES || !state.themeDraft) return;
+    const name = ($('#theme-name')?.value || '').trim().slice(0, 80);
+    if (!name) {
+      showToast('Give the theme a name');
+      $('#theme-name')?.focus();
+      return;
+    }
+    const palette = state.themeDraft.palette.map((color) => THEMES.normalizeHex(color));
+    if (palette.some((color) => !color)) {
+      showToast('Pick four valid colours');
+      return;
+    }
+    const settings = state.workspace.settings;
+    const existing = state.themeEditingId
+      ? (settings.customThemes || []).find((spec) => spec.id === state.themeEditingId)
+      : null;
+    const wasSelected = Boolean(existing && settings.themeId === existing.id);
+    const spec = {
+      id: existing?.id || D.uid('theme'),
+      name,
+      mode: state.themeDraft.mode,
+      palette,
+      ...(state.themeDraft.roles ? { roles: state.themeDraft.roles } : {}),
+      ...(state.themeDraft.colors ? { colors: state.themeDraft.colors } : {}),
+    };
+    if (existing) {
+      settings.customThemes = settings.customThemes.map((entry) => (entry.id === existing.id ? spec : entry));
+    } else {
+      settings.customThemes = [...(settings.customThemes || []), spec];
+    }
+    if (!existing || wasSelected) settings.themeId = spec.id;
+    applyCurrentTheme();
+    saveNow(false);
+    closeThemeModal();
+    render();
+    showToast(existing ? 'Theme updated' : 'Theme created');
+  }
+
+  function deleteCustomTheme(themeId) {
+    const settings = state.workspace.settings;
+    const spec = (settings.customThemes || []).find((entry) => entry.id === themeId);
+    if (!spec) return;
+    withConfirm(
+      `Delete “${spec.name}”?`,
+      'The theme will be removed from this workspace. Your notes and other settings are unchanged.',
+      () => {
+        settings.customThemes = (settings.customThemes || []).filter((entry) => entry.id !== themeId);
+        if (settings.themeId === themeId) settings.themeId = THEMES.DEFAULT_THEME_ID;
+        applyCurrentTheme();
+        saveNow(false);
+        render();
+        showToast('Theme deleted');
+      },
+      'Delete theme'
+    );
+  }
+
+  function copyThemeDraftJson() {
+    if (!THEMES || !state.themeDraft) return;
+    const name = ($('#theme-name')?.value || state.themeDraft.name || 'Custom theme').trim();
+    copyText(THEMES.serializeTheme({ ...state.themeDraft, name }), 'theme JSON');
+  }
+
+  function importThemeJson() {
+    if (!THEMES || !state.themeDraft) return;
+    const spec = THEMES.parseThemeJson($('#theme-json')?.value || '');
+    if (!spec) {
+      showToast('Invalid theme JSON');
+      return;
+    }
+    state.themeDraft = { ...spec, palette: [...spec.palette] };
+    $('#theme-name').value = spec.name;
+    syncThemeModeButtons();
+    renderThemePreview();
+    showToast('Theme JSON loaded — review and save');
+  }
+
   function renderSettingsView() {
     const settings = state.workspace.settings;
     const info = state.appInfo || {};
@@ -1462,11 +2046,13 @@
       </div>`;
 
     return `<div class="p-gutter-xl">
-      <div class="max-w-3xl flex flex-col gap-gutter-xl">
+      <div class="max-w-5xl flex flex-col gap-gutter-xl">
+        ${renderAppearanceSettings()}
+
         <div id="settings-storage" class="flex flex-col gap-gutter-md">
           <div>
-            <h2 class="font-headline text-headline-md text-on-surface">Settings</h2>
-            <p class="font-body text-body-sm text-on-surface-variant">Configure where files are saved and how DevPad++ behaves.</p>
+            <h3 class="font-headline text-headline-md text-on-surface">Storage</h3>
+            <p class="font-body text-body-sm text-on-surface-variant">Choose where exported files and app data live.</p>
           </div>
           <div class="rounded-md border border-outline-variant bg-surface-container-low flex flex-col divide-y divide-outline-variant">
             <div class="p-gutter-lg flex flex-wrap items-center justify-between gap-gutter-md">
@@ -1569,7 +2155,7 @@
               }">${esc(updateMessage)}</span>
               <div id="update-progress-wrap" class="${
                 update.state === 'downloading' ? '' : 'hidden'
-              } h-1.5 rounded-full bg-surface-container-high overflow-hidden">
+              } h-1.5 rounded-none bg-surface-container-high overflow-hidden">
                 <div id="update-progress-bar" class="h-full bg-primary transition-all duration-300" style="width:${Number(
                   update.percent || 0
                 )}%"></div>
@@ -1618,6 +2204,638 @@
     </div>`;
   }
 
+  function envForProject(project) {
+    if (!project) return null;
+    let env = state.envByProject.get(project.id);
+    if (!env) {
+      env = {
+        projectId: project.id,
+        path: project.envPath || '',
+        lines: [],
+        eol: '\n',
+        trailingNewline: false,
+        loaded: false,
+        loading: false,
+        error: '',
+        dirty: false,
+        selected: new Set(),
+        loadedAt: 0,
+      };
+      state.envByProject.set(project.id, env);
+    }
+    if (!(env.selected instanceof Set)) env.selected = new Set();
+    if (project.envPath && !env.path) env.path = project.envPath;
+    return env;
+  }
+
+  function envStats(env) {
+    const lines = env?.lines || [];
+    const entries = lines.filter((line) => line.kind === 'entry');
+    return {
+      entries,
+      active: entries.filter((line) => !line.commented).length,
+      commented: entries.filter((line) => line.commented).length,
+      comments: lines.filter((line) => line.kind === 'comment').length,
+      lines: lines.length,
+    };
+  }
+
+  function envLineSearchText(line) {
+    if (!line) return '';
+    if (line.kind === 'entry') {
+      return [line.key, line.value, line.trailingComment, line.commented ? 'commented' : 'active']
+        .join(' ')
+        .toLowerCase();
+    }
+    return [line.text || '', line.raw || '', line.kind].join(' ').toLowerCase();
+  }
+
+  function resetEnvForProject(projectId) {
+    if (!projectId) return;
+    state.envByProject.delete(projectId);
+  }
+
+  function applyParsedEnv(env, content, path) {
+    const parsed = D.parseEnvText(content);
+    env.lines = parsed.lines;
+    env.eol = parsed.eol;
+    env.trailingNewline = parsed.trailingNewline;
+    env.loaded = true;
+    env.loading = false;
+    env.error = '';
+    env.dirty = false;
+    env.selected.clear();
+    env.path = path || env.path;
+    env.loadedAt = Date.now();
+  }
+
+  async function loadEnvForProject(project, force = false) {
+    const env = envForProject(project);
+    if (!env || !project?.envPath) return;
+    if (!force && env.loaded && env.path === project.envPath) return;
+    if (env.loading) return;
+    env.loading = true;
+    env.error = '';
+    if (activeTab()?.type === 'env') render();
+    if (!desktop?.readTextFile) {
+      env.loading = false;
+      env.loaded = false;
+      env.error = 'Auto-loading needs the desktop app. Use “Choose .env” to open the file in this browser preview.';
+      if (activeTab()?.type === 'env') render();
+      return;
+    }
+    try {
+      const result = await desktop.readTextFile(project.envPath);
+      applyParsedEnv(env, result?.content || '', project.envPath);
+    } catch (error) {
+      env.loaded = false;
+      env.loading = false;
+      env.lines = [];
+      env.error = error?.message || 'Could not read the environment file.';
+    } finally {
+      env.loading = false;
+      if (activeTab()?.type === 'env') render();
+    }
+  }
+
+  async function chooseEnvFile(project = activeProject(), options = {}) {
+    if (!project) return;
+    const currentEnv = envForProject(project);
+    if (!options.skipConfirm && currentEnv?.dirty) {
+      withConfirm(
+        'Choose a different environment file?',
+        'Unsaved changes in the env editor will be discarded when the new file is loaded.',
+        () => chooseEnvFile(project, { skipConfirm: true }),
+        'Choose file'
+      );
+      return;
+    }
+    if (desktop?.pickFile) {
+      try {
+        const result = await desktop.pickFile({
+          title: 'Choose environment file',
+          defaultPath: project.envPath || undefined,
+          filters: [
+            { name: 'Environment files', extensions: ['env', 'local', 'txt'] },
+            { name: 'All files', extensions: ['*'] },
+          ],
+        });
+        if (!result || result.canceled || !result.path) return;
+        project.envPath = result.path;
+        resetEnvForProject(project.id);
+        const env = envForProject(project);
+        env.path = result.path;
+        markDirty();
+        await loadEnvForProject(project, true);
+        showToast(`Environment file: ${result.path}`);
+      } catch {
+        showToast('Could not open the environment file');
+      }
+      return;
+    }
+    state.envFileProjectId = project.id;
+    $('#env-file-input')?.click();
+  }
+
+  async function loadEnvFromBrowserFile(file) {
+    const found = state.envFileProjectId ? projectById(state.envFileProjectId) : null;
+    const project = found?.project || activeProject();
+    if (!project || !file) return;
+    const env = envForProject(project);
+    try {
+      const content = await file.text();
+      applyParsedEnv(env, content, file.name);
+      markDirty();
+      if (activeTab()?.type === 'env') render();
+      showToast(`Loaded ${file.name}`);
+    } catch {
+      env.error = 'Could not read the selected file.';
+      if (activeTab()?.type === 'env') render();
+    } finally {
+      state.envFileProjectId = null;
+      const input = $('#env-file-input');
+      if (input) input.value = '';
+    }
+  }
+
+  function refreshEnvFile() {
+    const project = activeProject();
+    if (!project) return;
+    const env = envForProject(project);
+    const reload = () => {
+      if (!project.envPath) chooseEnvFile(project, { skipConfirm: true });
+      else loadEnvForProject(project, true);
+    };
+    if (env.dirty) {
+      withConfirm(
+        'Reload environment file?',
+        'Unsaved changes in the env editor will be discarded and the file will be read again.',
+        reload,
+        'Reload'
+      );
+      return;
+    }
+    reload();
+  }
+
+  async function openEnvFileExternally() {
+    const project = activeProject();
+    if (!project?.envPath) {
+      showToast('Choose an environment file first');
+      return;
+    }
+    if (desktop?.openPath) {
+      try {
+        const error = await desktop.openPath(project.envPath);
+        if (error) showToast(String(error));
+      } catch {
+        showToast('Could not open the environment file');
+      }
+      return;
+    }
+    showToast('Opening files needs the desktop app');
+  }
+
+  async function saveEnvFile() {
+    const project = activeProject();
+    const env = envForProject(project);
+    if (!project || !env) return;
+    if (!env.loaded) {
+      showToast('Load an environment file first');
+      return;
+    }
+    const invalid = env.lines.find(
+      (line) => line.kind === 'entry' && !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(line.key)
+    );
+    if (invalid) {
+      showToast(`Invalid variable name: ${invalid.key || '(empty)'}`);
+      const keyInput = $$('#editor-content [data-env-field="key"]').find(
+        (input) => input.dataset.envLineId === invalid.id
+      );
+      if (keyInput) {
+        keyInput.classList.add('text-error');
+        keyInput.focus();
+        keyInput.select();
+      }
+      return;
+    }
+    const content = D.serializeEnvText(env);
+    if (desktop?.writeTextFile && project.envPath) {
+      try {
+        await desktop.writeTextFile(project.envPath, content);
+        env.dirty = false;
+        render();
+        showToast(`Saved ${project.envPath}`);
+      } catch {
+        showToast('Could not write the environment file');
+      }
+      return;
+    }
+    downloadText(content, '.env');
+    env.dirty = false;
+    updateEnvDirtyUi(env);
+    showToast('Downloaded .env');
+  }
+
+  function envLineById(env, lineId) {
+    return (env?.lines || []).find((line) => line.id === lineId) || null;
+  }
+
+  function toggleEnvComment(lineId) {
+    const env = envForProject(activeProject());
+    const line = envLineById(env, lineId);
+    if (!line || line.kind !== 'entry') return;
+    line.commented = !line.commented;
+    env.dirty = true;
+    markDirty();
+    render();
+    showToast(line.commented ? `Commented out ${line.key}` : `Enabled ${line.key}`);
+  }
+
+  function deleteEnvLine(lineId) {
+    const env = envForProject(activeProject());
+    const index = (env?.lines || []).findIndex((line) => line.id === lineId);
+    if (!env || index === -1) return;
+    const [line] = env.lines.splice(index, 1);
+    env.selected.delete(lineId);
+    env.dirty = true;
+    markDirty();
+    render();
+    showToast(line.kind === 'entry' ? `Removed ${line.key}` : 'Removed line');
+  }
+
+  function addEnvEntry() {
+    const env = envForProject(activeProject());
+    if (!env) return;
+    const keyInput = $('#env-new-key');
+    const valueInput = $('#env-new-value');
+    const key = (keyInput?.value || '').trim();
+    const value = valueInput?.value || '';
+    if (!key) {
+      showToast('Enter a variable name');
+      keyInput?.focus();
+      return;
+    }
+    if (!/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(key)) {
+      showToast('Variable names must start with a letter or underscore');
+      keyInput?.focus();
+      return;
+    }
+    env.lines.push({
+      id: D.uid('env'),
+      kind: 'entry',
+      indent: '',
+      exportPrefix: '',
+      key,
+      value,
+      quote: '',
+      commented: false,
+      commentPrefix: '',
+      raw: `${key}=${value}`,
+    });
+    env.dirty = true;
+    markDirty();
+    state.pendingFocus = '#env-new-key';
+    render();
+    showToast(`Added ${key}`);
+  }
+
+  function copyEnvSelection() {
+    const env = envForProject(activeProject());
+    if (!env) return;
+    const selected = env.lines.filter((line) => line.kind === 'entry' && env.selected.has(line.id));
+    if (!selected.length) {
+      showToast('Select at least one variable');
+      return;
+    }
+    const content = D.serializeEnvText({ lines: selected, eol: env.eol, trailingNewline: true });
+    copyText(content, `${selected.length} environment variable${selected.length === 1 ? '' : 's'}`);
+  }
+
+  function copyEnvEntry(lineId) {
+    const env = envForProject(activeProject());
+    const line = envLineById(env, lineId);
+    if (!line || line.kind !== 'entry') return;
+    const content = D.serializeEnvText({ lines: [line], eol: '\n', trailingNewline: false });
+    copyText(content, line.key);
+  }
+
+  function updateEnvSelectionUi(env) {
+    const count = env?.selected?.size || 0;
+    const label = $('#env-selection-count');
+    if (label) label.textContent = `${count} selected`;
+    $$('#editor-content [data-env-select]').forEach((input) => {
+      input.checked = Boolean(env?.selected?.has(input.dataset.envLineId));
+    });
+  }
+
+  function envStatusLabel(env, project) {
+    if (env.loading) return 'Loading…';
+    if (env.error) return 'Not loaded';
+    if (!env.loaded) return project?.envPath ? 'Not loaded' : 'No file';
+    return env.dirty ? 'Unsaved changes' : 'In sync';
+  }
+
+  function updateEnvDirtyUi(env) {
+    const badge = $('#env-dirty-indicator');
+    if (!badge || !env?.loaded) return;
+    badge.textContent = env.dirty ? 'Unsaved changes' : 'In sync';
+    badge.classList.toggle('text-warning', Boolean(env?.dirty));
+    badge.classList.toggle('text-on-surface-variant', !env?.dirty);
+  }
+
+  function applyEnvFilter() {
+    const query = state.ui.envSearch.trim().toLowerCase();
+    let visible = 0;
+    $$('#editor-content .env-line').forEach((line) => {
+      const haystack = line.dataset.envSearch || line.textContent.toLowerCase();
+      const show = !query || haystack.includes(query);
+      line.classList.toggle('row-hidden', !show);
+      if (show) visible += 1;
+    });
+    const empty = $('#env-no-results');
+    if (empty) {
+      empty.textContent = query ? `No lines match “${state.ui.envSearch}”.` : '';
+      empty.classList.toggle('hidden', !query || visible > 0);
+    }
+  }
+
+  function renderEnvLine(line, index, env) {
+    const lineNo = `<span class="w-10 shrink-0 pr-2 text-right font-mono text-mono-sm text-on-surface-variant/70 tabular-nums select-none">${
+      index + 1
+    }</span>`;
+    const actions = (lineId, entry) => `
+      <div class="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+        ${
+          entry
+            ? `<button type="button" data-action="env-toggle-comment" data-env-line-id="${esc(
+                lineId
+              )}" title="${line.commented ? 'Uncomment variable' : 'Comment out variable'}" aria-label="${
+                line.commented ? 'Uncomment variable' : 'Comment out variable'
+              }" class="inline-flex items-center justify-center w-6 h-6 text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface">${ICON(
+                line.commented ? 'unfold_more' : 'format_quote',
+                14
+              )}</button>
+             <button type="button" data-action="env-copy-entry" data-env-line-id="${esc(
+               lineId
+             )}" title="Copy KEY=VALUE" aria-label="Copy variable" class="inline-flex items-center justify-center w-6 h-6 text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface">${ICON(
+               'content_copy',
+               14
+             )}</button>`
+            : ''
+        }
+        <button type="button" data-action="env-delete-line" data-env-line-id="${esc(
+          lineId
+        )}" title="Remove line" aria-label="Remove line" class="inline-flex items-center justify-center w-6 h-6 text-on-surface-variant hover:bg-error-container hover:text-on-error-container">${ICON(
+          'delete',
+          14
+        )}</button>
+      </div>`;
+
+    if (line.kind === 'entry') {
+      return `<div class="env-line group flex items-center gap-gutter-xs border-b border-outline-variant/60 px-gutter-sm ${
+        line.commented ? 'bg-surface-container/60 is-commented' : 'hover:bg-surface-container/40'
+      } transition-colors duration-state-change" data-env-line="${esc(line.id)}" data-env-search="${esc(
+        envLineSearchText(line)
+      )}">
+        ${lineNo}
+        <input type="checkbox" data-action="env-select" data-env-line-id="${esc(line.id)}" ${
+          env.selected.has(line.id) ? 'checked' : ''
+        } aria-label="Select ${esc(line.key)}" class="w-3.5 h-3.5 shrink-0 accent-primary" />
+        <span class="w-3 shrink-0 font-mono text-mono-sm ${
+          line.commented ? 'text-warning' : 'text-transparent'
+        }">#</span>
+        <input type="text" data-env-line-id="${esc(line.id)}" data-env-field="key" value="${esc(
+          line.key
+        )}" spellcheck="false" aria-label="Variable name" class="w-44 shrink-0 bg-transparent border border-transparent hover:border-outline-variant focus:border-primary focus:bg-surface-container-lowest px-1.5 py-1 font-mono text-mono-md ${
+          line.commented ? 'italic text-on-surface-variant' : 'text-on-surface'
+        } focus:outline-none" />
+        <span class="shrink-0 font-mono text-mono-md text-on-surface-variant">=</span>
+        <input type="text" data-env-line-id="${esc(line.id)}" data-env-field="value" value="${esc(
+          line.value
+        )}" spellcheck="false" aria-label="Value for ${esc(line.key)}" class="min-w-0 flex-1 bg-transparent border border-transparent hover:border-outline-variant focus:border-primary focus:bg-surface-container-lowest px-1.5 py-1 font-mono text-mono-md ${
+          line.commented ? 'italic text-on-surface-variant' : 'text-on-surface'
+        } focus:outline-none" />
+        ${
+          line.trailingComment
+            ? `<span class="shrink-0 max-w-[160px] truncate font-mono text-mono-sm text-on-surface-variant italic" title="${esc(
+                line.trailingComment.trim()
+              )}">${esc(line.trailingComment.trim())}</span>`
+            : ''
+        }
+        ${
+          line.commented
+            ? '<span class="shrink-0 rounded-full border border-warning/40 bg-warning-container px-1.5 py-0.5 font-label text-label-sm text-on-warning-container">Commented</span>'
+            : ''
+        }
+        ${actions(line.id, true)}
+      </div>`;
+    }
+
+    const content =
+      line.kind === 'comment'
+        ? `<span class="font-mono text-mono-md text-on-surface-variant italic">#</span>
+           <span class="min-w-0 flex-1 truncate font-body text-body-sm text-on-surface-variant italic" title="${esc(
+             line.raw
+           )}">${esc(line.text)}</span>`
+        : line.kind === 'blank'
+          ? '<span class="min-w-0 flex-1 font-mono text-mono-sm text-on-surface-variant/50 italic">(blank line)</span>'
+          : `<span class="min-w-0 flex-1 truncate font-mono text-mono-sm text-warning" title="${esc(
+              line.raw
+            )}">${esc(line.raw)}</span>`;
+    return `<div class="env-line group flex items-center gap-gutter-xs border-b border-outline-variant/40 px-gutter-sm py-1.5 ${
+      line.kind === 'comment' ? 'bg-surface-container/40' : ''
+    }" data-env-line="${esc(line.id)}" data-env-search="${esc(envLineSearchText(line))}">
+      ${lineNo}
+      <span class="w-3.5 shrink-0"></span>
+      ${content}
+      ${actions(line.id, false)}
+    </div>`;
+  }
+
+  function renderEnvView() {
+    const project = activeProject();
+    if (!project) {
+      return `<div class="p-gutter-xl font-body text-body-md text-on-surface-variant">No project selected.</div>`;
+    }
+    const env = envForProject(project);
+    if (!env.loaded && !env.loading && !env.error && project.envPath) {
+      setTimeout(() => loadEnvForProject(project), 0);
+    }
+
+    const stats = envStats(env);
+    const projectWorkspace = activeWorkspace();
+    const pathLabel = env.path || project.envPath || 'No .env file configured';
+    const pathTitle = pathLabel;
+    const envStatus = envStatusLabel(env, project);
+
+    const header = `<section id="env-file" class="border-b border-outline-variant bg-gradient-to-r from-primary-container/60 via-surface-container-low to-surface-container-lowest">
+      <div class="flex flex-wrap items-start justify-between gap-gutter-md px-gutter-xl py-gutter-lg">
+        <div class="flex items-start gap-gutter-md min-w-0">
+          <span class="material-symbols-outlined inline-flex items-center justify-center w-11 h-11 shrink-0 bg-primary text-on-primary text-[22px]" aria-hidden="true">key</span>
+          <div class="min-w-0 flex flex-col gap-0.5">
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <h1 class="font-headline text-headline-md text-on-surface">Environment</h1>
+              <span class="rounded-full border border-outline-variant bg-surface-container px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">.env</span>
+              <span id="env-dirty-indicator" class="font-label text-label-sm ${
+                envStatus === 'Unsaved changes' || envStatus === 'Not loaded' ? 'text-warning' : 'text-on-surface-variant'
+              }">${esc(envStatus)}</span>
+            </div>
+            <p class="font-body text-body-sm text-on-surface-variant">${esc(project.name)}${
+              projectWorkspace ? ` · ${esc(projectWorkspace.name)}` : ''
+            }</p>
+            <p class="font-mono text-mono-sm text-on-surface-variant truncate max-w-[560px]" title="${esc(
+              pathTitle
+            )}">${esc(pathLabel)}</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <button type="button" data-action="env-choose-file" class="inline-flex items-center gap-gutter-xs border border-outline-variant bg-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">${ICON(
+            'folder_open',
+            15
+          )}<span>Choose .env</span></button>
+          <button type="button" data-action="env-refresh" class="inline-flex items-center gap-gutter-xs border border-outline-variant bg-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high disabled:opacity-40 disabled:pointer-events-none" ${
+            project.envPath || env.loaded ? '' : 'disabled'
+          }>${ICON('refresh', 15)}<span>Reload</span></button>
+          <button type="button" data-action="env-open-file" class="inline-flex items-center gap-gutter-xs border border-outline-variant bg-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high disabled:opacity-40 disabled:pointer-events-none" ${
+            project.envPath ? '' : 'disabled'
+          }>${ICON('open_in_new', 15)}<span>Open file</span></button>
+          <button type="button" data-action="env-save-file" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-1.5 font-label text-label-sm hover:bg-on-primary-container disabled:opacity-40 disabled:pointer-events-none" ${
+            env.loaded ? '' : 'disabled'
+          }>${ICON('save', 15)}<span>Save .env</span></button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-gutter-sm px-gutter-xl pb-gutter-md">
+        <span class="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">${ICON(
+          'data_object',
+          12
+        )}${stats.active} active</span>
+        <span class="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">${ICON(
+          'format_quote',
+          12
+        )}${stats.commented} commented</span>
+        <span class="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">${ICON(
+          'notes',
+          12
+        )}${stats.comments} comment${stats.comments === 1 ? '' : 's'}</span>
+        <span class="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">${stats.lines} line${
+          stats.lines === 1 ? '' : 's'
+        }</span>
+      </div>
+    </section>`;
+
+    const toolbar = `<div class="flex flex-wrap items-center gap-gutter-sm px-gutter-xl py-gutter-md border-b border-outline-variant bg-surface-container-lowest">
+      <div class="relative flex-1 min-w-[200px]">
+        <label for="env-search" class="sr-only">Filter environment variables</label>
+        <span class="material-symbols-outlined absolute left-2 top-1.5 text-[16px] text-on-surface-variant" aria-hidden="true">search</span>
+        <input id="env-search" type="search" value="${esc(
+          state.ui.envSearch
+        )}" placeholder="Filter keys, values, or comments..." autocomplete="off" spellcheck="false" class="w-full pl-8 pr-2 py-1.5 bg-surface-container-lowest border border-outline-variant font-body text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+      </div>
+      <div class="flex items-center gap-gutter-sm">
+        <span id="env-selection-count" class="font-mono text-mono-sm text-on-surface-variant">${env.selected.size} selected</span>
+        <button type="button" data-action="env-select-all" class="border border-outline-variant bg-surface-container px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">Select all</button>
+        <button type="button" data-action="env-clear-selection" class="border border-outline-variant bg-surface-container px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">Clear</button>
+        <button type="button" data-action="env-copy-selected" class="inline-flex items-center gap-1 border border-outline-variant bg-surface-container px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">${ICON(
+          'content_copy',
+          14
+        )}<span>Copy selected</span></button>
+        <button type="button" data-action="env-copy-all" class="inline-flex items-center gap-1 border border-outline-variant bg-surface-container px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">${ICON(
+          'file_copy',
+          14
+        )}<span>Copy all</span></button>
+      </div>
+    </div>`;
+
+    let body = '';
+    if (env.loading || (!env.loaded && !env.error && project.envPath)) {
+      body = `<div class="flex items-center gap-gutter-md px-gutter-xl py-10 font-body text-body-sm text-on-surface-variant">${ICON(
+        'progress_activity',
+        18,
+        'animate-spin'
+      )}<span>Reading ${esc(pathLabel)}…</span></div>`;
+    } else if (env.error) {
+      body = `<div class="m-gutter-xl border border-error/50 bg-surface-container-lowest px-gutter-lg py-gutter-md flex flex-wrap items-start justify-between gap-gutter-md">
+        <div class="flex items-start gap-gutter-sm min-w-0">
+          ${ICON('error', 18, 'text-error shrink-0')}
+          <div class="flex flex-col gap-0.5 min-w-0">
+            <span class="font-title text-title-sm text-error">Could not load the environment file</span>
+            <span class="font-body text-body-sm text-on-surface-variant break-all">${esc(env.error)}</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-gutter-sm">
+          <button type="button" data-action="env-refresh" class="border border-outline-variant bg-surface-container px-gutter-sm py-1 font-label text-label-sm text-on-surface hover:bg-surface-container-high">Retry</button>
+          <button type="button" data-action="env-choose-file" class="bg-primary text-on-primary px-gutter-sm py-1 font-label text-label-sm hover:bg-on-primary-container">Choose file</button>
+        </div>
+      </div>`;
+    } else if (!project.envPath && !env.loaded) {
+      body = `<div class="m-gutter-xl border border-dashed border-outline-variant bg-surface-container-lowest px-gutter-xl py-10 flex flex-col items-center text-center gap-gutter-md">
+        <span class="material-symbols-outlined inline-flex items-center justify-center w-14 h-14 bg-surface-container-high text-on-surface-variant text-[28px]" aria-hidden="true">key_off</span>
+        <div class="flex flex-col gap-1 max-w-md">
+          <h2 class="font-headline text-title-md text-on-surface">Point this project at a .env file</h2>
+          <p class="font-body text-body-sm text-on-surface-variant">Choose a file to read, edit, comment, and copy environment variables without leaving DevPad. The path is saved with the project.</p>
+        </div>
+        <div class="flex flex-wrap items-center justify-center gap-gutter-sm">
+          <button type="button" data-action="env-choose-file" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-1.5 font-label text-label-sm hover:bg-on-primary-container">${ICON(
+            'folder_open',
+            15
+          )}<span>Choose .env</span></button>
+          <button type="button" data-action="env-project-settings" class="inline-flex items-center gap-gutter-xs border border-outline-variant bg-surface-container px-gutter-md py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">${ICON(
+            'tune',
+            15
+          )}<span>Project settings</span></button>
+        </div>
+      </div>`;
+    } else {
+      const rows = env.lines.map((line, index) => renderEnvLine(line, index, env)).join('');
+      body = `<div id="env-add" class="flex flex-wrap items-center gap-gutter-sm px-gutter-xl py-gutter-md border-b border-outline-variant bg-surface-container/40">
+        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Add variable</span>
+        <input id="env-new-key" type="text" placeholder="NEW_KEY" aria-label="New variable name" autocomplete="off" spellcheck="false" class="w-44 bg-surface-container-lowest border border-outline-variant px-2 py-1 font-mono text-mono-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+        <span class="font-mono text-mono-md text-on-surface-variant">=</span>
+        <input id="env-new-value" type="text" placeholder="value" aria-label="New variable value" autocomplete="off" spellcheck="false" class="min-w-[160px] flex-1 bg-surface-container-lowest border border-outline-variant px-2 py-1 font-mono text-mono-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+        <button type="button" data-action="env-add-entry" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-1.5 font-label text-label-sm hover:bg-on-primary-container">${ICON(
+          'add',
+          15
+        )}<span>Add variable</span></button>
+      </div>
+      <div class="flex items-center gap-gutter-sm px-gutter-xl py-1.5 bg-surface-container border-b border-outline-variant font-label text-label-sm text-on-surface-variant uppercase tracking-wider">
+        <span class="w-10 text-right pr-2">Line</span>
+        <span class="w-3.5"></span>
+        <span class="w-3"></span>
+        <span class="w-44">Key</span>
+        <span class="w-3"></span>
+        <span class="flex-1">Value</span>
+        <span class="w-20 text-right">Actions</span>
+      </div>
+      <div id="env-rows">${rows || '<div class="px-gutter-xl py-10 text-center font-body text-body-sm text-on-surface-variant">This file is empty. Add a variable above.</div>'}</div>
+      <div id="env-no-results" class="hidden px-gutter-xl py-10 text-center font-body text-body-sm text-on-surface-variant">No lines match “${esc(
+        state.ui.envSearch
+      )}”.</div>`;
+    }
+
+    return `<div class="min-h-full">${header}${project.envPath || env.loaded ? toolbar : ''}${body}</div>`;
+  }
+
+  function openEnvForProject(projectId) {
+    const found = projectById(projectId);
+    if (!found) return;
+    if (
+      found.project.id !== state.workspace.activeProjectId ||
+      found.workspace.id !== state.workspace.activeWorkspaceId
+    ) {
+      setActiveProject(found.project, found.workspace);
+    }
+    let tab = state.workspace.tabs.find((entry) => entry.type === 'env');
+    if (!tab) {
+      tab = { id: `env-${found.project.id}`, title: '.env', icon: 'key', type: 'env', custom: true };
+      state.workspace.tabs.push(tab);
+    }
+    state.workspace.activeTabId = tab.id;
+    resetViewState();
+    markDirty();
+    render({ resetScroll: true });
+  }
+
   function renderEditor(tab, options = {}) {
     const scroll = $('#editor-scroll');
     if (scroll) state.scrollTop = options.resetScroll ? 0 : scroll.scrollTop;
@@ -1638,6 +2856,10 @@
     } else if (tab.type === 'doc') {
       html = renderDocView(tab);
       lineCount = Math.max(1, (tab.rows || []).length + 2);
+    } else if (tab.type === 'env') {
+      html = renderEnvView(tab);
+      const env = envForProject(activeProject());
+      lineCount = (env?.lines || []).length;
     } else if (tab.type === 'settings') {
       html = renderSettingsView(tab);
       lineCount = 1;
@@ -1652,7 +2874,7 @@
     renderStatus(tab, lineCount, tokenCount);
     bindDragAndDrop();
     applyVisibility();
-    syncToggleButton(tab);
+    applyEnvFilter();
 
     if (state.pendingFocus) {
       const target = $(state.pendingFocus);
@@ -1661,14 +2883,24 @@
     }
   }
 
-  function syncToggleButton(tab) {
-    const isRaw = tab.type === 'smart' && state.workspace.view === 'raw';
-    $('#toggle-raw-label').textContent = isRaw ? 'Smart editor' : 'Raw notepad';
-    $('#toggle-raw-icon').textContent = isRaw ? 'data_object' : 'code';
-    $('#raw-toggle-wrap').classList.toggle('hidden', tab.type !== 'smart');
-  }
-
   function renderStatus(tab, lineCount, tokenCount) {
+    const mode = $('#status-mode');
+    if (mode) {
+      const modeText =
+        tab.type === 'smart'
+          ? state.workspace.view === 'raw'
+            ? 'Raw notepad'
+            : 'Markdown + Secrets'
+          : tab.type === 'library'
+            ? 'Multi-language snippets'
+            : tab.type === 'env'
+              ? 'Environment file'
+              : tab.type === 'settings'
+                ? 'Local configuration'
+                : '';
+      mode.textContent = modeText;
+      mode.classList.toggle('hidden', !modeText);
+    }
     const left = $('#status-left');
     if (tab.type === 'smart' && state.workspace.view === 'raw') {
       const raw = tab.rawText || '';
@@ -1683,6 +2915,13 @@
       left.innerHTML = `<span>Ln ${lineCount}, Col 1</span><span>Plain text</span>`;
       return;
     }
+    if (tab.type === 'env') {
+      const stats = envStats(envForProject(activeProject()));
+      left.innerHTML = `<span>${lineCount} line${lineCount === 1 ? '' : 's'}</span><span>${
+        stats.active
+      } active</span><span>${stats.commented} commented</span>`;
+      return;
+    }
     if (tab.type === 'settings') {
       left.innerHTML = `<span>Settings</span><span>Stored locally</span>`;
       return;
@@ -1693,6 +2932,7 @@
   }
 
   function render(options = {}) {
+    syncActiveProjectAlias();
     const tab = activeTab();
     if (!tab) return;
     closeTabMenu();
@@ -2079,7 +3319,7 @@
     if (chipLabel) chipLabel.textContent = apiRequestLabel(request);
     if (status) {
       status.textContent = runtime.statusText;
-      status.className = `inline-flex items-center px-gutter-sm py-0.5 rounded-sm ${
+      status.className = `inline-flex items-center px-gutter-sm py-0.5 rounded-full ${
         runtime.tone === 'error' ? 'bg-error-container text-on-error-container' : 'bg-secondary-container text-on-secondary-container'
       } font-mono text-mono-sm`;
     }
@@ -2127,7 +3367,7 @@
     const status = panel ? $('[data-api-status]', panel) : null;
     if (status) {
       status.textContent = 'Sending…';
-      status.className = 'inline-flex items-center px-gutter-sm py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant font-mono text-mono-sm';
+      status.className = 'inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-mono text-mono-sm';
     }
 
     const headers = {};
@@ -2334,7 +3574,7 @@
     const index = state.workspace.tabs.findIndex((entry) => entry.id === tabId);
     if (index === -1) return;
     const source = state.workspace.tabs[index];
-    if (source.type === 'settings') return;
+    if (source.type === 'settings' || source.type === 'env') return;
     const copy = D.duplicateTab(source);
     state.workspace.tabs.splice(index + 1, 0, copy);
     state.workspace.activeTabId = copy.id;
@@ -2347,10 +3587,239 @@
   function deleteNoteById(tabId) {
     const tab = state.workspace.tabs.find((entry) => entry.id === tabId);
     if (!tab) return;
+    if (tab.type === 'env' || tab.type === 'settings') {
+      removeTab(tabId);
+      showToast(`Closed ${tab.title}`);
+      return;
+    }
     withConfirm('Delete note?', `Permanently remove “${tab.title}” from the workspace? This cannot be undone.`, () => {
       removeTab(tabId);
       showToast(`Deleted ${tab.title}`);
     });
+  }
+
+  function openWorkspaceDialog(mode = 'workspace', editingId = '') {
+    const workspace = activeWorkspace();
+    if (!workspace) return;
+    const isProject = mode === 'project';
+    let editingWorkspace = null;
+    let editingProject = null;
+    if (editingId) {
+      if (isProject) {
+        const found = projectById(editingId);
+        editingProject = found?.project || null;
+        editingWorkspace = found?.workspace || workspace;
+      } else {
+        editingWorkspace = (state.workspace.workspaces || []).find((entry) => entry.id === editingId) || null;
+      }
+    }
+    state.workspaceDialog = {
+      mode: isProject ? 'project' : 'workspace',
+      editingId: editingId || '',
+      workspaceId: editingWorkspace?.id || workspace.id,
+    };
+
+    const modal = $('#workspace-modal');
+    const title = $('#workspace-modal-title');
+    const subtitle = $('#workspace-modal-subtitle');
+    const icon = $('#workspace-modal-icon');
+    const saveLabel = $('#workspace-save-label');
+    const envField = $('#workspace-env-field');
+    const note = $('#workspace-dialog-note-text');
+    const nameInput = $('#workspace-name');
+    const envInput = $('#workspace-env-path');
+    nameInput.placeholder = isProject ? 'Client portal' : 'My workspace';
+
+    if (isProject) {
+      icon.textContent = editingProject ? 'tune' : 'create_new_folder';
+      title.textContent = editingProject ? 'Project settings' : 'New project';
+      subtitle.textContent = editingProject
+        ? 'Rename this project or change the environment file it reads.'
+        : 'Add a project to the active workspace and point it at a .env file.';
+      saveLabel.textContent = editingProject ? 'Save changes' : 'Create project';
+      note.textContent = editingProject
+        ? 'Environment variables are read directly from the configured file; changes are written back when you save.'
+        : 'A starter note will be created for the new project.';
+      envField.classList.remove('hidden');
+      envField.classList.add('flex');
+      nameInput.value = editingProject?.name || '';
+      envInput.value = editingProject?.envPath || '';
+    } else {
+      icon.textContent = editingWorkspace ? 'edit' : 'workspaces';
+      title.textContent = editingWorkspace ? 'Rename workspace' : 'New workspace';
+      subtitle.textContent = editingWorkspace
+        ? 'Change the display name of this workspace.'
+        : 'Group related projects and their notes.';
+      saveLabel.textContent = editingWorkspace ? 'Save changes' : 'Create workspace';
+      note.textContent = editingWorkspace
+        ? 'Renaming a workspace does not change its projects or notes.'
+        : 'A starter project and note will be created so you can begin right away.';
+      envField.classList.add('hidden');
+      envField.classList.remove('flex');
+      nameInput.value = editingWorkspace?.name || '';
+      envInput.value = '';
+    }
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    setTimeout(() => {
+      nameInput.focus();
+      nameInput.select();
+    }, 40);
+  }
+
+  function closeWorkspaceDialog() {
+    const modal = $('#workspace-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    state.workspaceDialog = null;
+  }
+
+  function saveWorkspaceDialog() {
+    const dialog = state.workspaceDialog;
+    if (!dialog) return;
+    const name = ($('#workspace-name')?.value || '').trim().slice(0, 80);
+    if (!name) {
+      showToast(dialog.mode === 'project' ? 'Name the project' : 'Name the workspace');
+      $('#workspace-name')?.focus();
+      return;
+    }
+    const envPath = ($('#workspace-env-path')?.value || '').trim();
+
+    if (dialog.mode === 'workspace') {
+      if (dialog.editingId) {
+        const workspace = (state.workspace.workspaces || []).find((entry) => entry.id === dialog.editingId);
+        if (!workspace) return;
+        workspace.name = name;
+        showToast('Workspace renamed');
+      } else {
+        const workspace = D.createStarterWorkspace(name);
+        state.workspace.workspaces.push(workspace);
+        setActiveProject(workspace.projects[0], workspace);
+        showToast(`Workspace created: ${name}`);
+      }
+      closeWorkspaceDialog();
+      markDirty();
+      render({ resetScroll: true });
+      return;
+    }
+
+    const workspace =
+      (state.workspace.workspaces || []).find((entry) => entry.id === dialog.workspaceId) || activeWorkspace();
+    if (!workspace) return;
+
+    if (dialog.editingId) {
+      const found = projectById(dialog.editingId);
+      const project = found?.project;
+      if (!project) return;
+      project.name = name;
+      if (envPath !== project.envPath) {
+        project.envPath = envPath;
+        resetEnvForProject(project.id);
+      }
+      closeWorkspaceDialog();
+      markDirty();
+      render({ resetScroll: true });
+      showToast('Project settings saved');
+      return;
+    }
+
+    const project = D.createStarterProject(name, envPath);
+    workspace.projects.push(project);
+    setActiveProject(project, workspace);
+    closeWorkspaceDialog();
+    markDirty();
+    render({ resetScroll: true });
+    showToast(`Project created: ${name}`);
+  }
+
+  async function pickWorkspaceEnvFile() {
+    if (!desktop?.pickFile) {
+      showToast('Use Choose .env in the environment tab to load a file here');
+      return;
+    }
+    try {
+      const result = await desktop.pickFile({
+        title: 'Choose environment file',
+        defaultPath: $('#workspace-env-path')?.value || undefined,
+        filters: [
+          { name: 'Environment files', extensions: ['env', 'local', 'txt'] },
+          { name: 'All files', extensions: ['*'] },
+        ],
+      });
+      if (result && !result.canceled && result.path) {
+        $('#workspace-env-path').value = result.path;
+      }
+    } catch {
+      showToast('Could not open the file picker');
+    }
+  }
+
+  function deleteWorkspaceById(workspaceId) {
+    const workspaces = state.workspace.workspaces || [];
+    const workspace = workspaces.find((entry) => entry.id === workspaceId);
+    if (!workspace) return;
+    if (workspaces.length <= 1) {
+      showToast('Keep at least one workspace');
+      return;
+    }
+    syncActiveProjectAlias();
+    withConfirm(
+      `Delete “${workspace.name}”?`,
+      `This removes ${workspace.projects.length} project${workspace.projects.length === 1 ? '' : 's'} and ${
+        workspace.projects.length === 1 ? 'its notes' : 'their notes'
+      } from DevPad. Environment files on disk are not touched.`,
+      () => {
+        const index = workspaces.findIndex((entry) => entry.id === workspaceId);
+        if (index === -1) return;
+        const wasActive = state.workspace.activeWorkspaceId === workspaceId;
+        workspaces.splice(index, 1);
+        workspace.projects.forEach((project) => resetEnvForProject(project.id));
+        if (wasActive) {
+          const next = workspaces[Math.min(index, workspaces.length - 1)];
+          const project = next.projects.find((entry) => entry.id === next.activeProjectId) || next.projects[0];
+          setActiveProject(project, next, { skipSync: true });
+        }
+        markDirty();
+        render({ resetScroll: true });
+        showToast(`Deleted workspace: ${workspace.name}`);
+      },
+      'Delete workspace'
+    );
+  }
+
+  function deleteProjectById(projectId) {
+    const found = projectById(projectId);
+    if (!found) return;
+    const { workspace, project } = found;
+    if (workspace.projects.length <= 1) {
+      showToast('Keep at least one project in this workspace');
+      return;
+    }
+    syncActiveProjectAlias();
+    withConfirm(
+      `Delete “${project.name}”?`,
+      `This removes the project and its ${projectNoteCount(project)} note${projectNoteCount(project) === 1 ? '' : 's'} from DevPad. The environment file on disk is not touched.`,
+      () => {
+        const index = workspace.projects.findIndex((entry) => entry.id === projectId);
+        if (index === -1) return;
+        const wasActive =
+          state.workspace.activeProjectId === projectId && state.workspace.activeWorkspaceId === workspace.id;
+        workspace.projects.splice(index, 1);
+        resetEnvForProject(project.id);
+        if (wasActive) {
+          const next = workspace.projects[Math.min(index, workspace.projects.length - 1)];
+          setActiveProject(next, workspace, { skipSync: true });
+        } else if (!workspace.projects.some((entry) => entry.id === workspace.activeProjectId)) {
+          workspace.activeProjectId = workspace.projects[0].id;
+        }
+        markDirty();
+        render({ resetScroll: true });
+        showToast(`Deleted project: ${project.name}`);
+      },
+      'Delete project'
+    );
   }
 
   function openSettings() {
@@ -2378,7 +3847,7 @@
 
   function openRenameModal(tabId) {
     const tab = state.workspace.tabs.find((entry) => entry.id === tabId);
-    if (!tab) return;
+    if (!tab || tab.type === 'settings' || tab.type === 'env') return;
     state.renameTabId = tabId;
     const modal = $('#rename-modal');
     modal.classList.remove('hidden');
@@ -2418,7 +3887,7 @@
 
   async function exportTab(tabId) {
     const tab = state.workspace.tabs.find((entry) => entry.id === tabId) || activeTab();
-    if (!tab || tab.type === 'settings') return;
+    if (!tab || tab.type === 'settings' || tab.type === 'env') return;
     const content = D.serializeTab(tab);
     const fileName = D.exportFileName(tab);
     const defaultDir = state.workspace.settings.defaultSaveDir;
@@ -2559,6 +4028,7 @@
         state.workspace = D.createDefaultWorkspace();
         state.workspace.settings = settings;
         state.workspace.view = 'smart';
+        state.envByProject.clear();
         markDirty();
         render({ resetScroll: true });
         showToast('Example data restored');
@@ -3067,7 +4537,7 @@
     const text = ($('#edit-tag-text')?.value || '').trim() || 'tag-name';
     const color = $('#edit-tag-color')?.value || 'neutral';
     const icon = $('#edit-tag-icon')?.value || '';
-    host.innerHTML = `<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm border ${tagColorClasses(
+    host.innerHTML = `<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full border ${tagColorClasses(
       color
     )} font-label text-label-sm">${icon ? ICON(icon, 12) : ''}<span>${esc(text)}</span></span>`;
   }
@@ -3085,14 +4555,14 @@
     host.innerHTML = tags.length
       ? tags
           .map(
-            (tag, index) => `<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm border ${tagColorClasses(
+            (tag, index) => `<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full border ${tagColorClasses(
               tag.color
             )} font-label text-label-sm">
               ${tag.icon ? ICON(tag.icon, 12) : ''}<span>${esc(tag.text)}</span>
               <button type="button" data-action="edit-tag-remove" data-index="${index}" aria-label="Remove ${esc(
                 tag.text
               )} tag"
-                class="inline-flex items-center justify-center w-4 h-4 rounded-sm hover:bg-on-surface/10">${ICON(
+                class="inline-flex items-center justify-center w-4 h-4 rounded-full hover:bg-on-surface/10">${ICON(
                   'close',
                   11
                 )}</button>
@@ -3459,6 +4929,7 @@
     if (!tab) return;
     const index = state.workspace.tabs.findIndex((entry) => entry.id === tabId);
     const isSettings = tab.type === 'settings';
+    const isFixed = isSettings || tab.type === 'env';
     const items = [
       { action: 'menu-close', icon: 'close', label: 'Close' },
       {
@@ -3474,11 +4945,11 @@
         disabled: index >= state.workspace.tabs.length - 1,
       },
       { separator: true },
-      { action: 'menu-duplicate', icon: 'content_copy', label: 'Duplicate', disabled: isSettings },
-      { action: 'menu-rename', icon: 'edit', label: 'Rename…' },
-      { action: 'menu-export', icon: 'save', label: 'Export note…', disabled: isSettings },
+      { action: 'menu-duplicate', icon: 'content_copy', label: 'Duplicate', disabled: isFixed },
+      { action: 'menu-rename', icon: 'edit', label: 'Rename…', disabled: isFixed },
+      { action: 'menu-export', icon: 'save', label: 'Export note…', disabled: isFixed },
       { separator: true },
-      { action: 'menu-delete', icon: 'delete', label: 'Delete note…', danger: true },
+      { action: 'menu-delete', icon: 'delete', label: isFixed ? 'Close file…' : 'Delete note…', danger: true },
     ];
 
     const menu = $('#tab-menu');
@@ -3520,6 +4991,7 @@
     state.ui.snippetTags = {};
     state.ui.libLang = 'all';
     state.ui.envFormSectionId = null;
+    state.ui.envSearch = '';
     state.scrollTop = 0;
     markDirty();
     render({ resetScroll: true });
@@ -3768,6 +5240,50 @@
         }
         break;
       }
+      case 'theme-select': {
+        const themeId = target.dataset.themeId;
+        if (!themeId || !THEMES) break;
+        state.workspace.settings.themeId = themeId;
+        applyCurrentTheme();
+        saveNow(false);
+        render();
+        showToast('Theme applied');
+        break;
+      }
+      case 'theme-new':
+        openThemeModal();
+        break;
+      case 'theme-import-open':
+        openThemeModal('', { importMode: true });
+        break;
+      case 'theme-edit':
+        openThemeModal(target.dataset.themeId);
+        break;
+      case 'theme-delete':
+        deleteCustomTheme(target.dataset.themeId);
+        break;
+      case 'theme-mode':
+        if (!state.themeDraft) break;
+        if (state.themeDraft.mode !== (target.dataset.mode === 'light' ? 'light' : 'dark')) {
+          delete state.themeDraft.roles;
+          delete state.themeDraft.colors;
+        }
+        state.themeDraft.mode = target.dataset.mode === 'light' ? 'light' : 'dark';
+        syncThemeModeButtons();
+        renderThemePreview();
+        break;
+      case 'theme-import-apply':
+        importThemeJson();
+        break;
+      case 'theme-copy-json':
+        copyThemeDraftJson();
+        break;
+      case 'save-theme':
+        saveThemeDraft();
+        break;
+      case 'close-theme':
+        closeThemeModal();
+        break;
       case 'open-settings':
         openSettings();
         break;
@@ -3900,6 +5416,89 @@
       case 'open-new-note':
         openNewNoteModal();
         break;
+      case 'workspace-new':
+        openWorkspaceDialog('workspace');
+        break;
+      case 'workspace-edit':
+        if (activeWorkspace()) openWorkspaceDialog('workspace', activeWorkspace().id);
+        break;
+      case 'workspace-delete':
+        if (activeWorkspace()) deleteWorkspaceById(activeWorkspace().id);
+        break;
+      case 'project-new':
+        openWorkspaceDialog('project');
+        break;
+      case 'project-edit':
+        openWorkspaceDialog('project', target.dataset.projectId);
+        break;
+      case 'project-delete':
+        deleteProjectById(target.dataset.projectId);
+        break;
+      case 'select-project':
+        selectProject(target.dataset.projectId);
+        break;
+      case 'open-project-env':
+        openEnvForProject(target.dataset.projectId);
+        break;
+      case 'close-workspace':
+        closeWorkspaceDialog();
+        break;
+      case 'save-workspace':
+        saveWorkspaceDialog();
+        break;
+      case 'workspace-pick-env':
+        pickWorkspaceEnvFile();
+        break;
+      case 'env-choose-file':
+        chooseEnvFile(activeProject());
+        break;
+      case 'env-refresh':
+        refreshEnvFile();
+        break;
+      case 'env-open-file':
+        openEnvFileExternally();
+        break;
+      case 'env-save-file':
+        saveEnvFile();
+        break;
+      case 'env-project-settings':
+        if (activeProject()) openWorkspaceDialog('project', activeProject().id);
+        break;
+      case 'env-add-entry':
+        addEnvEntry();
+        break;
+      case 'env-toggle-comment':
+        toggleEnvComment(target.dataset.envLineId);
+        break;
+      case 'env-delete-line':
+        deleteEnvLine(target.dataset.envLineId);
+        break;
+      case 'env-copy-entry':
+        copyEnvEntry(target.dataset.envLineId);
+        break;
+      case 'env-select-all': {
+        const env = envForProject(activeProject());
+        if (!env) break;
+        env.selected = new Set(env.lines.filter((line) => line.kind === 'entry').map((line) => line.id));
+        updateEnvSelectionUi(env);
+        break;
+      }
+      case 'env-clear-selection': {
+        const env = envForProject(activeProject());
+        if (!env) break;
+        env.selected.clear();
+        updateEnvSelectionUi(env);
+        break;
+      }
+      case 'env-copy-selected':
+        copyEnvSelection();
+        break;
+      case 'env-copy-all': {
+        const env = envForProject(activeProject());
+        if (!env) break;
+        copyText(D.serializeEnvText(env), 'environment file');
+        break;
+      }
       case 'close-new-note':
         closeNewNoteModal();
         break;
@@ -4045,6 +5644,29 @@
   }
 
   function onChange(event) {
+    const workspaceSelect = event.target.closest('#workspace-select');
+    if (workspaceSelect) {
+      selectWorkspace(workspaceSelect.value);
+      return;
+    }
+
+    if (event.target.id === 'env-file-input') {
+      const file = event.target.files?.[0];
+      if (file) loadEnvFromBrowserFile(file);
+      return;
+    }
+
+    const envSelect = event.target.closest('input[data-action="env-select"]');
+    if (envSelect) {
+      const env = envForProject(activeProject());
+      if (!env) return;
+      const lineId = envSelect.dataset.envLineId;
+      if (envSelect.checked) env.selected.add(lineId);
+      else env.selected.delete(lineId);
+      updateEnvSelectionUi(env);
+      return;
+    }
+
     const setting = event.target.closest('input[data-setting]');
     if (setting) {
       const key = setting.dataset.setting;
@@ -4075,8 +5697,51 @@
   function onInput(event) {
     const target = event.target;
 
+    if (target.closest('#theme-modal') && state.themeDraft && THEMES) {
+      if (target.id === 'theme-name') {
+        state.themeDraft.name = target.value;
+        renderThemePreview();
+        return;
+      }
+      if (target.matches('[data-theme-color]')) {
+        const index = Number(target.dataset.themeColor);
+        const hex = THEMES.normalizeHex(target.value);
+        if (hex) state.themeDraft.palette[index] = hex;
+        delete state.themeDraft.roles;
+        delete state.themeDraft.colors;
+        renderThemePreview();
+        return;
+      }
+    }
+
     if (target.id === 'edit-tag-text') {
       updateTagComposerPreview();
+      return;
+    }
+
+    if (target.id === 'env-search') {
+      state.ui.envSearch = target.value;
+      applyEnvFilter();
+      return;
+    }
+
+    if (target.matches('[data-env-line-id][data-env-field]')) {
+      const env = envForProject(activeProject());
+      const line = envLineById(env, target.dataset.envLineId);
+      if (!env || !line || line.kind !== 'entry') return;
+      if (target.dataset.envField === 'key') {
+        line.key = target.value;
+        target.classList.toggle('text-error', !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(line.key));
+      }
+      if (target.dataset.envField === 'value') {
+        line.value = target.value;
+        line.valueDirty = true;
+      }
+      const row = target.closest('.env-line');
+      if (row) row.dataset.envSearch = envLineSearchText(line);
+      env.dirty = true;
+      updateEnvDirtyUi(env);
+      markDirty();
       return;
     }
 
@@ -4142,6 +5807,8 @@
       closeTabMenu();
       closeRenameModal();
       closeEditModal();
+      closeThemeModal();
+      closeWorkspaceDialog();
       closeConfirm();
       return;
     }
@@ -4150,6 +5817,21 @@
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && editModal && !editModal.classList.contains('hidden')) {
       event.preventDefault();
       saveEdit();
+      return;
+    }
+
+    const workspaceModal = $('#workspace-modal');
+    if (event.key === 'Enter' && workspaceModal && !workspaceModal.classList.contains('hidden')) {
+      if (document.activeElement?.id === 'workspace-name' || document.activeElement?.id === 'workspace-env-path') {
+        event.preventDefault();
+        saveWorkspaceDialog();
+        return;
+      }
+    }
+
+    if (event.key === 'Enter' && document.activeElement?.matches('#env-new-key, #env-new-value')) {
+      event.preventDefault();
+      addEnvEntry();
       return;
     }
 
@@ -4251,6 +5933,31 @@
       if (event.target === confirmModal) closeConfirm();
     });
 
+    const workspaceModal = $('#workspace-modal');
+    if (workspaceModal) {
+      workspaceModal.addEventListener('mousedown', (event) => {
+        if (event.target === workspaceModal) closeWorkspaceDialog();
+      });
+    }
+
+    const themeModal = $('#theme-modal');
+    if (themeModal) {
+      themeModal.addEventListener('mousedown', (event) => {
+        if (event.target === themeModal) closeThemeModal();
+      });
+      themeModal.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          closeThemeModal();
+          return;
+        }
+        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+          event.preventDefault();
+          saveThemeDraft();
+        }
+      });
+    }
+
     const editModal = $('#edit-modal');
     editModal.addEventListener('mousedown', (event) => {
       if (event.target === editModal) closeEditModal();
@@ -4350,6 +6057,13 @@
     }
 
     state.workspace = D.normalizeWorkspace(stored);
+    applyCurrentTheme();
+
+    const initialWorkspace = activeWorkspace();
+    const initialProject = activeProject();
+    if (initialWorkspace && initialProject) {
+      setActiveProject(initialProject, initialWorkspace, { skipSync: true });
+    }
 
     if (!state.workspace.settings.reopenLastNote) {
       const example = state.workspace.tabs.find((tab) => tab.id === 'example') || state.workspace.tabs[0];

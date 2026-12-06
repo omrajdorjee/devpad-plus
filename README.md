@@ -39,7 +39,11 @@ _Settings page — save folder, behaviour toggles, update status and version inf
 
 ### Workspace
 
-- **Tabbed notes** with a project outline, workspace file list and status bar.
+- **Workspaces, projects and notes** — organise work in a three-level tree: a workspace holds
+  projects, and each project keeps its own note tabs, active tab and optional `.env` path. Switch
+  workspaces from the sidebar selector or projects with one click; create, rename and delete
+  either level from the same panel. See [docs/WORKSPACES.md](docs/WORKSPACES.md).
+- **Tabbed notes** with a project outline, project note list and status bar.
 - **Drag tabs** in the header to arrange their order; drag sections or individual items (including
   moving items between sections) to reorganise a note.
 - **Tab actions** on right-click: Close, Close others, Close to the right, Duplicate, Rename,
@@ -55,9 +59,18 @@ _Settings page — save folder, behaviour toggles, update status and version inf
 - **Section settings** — the gear on every section header changes its behaviour, icon, heading
   size and tags; switching behaviour swaps in the matching UI (env manager, snippet filters, API
   tester, …) while keeping the existing rows.
+- **Project environment manager** — point a project at a real `.env` file, then read, search,
+  edit, add, comment/uncomment, select, copy and save variables in a dedicated `.env` tab. Comments,
+  blank lines, `export` prefixes, quotes, inline comments and CRLF/LF endings are preserved. The
+  path is saved with the project; values stay in your file rather than the workspace JSON.
 - **Colour + icon tags** — attach tags with a colour and a Material icon to items and sections to
   scan them faster; tags are searchable and snippets can be filtered by tag. Section-icon and
   tag-icon pickers render the actual icons in the dropdown, with a live tag preview.
+- **Themes** — 11 built-in palettes (the default is Slate Mint from Color Hunt
+  `#37353e`/`#44444e`/`#715a5a`/`#d3dad9`) with light/dark modes, a custom palette builder and
+  JSON import/export. All colours are CSS variables, so switching a theme repaints the entire UI
+  instantly. The interface uses square corners; badges and tags are the only pill-shaped elements.
+  See [docs/THEMES.md](docs/THEMES.md).
 
 ### Smart tokens
 
@@ -66,7 +79,7 @@ _Settings page — save folder, behaviour toggles, update status and version inf
 | Credentials | Copy email/password, reveal masked password, open the portal link |
 | Links | Open the URL in your browser, copy it, delete with confirm |
 | Commands / SSH | Copy the command, delete with confirm |
-| Environment variables | Add, filter STAGING/PROD, reveal, copy, export `.env`, delete |
+| Environment variables | In-note env rows: add, filter STAGING/PROD, reveal, copy, export `.env`, delete |
 | Code snippets | Tag filters, syntax highlighting, copy, delete |
 | API tester | Add multiple API requests per section, switch request chips, edit headers, send requests, inspect each request's status/latency/size/JSON, copy cURL/JSON |
 | Notes / checklist | Check off QA items, copy text, delete |
@@ -83,7 +96,8 @@ colour-coded tags with an icon.
 - Frameless window with custom minimize/maximize/close controls, app icon and remembered bounds.
 - Native menu with keyboard shortcuts, native file/folder dialogs and an external-browser link
   handler.
-- Local JSON persistence for notes, order, settings, env vars and window state.
+- Local JSON persistence for notes, order, settings, in-note env rows and window state. Project
+  `.env` files are read/written in place; only their paths are stored in the workspace.
 - Auto-update support through `electron-updater` and GitHub Releases (or any generic HTTPS feed).
 - Offline: Tailwind is compiled locally and all fonts (Outfit, Geist, Geist Mono, Material
   Symbols) are bundled.
@@ -130,6 +144,25 @@ Other scripts:
 
 ## Using the app
 
+### Workspaces and projects
+
+- The sidebar shows **Workspace → Projects → Notes → Outline**. Use the workspace selector to
+  switch context, and the `+` / pencil / trash buttons to create, rename and delete workspaces.
+- Each workspace owns its projects. **New project** asks for a name and an optional `.env` path;
+  **Project settings** (the tune button) renames the project or changes that path. Deleting a
+  workspace or project only removes it from DevPad — files on disk are untouched.
+- A project is created with a starter note. **New note** adds more tabs to the active project;
+  each project remembers its own tab order and active tab.
+- The key button on a project opens its **`.env`** tab. Choose a file once and DevPad remembers
+  the path for that project. In the desktop app the file loads automatically; **Reload** re-reads
+  it, **Open file** hands it to the OS editor, and **Save .env** writes your edits back.
+- In the env tab you can filter lines, edit keys/values inline, **comment out/uncomment** variables,
+  add or remove lines, select variables and copy a `.env` snippet or the whole file. Commented
+  variables and `#` comments are rendered muted with a `#` marker. Comments, blank lines, `export`
+  prefixes, quotes, inline comments and the original CRLF/LF line endings are preserved on save.
+- In the browser preview the app cannot read an absolute path directly: use **Choose .env** to
+  load a file and **Save .env** downloads the edited copy. See [docs/WORKSPACES.md](docs/WORKSPACES.md).
+
 ### Tabs and notes
 
 - **example.md** is the smart editor; `config.env`, `workflows.md`, `commands.txt` and
@@ -149,10 +182,12 @@ Other scripts:
 - Every row exposes edit, duplicate, drag and delete actions; section headers add settings and
   duplicate. Delete prompts unless you turn “Confirm before deleting” off in Settings.
 
-### Environment variables and exports
+### In-note environment sections and exports
 
 - **Environment Variables Manager**: add variables inline, choose STAGING or PROD, reveal/copy
-  values, delete them, and export the visible scope as a `.env` file.
+  values, delete them, and export the visible scope as a `.env` file. This manager lives inside a
+  smart note. For reading and writing a project's real `.env` file, use the project's key button /
+  `.env` tab (see [Workspaces and projects](#workspaces-and-projects)).
 - **Export .env** shows the generated content first; **Copy .env** copies it, **Save file…** writes
   it through a native dialog using Settings → Default save folder.
 - **Export note** (tab menu or `Ctrl+Shift+S`) saves Markdown/text for the current tab.
@@ -181,6 +216,8 @@ Other scripts:
 
 ### Settings (`Ctrl+,`)
 
+- **Appearance** — pick a built-in light/dark palette, create a custom theme from four colours,
+  or import/export theme JSON. Changes apply instantly. See [docs/THEMES.md](docs/THEMES.md).
 - **Default save folder** — native folder picker; used by `.env` and note exports. Clear it to be
   asked every time. The display shows `%APPDATA%`/`~` instead of your full home path.
 - **App data folder** — shows where `workspace.json` lives and opens it in the file manager.
@@ -216,12 +253,17 @@ Passwords are **masked only in the UI**. Anyone with access to your user profile
 file, so use full-disk encryption and avoid storing secrets you would not keep in a local notes
 file. Window bounds live next to it in `window-state.json`.
 
+Project environment files are different: DevPad stores only the configured path in
+`workspace.json` and reads/writes the real file in place. Env values are never copied into the
+workspace JSON. **Save .env** is an explicit write; **Reload** discards unsaved editor changes.
+
 Security model:
 
 - Sandboxed renderer with `contextIsolation: true`, no Node integration and a strict CSP.
 - Narrow preload bridge (`window.desktop`); IPC handlers validate the sender.
 - Links open in the OS browser and only `http(s)`/`mailto` are allowed.
 - Save/open operations require native dialogs or absolute paths.
+- Project `.env` reads/writes require an absolute path and are capped at 2 MB per operation.
 - Updates are fetched over HTTPS feeds and installed only on user action.
 
 See [SECURITY.md](SECURITY.md) for reporting vulnerabilities and the full policy.
@@ -316,17 +358,18 @@ exe and dev mode report that updates are only available in the installed app.
 ```
 .github/workflows/   CI + tagged release automation
 build/               App icon
-docs/                Screenshots + architecture notes
+docs/                Screenshots, architecture/workspace notes and theme reference
 scripts/             Font fetcher
 src/main/            Electron main process, preload bridge, JSON store
-src/renderer/        HTML shell, workspace model, UI logic, Tailwind CSS, bundled fonts
-tailwind.config.js   Design tokens from the original design
+src/renderer/        HTML shell, workspace model, theme engine, UI logic, Tailwind CSS, bundled fonts
+tailwind.config.js   Design tokens mapped to CSS variables + spacing/typography
 ```
 
 ## Architecture
 
 A short tour is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): process boundaries, workspace
-schema, IPC surface, persistence, parsing rules, update flow and packaging.
+schema, IPC surface, persistence, parsing rules, theming, update flow and packaging. Theme JSON
+formats and the built-in palette table are in [docs/THEMES.md](docs/THEMES.md).
 
 ## Contributing
 

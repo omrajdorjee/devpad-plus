@@ -1,0 +1,601 @@
+/* Theme palettes, token generation and runtime theme application. */
+(function () {
+  'use strict';
+
+  const DevPad = (window.DevPad = window.DevPad || {});
+
+  const clamp = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
+
+  function normalizeHex(value) {
+    const raw = String(value ?? '')
+      .trim()
+      .replace(/^#/, '');
+    if (/^[0-9a-f]{3}$/i.test(raw)) {
+      return `#${raw
+        .split('')
+        .map((part) => part + part)
+        .join('')
+        .toUpperCase()}`;
+    }
+    if (/^[0-9a-f]{6}$/i.test(raw)) return `#${raw.toUpperCase()}`;
+    if (/^[0-9a-f]{8}$/i.test(raw)) return `#${raw.slice(0, 6).toUpperCase()}`;
+    return '';
+  }
+
+  function hexToRgb(value) {
+    const hex = normalizeHex(value) || '#000000';
+    return {
+      r: parseInt(hex.slice(1, 3), 16),
+      g: parseInt(hex.slice(3, 5), 16),
+      b: parseInt(hex.slice(5, 7), 16),
+    };
+  }
+
+  function rgbToHex({ r, g, b }) {
+    return `#${[r, g, b]
+      .map((channel) => clamp(Math.round(channel), 0, 255).toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase()}`;
+  }
+
+  function mix(from, to, amount) {
+    const a = hexToRgb(from);
+    const b = hexToRgb(to);
+    const t = clamp(Number(amount) || 0);
+    return rgbToHex({
+      r: a.r + (b.r - a.r) * t,
+      g: a.g + (b.g - a.g) * t,
+      b: a.b + (b.b - a.b) * t,
+    });
+  }
+
+  const lighten = (value, amount) => mix(value, '#FFFFFF', amount);
+  const darken = (value, amount) => mix(value, '#000000', amount);
+
+  function srgbChannel(value) {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  }
+
+  function luminance(value) {
+    const { r, g, b } = hexToRgb(value);
+    return 0.2126 * srgbChannel(r) + 0.7152 * srgbChannel(g) + 0.0722 * srgbChannel(b);
+  }
+
+  function contrast(first, second) {
+    const a = luminance(first);
+    const b = luminance(second);
+    const hi = Math.max(a, b);
+    const lo = Math.min(a, b);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  function readableOn(value) {
+    return contrast(value, '#FFFFFF') >= contrast(value, '#000000') ? '#FFFFFF' : '#000000';
+  }
+
+  function ensureContrast(value, against, minimum = 4.5) {
+    let color = normalizeHex(value) || '#000000';
+    const target = luminance(against) > 0.45 ? '#000000' : '#FFFFFF';
+    for (let step = 0; step <= 20; step += 1) {
+      if (contrast(color, against) >= minimum) return color;
+      color = mix(color, target, 0.05);
+    }
+    return target;
+  }
+
+  function ensureFill(value, mode) {
+    let color = normalizeHex(value) || '#000000';
+    const preferred = mode === 'light' ? '#FFFFFF' : '#000000';
+    const alternate = mode === 'light' ? '#000000' : '#FFFFFF';
+    if (contrast(color, preferred) >= 4.5) return { fill: color, on: preferred };
+    if (contrast(color, alternate) >= 4.5) return { fill: color, on: alternate };
+    for (let step = 0; step < 20; step += 1) {
+      color = mode === 'light' ? darken(color, 0.06) : lighten(color, 0.06);
+      const label = mode === 'light' ? '#FFFFFF' : '#000000';
+      if (contrast(color, label) >= 4.5) return { fill: color, on: label };
+    }
+    return {
+      fill: mode === 'light' ? darken(color, 0.6) : lighten(color, 0.6),
+      on: mode === 'light' ? '#FFFFFF' : '#000000',
+    };
+  }
+
+  function saturation(value) {
+    const { r, g, b } = hexToRgb(value);
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    return max === 0 ? 0 : (max - min) / max;
+  }
+
+  function normalizePalette(value) {
+    const fallback = ['#37353E', '#44444E', '#715A5A', '#D3DAD9'];
+    const list = Array.isArray(value) ? value : [];
+    const colors = list.map(normalizeHex).filter(Boolean).slice(0, 4);
+    while (colors.length < 4) colors.push(fallback[colors.length]);
+    return colors;
+  }
+
+  function normalizeRoles(value) {
+    if (!value || typeof value !== 'object') return null;
+    const roles = {};
+    for (const key of ['background', 'surface', 'primary', 'accent', 'text']) {
+      const hex = normalizeHex(value[key]);
+      if (hex) roles[key] = hex;
+    }
+    return Object.keys(roles).length ? roles : null;
+  }
+
+  function resolveRoles(spec) {
+    const palette = normalizePalette(spec?.palette);
+    const mode = spec?.mode === 'light' ? 'light' : 'dark';
+    const provided = normalizeRoles(spec?.roles) || {};
+    const byLuminance = palette.slice().sort((a, b) => luminance(a) - luminance(b));
+    const darkest = byLuminance[0];
+    const lightest = byLuminance[byLuminance.length - 1];
+
+    let background = provided.background;
+    if (!background) {
+      background = mode === 'light' ? lightest : darkest;
+      background =
+        mode === 'light'
+          ? luminance(background) < 0.82
+            ? mix(background, '#FFFFFF', 0.55)
+            : background
+          : luminance(background) > 0.18
+            ? mix(background, '#000000', 0.45)
+            : background;
+    }
+
+    let surface = provided.surface;
+    if (!surface) {
+      surface = mode === 'light' ? mix(background, '#FFFFFF', 0.5) : mix(background, lightest, 0.07);
+    }
+
+    let text = provided.text;
+    if (!text) {
+      text = ensureContrast(mode === 'light' ? darkest : lightest, background, 7);
+    }
+
+    let primary = provided.primary;
+    if (!primary) {
+      const candidates = palette
+        .filter((color) => color !== background && color !== text)
+        .sort((a, b) => saturation(b) - saturation(a));
+      primary = candidates[0] || (mode === 'light' ? darkest : lightest);
+    }
+    primary = ensureFill(primary, mode).fill;
+
+    let accent = provided.accent;
+    if (!accent) {
+      const candidates = palette
+        .filter((color) => color !== primary && color !== background && color !== text)
+        .sort((a, b) => saturation(b) - saturation(a));
+      accent = candidates[0] || mix(primary, text, 0.5);
+    }
+    accent = ensureContrast(accent, background, 3);
+
+    return {
+      background: normalizeHex(background) || '#000000',
+      surface: normalizeHex(surface) || '#000000',
+      primary,
+      accent,
+      text: normalizeHex(text) || readableOn(background),
+    };
+  }
+
+  function createTokens(roles, mode) {
+    const { background, surface, primary, accent, text } = roles;
+    const light = mode === 'light';
+
+    const primaryFill = ensureFill(primary, mode);
+    const primaryValue = primaryFill.fill;
+    const onPrimary = primaryFill.on;
+    const primaryContainer = mix(primaryValue, background, light ? 0.84 : 0.72);
+    const onPrimaryContainer = ensureContrast(
+      light ? darken(primaryValue, 0.4) : lighten(primaryValue, 0.5),
+      primaryContainer,
+      4.5
+    );
+
+    const secondaryValue = ensureFill(ensureContrast(accent, background, 3), mode);
+    const secondary = secondaryValue.fill;
+    const onSecondary = secondaryValue.on;
+    const secondaryContainer = mix(secondary, background, light ? 0.84 : 0.72);
+    const onSecondaryContainer = ensureContrast(
+      light ? darken(secondary, 0.4) : lighten(secondary, 0.5),
+      secondaryContainer,
+      4.5
+    );
+
+    const tertiaryValue = ensureFill(
+      ensureContrast(mix(primaryValue, accent, 0.5), background, 3),
+      mode
+    );
+    const tertiary = tertiaryValue.fill;
+    const onTertiary = tertiaryValue.on;
+    const tertiaryContainer = mix(tertiary, background, light ? 0.84 : 0.72);
+    const onTertiaryContainer = ensureContrast(
+      light ? darken(tertiary, 0.4) : lighten(tertiary, 0.5),
+      tertiaryContainer,
+      4.5
+    );
+
+    const surfaceDim = light ? mix(surface, text, 0.12) : mix(surface, '#000000', 0.3);
+    const surfaceBright = light ? mix(surface, '#FFFFFF', 0.55) : mix(surface, text, 0.15);
+    const surfaceContainerLowest = light ? mix(surface, '#FFFFFF', 0.75) : mix(surface, '#000000', 0.25);
+    const surfaceContainerLow = light ? mix(surface, '#FFFFFF', 0.4) : mix(surface, text, 0.04);
+    const surfaceContainer = light ? mix(surface, text, 0.04) : mix(surface, text, 0.07);
+    const surfaceContainerHigh = light ? mix(surface, text, 0.07) : mix(surface, text, 0.1);
+    const surfaceContainerHighest = light ? mix(surface, text, 0.1) : mix(surface, text, 0.14);
+
+    const onSurfaceVariant = ensureContrast(
+      mix(text, surface, light ? 0.22 : 0.28),
+      surfaceContainer,
+      4.5
+    );
+    const outline = ensureContrast(mix(text, surface, 0.55), surface, 3);
+    const outlineVariant = mix(text, surface, light ? 0.82 : 0.78);
+
+    const fixed = light
+      ? {
+          error: '#BA1A1A',
+          onError: '#FFFFFF',
+          errorContainer: '#FFDAD6',
+          onErrorContainer: '#410002',
+          success: '#1B6E3A',
+          onSuccess: '#FFFFFF',
+          successContainer: '#D7F5DF',
+          onSuccessContainer: '#052B14',
+          warning: '#8A5A00',
+          onWarning: '#FFFFFF',
+          warningContainer: '#FFEFC7',
+          onWarningContainer: '#2B1A00',
+        }
+      : {
+          error: '#FFB4AB',
+          onError: '#690005',
+          errorContainer: '#93000A',
+          onErrorContainer: '#FFDAD6',
+          success: '#8FDDA5',
+          onSuccess: '#063A19',
+          successContainer: '#0F5130',
+          onSuccessContainer: '#B7F7C8',
+          warning: '#FFD27A',
+          onWarning: '#3D2A00',
+          warningContainer: '#5C4300',
+          onWarningContainer: '#FFE6AE',
+        };
+
+    return {
+      primary: primaryValue,
+      onPrimary,
+      primaryContainer,
+      onPrimaryContainer,
+      secondary,
+      onSecondary,
+      secondaryContainer,
+      onSecondaryContainer,
+      tertiary,
+      onTertiary,
+      tertiaryContainer,
+      onTertiaryContainer,
+      ...fixed,
+      background,
+      onBackground: text,
+      surface,
+      surfaceDim,
+      surfaceBright,
+      surfaceContainerLowest,
+      surfaceContainerLow,
+      surfaceContainer,
+      surfaceContainerHigh,
+      surfaceContainerHighest,
+      onSurface: text,
+      surfaceVariant: surfaceContainerHighest,
+      onSurfaceVariant,
+      outline,
+      outlineVariant,
+      inverseSurface: text,
+      inverseOnSurface: background,
+      inversePrimary: light ? primaryContainer : lighten(primaryValue, 0.2),
+    };
+  }
+
+  function buildTheme(spec) {
+    const palette = normalizePalette(spec?.palette);
+    const mode = spec?.mode === 'light' ? 'light' : 'dark';
+    const roles = resolveRoles({ ...spec, palette, mode });
+    const colors = createTokens(roles, mode);
+
+    const overrides = new Set();
+    if (spec?.colors && typeof spec.colors === 'object') {
+      for (const [key, value] of Object.entries(spec.colors)) {
+        const normalizedKey = key.replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase());
+        const hex = normalizeHex(value);
+        if (hex && Object.prototype.hasOwnProperty.call(colors, normalizedKey)) {
+          colors[normalizedKey] = hex;
+          overrides.add(normalizedKey);
+        }
+      }
+    }
+
+    const lightMode = mode === 'light';
+    const syncFill = (fillName, containerName, onName, onContainerName) => {
+      if (!overrides.has(fillName)) return;
+      const fill = colors[fillName];
+      if (!overrides.has(onName)) colors[onName] = readableOn(fill);
+      if (!overrides.has(containerName)) {
+        colors[containerName] = mix(fill, colors.background, lightMode ? 0.84 : 0.72);
+      }
+      if (!overrides.has(onContainerName)) {
+        colors[onContainerName] = ensureContrast(
+          lightMode ? darken(fill, 0.4) : lighten(fill, 0.5),
+          colors[containerName],
+          4.5
+        );
+      }
+    };
+    syncFill('primary', 'primaryContainer', 'onPrimary', 'onPrimaryContainer');
+    syncFill('secondary', 'secondaryContainer', 'onSecondary', 'onSecondaryContainer');
+    syncFill('tertiary', 'tertiaryContainer', 'onTertiary', 'onTertiaryContainer');
+    syncFill('error', 'errorContainer', 'onError', 'onErrorContainer');
+    syncFill('success', 'successContainer', 'onSuccess', 'onSuccessContainer');
+    syncFill('warning', 'warningContainer', 'onWarning', 'onWarningContainer');
+
+    return {
+      id: String(spec?.id || ''),
+      name: String(spec?.name || 'Custom theme').slice(0, 80),
+      mode,
+      palette,
+      roles,
+      colors,
+    };
+  }
+
+  function themeVariableName(key) {
+    return `--color-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+  }
+
+  function applyTheme(theme) {
+    const root = document.documentElement;
+    const resolved = theme && theme.colors ? theme : buildTheme(theme || {});
+    for (const [key, value] of Object.entries(resolved.colors)) {
+      const { r, g, b } = hexToRgb(value);
+      root.style.setProperty(themeVariableName(key), `${r} ${g} ${b}`);
+    }
+    root.dataset.themeMode = resolved.mode;
+    root.dataset.themeId = resolved.id || '';
+    root.style.colorScheme = resolved.mode;
+  }
+
+  const THEME_SPECS = [
+    {
+      id: 'slate-mint',
+      name: 'Slate Mint',
+      mode: 'dark',
+      palette: ['#37353E', '#44444E', '#715A5A', '#D3DAD9'],
+      roles: {
+        background: '#2A282F',
+        surface: '#37353E',
+        primary: '#D3DAD9',
+        accent: '#715A5A',
+        text: '#ECEBF0',
+      },
+    },
+    {
+      id: 'indigo-sky',
+      name: 'Indigo Sky',
+      mode: 'light',
+      palette: ['#091540', '#1B2CC1', '#7692FF', '#ABD2FA'],
+      roles: {
+        background: '#EEF4FF',
+        surface: '#F8FBFF',
+        primary: '#1B2CC1',
+        accent: '#7692FF',
+        text: '#091540',
+      },
+    },
+    {
+      id: 'rose-blush',
+      name: 'Rose Blush',
+      mode: 'light',
+      palette: ['#FCF8F8', '#FBEFEF', '#F9DFDF', '#F5AFAF'],
+      roles: {
+        background: '#FCF8F8',
+        surface: '#FFFDFD',
+        primary: '#B34F60',
+        accent: '#F5AFAF',
+        text: '#3D252A',
+      },
+    },
+    {
+      id: 'rosewood-cream',
+      name: 'Rosewood Cream',
+      mode: 'light',
+      palette: ['#CB7087', '#EDBECA', '#FFD6DC', '#FFF1E4'],
+      roles: {
+        background: '#FFF1E4',
+        surface: '#FFFAF5',
+        primary: '#A94761',
+        accent: '#CB7087',
+        text: '#3D2028',
+      },
+    },
+    {
+      id: 'meadow-navy',
+      name: 'Meadow Navy',
+      mode: 'light',
+      palette: ['#B5E18B', '#F0FFC2', '#EAE6BC', '#28396C'],
+      roles: {
+        background: '#F0FFC2',
+        surface: '#FAFFE8',
+        primary: '#28396C',
+        accent: '#5F8B3A',
+        text: '#1B2547',
+      },
+    },
+    {
+      id: 'burgundy-ivory',
+      name: 'Burgundy Ivory',
+      mode: 'light',
+      palette: ['#800020', '#F3E6D5', '#FFF9F2', '#D45060'],
+      roles: {
+        background: '#FFF9F2',
+        surface: '#FDF2E6',
+        primary: '#800020',
+        accent: '#D45060',
+        text: '#3A0A14',
+      },
+    },
+    {
+      id: 'amber-sand',
+      name: 'Amber Sand',
+      mode: 'light',
+      palette: ['#FEF3E2', '#F4AE52', '#D4621A', '#2A1A0E'],
+      roles: {
+        background: '#FEF3E2',
+        surface: '#FFFAF1',
+        primary: '#B34A12',
+        accent: '#F4AE52',
+        text: '#2A1A0E',
+      },
+    },
+    {
+      id: 'lagoon-mist',
+      name: 'Lagoon Mist',
+      mode: 'light',
+      palette: ['#071B2B', '#167D8D', '#B9E4E8', '#EEEEEE'],
+      roles: {
+        background: '#EEEEEE',
+        surface: '#F8FCFC',
+        primary: '#167D8D',
+        accent: '#B9E4E8',
+        text: '#071B2B',
+      },
+    },
+    {
+      id: 'ember-navy',
+      name: 'Ember Navy',
+      mode: 'dark',
+      palette: ['#FF6500', '#1E3E62', '#0B192C', '#000000'],
+      roles: {
+        background: '#060D17',
+        surface: '#0B192C',
+        primary: '#FF6500',
+        accent: '#1E3E62',
+        text: '#F0F4F8',
+      },
+    },
+    {
+      id: 'forest-sage',
+      name: 'Forest Sage',
+      mode: 'dark',
+      palette: ['#092328', '#12544F', '#2A835F', '#8BBB92'],
+      roles: {
+        background: '#06191C',
+        surface: '#092328',
+        primary: '#8BBB92',
+        accent: '#2A835F',
+        text: '#E7F3E9',
+      },
+    },
+    {
+      id: 'ultraviolet',
+      name: 'Ultraviolet',
+      mode: 'dark',
+      palette: ['#2F2FE4', '#162E93', '#1A1953', '#080616'],
+      roles: {
+        background: '#080616',
+        surface: '#11102A',
+        primary: '#9A9AFF',
+        accent: '#2F2FE4',
+        text: '#E9E7FF',
+      },
+    },
+  ];
+
+  const THEMES = THEME_SPECS.map(buildTheme);
+  const DEFAULT_THEME_ID = THEMES[0].id;
+
+  function customThemes(specs) {
+    return (Array.isArray(specs) ? specs : [])
+      .filter((spec) => spec && typeof spec === 'object')
+      .map((spec) => buildTheme({ ...spec, id: spec.id || `theme-${spec.name || 'custom'}` }));
+  }
+
+  function resolveTheme(id, specs) {
+    const custom = customThemes(specs);
+    return [...THEMES, ...custom].find((theme) => theme.id === id) || THEMES[0];
+  }
+
+  function parseThemeJson(text) {
+    let data;
+    try {
+      data = JSON.parse(String(text || ''));
+    } catch {
+      return null;
+    }
+
+    if (Array.isArray(data)) {
+      if (data.filter((color) => normalizeHex(color)).length < 1) return null;
+      data = { palette: data, mode: 'dark', name: 'Imported theme' };
+    }
+    if (!data || typeof data !== 'object') return null;
+
+    const sourcePalette = Array.isArray(data.palette)
+      ? data.palette
+      : Array.isArray(data.paletteColors)
+        ? data.paletteColors
+        : [];
+    const palette = sourcePalette.map(normalizeHex).filter(Boolean);
+    if (!palette.length && data.colors && typeof data.colors === 'object') {
+      const getColor = (key) =>
+        normalizeHex(data.colors[key] || data.colors[key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)]);
+      for (const key of ['background', 'surface', 'primary', 'accent']) {
+        const color = getColor(key);
+        if (color) palette.push(color);
+      }
+    }
+    if (!palette.length) return null;
+    while (palette.length < 4) palette.push(palette[palette.length - 1]);
+
+    const roles = normalizeRoles(data.roles);
+    const colors = data.colors && typeof data.colors === 'object' ? data.colors : undefined;
+    return {
+      name: String(data.name || 'Imported theme').slice(0, 80),
+      mode: data.mode === 'light' ? 'light' : 'dark',
+      palette: palette.slice(0, 4),
+      ...(roles ? { roles } : {}),
+      ...(colors ? { colors } : {}),
+    };
+  }
+
+  function serializeTheme(themeOrSpec) {
+    const spec = themeOrSpec && themeOrSpec.colors ? themeOrSpec : buildTheme(themeOrSpec || {});
+    return JSON.stringify(
+      {
+        name: spec.name,
+        mode: spec.mode,
+        palette: spec.palette,
+        ...(spec.roles ? { roles: spec.roles } : {}),
+        ...(spec.colors ? { colors: spec.colors } : {}),
+      },
+      null,
+      2
+    );
+  }
+
+  DevPad.themes = {
+    THEMES,
+    DEFAULT_THEME_ID,
+    buildTheme,
+    customThemes,
+    resolveTheme,
+    applyTheme,
+    parseThemeJson,
+    serializeTheme,
+    normalizeHex,
+    contrast,
+  };
+})();

@@ -8,7 +8,10 @@
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DevPad++ — Smart Notes</title>
-    <link rel="stylesheet" href="./styles/app.css" />
+    <!-- Bump this asset revision when renderer CSS/JS changes must bypass the local file cache. -->
+    <link rel="stylesheet" href="./styles/app.css?v=20261206-1" />
+    <script src="./themes.js?v=20261206-1"></script>
+    <script src="./theme-boot.js?v=20261206-1"></script>
   </head>
   <body class="bg-surface text-on-surface font-body text-body-md antialiased">
     <div id="app" class="app-shell h-screen flex flex-col bg-surface">
@@ -24,7 +27,7 @@
             <span class="font-headline text-title-md text-on-surface">DevPad++</span>
           </div>
           <span
-            class="hidden sm:inline-flex items-center px-gutter-sm py-0.5 rounded-sm bg-surface-container text-on-surface-variant font-mono text-mono-sm border border-outline-variant"
+            class="hidden sm:inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-surface-container text-on-surface-variant font-mono text-mono-sm border border-outline-variant"
             >v2.4</span
           >
         </div>
@@ -47,7 +50,7 @@
               class="w-full pl-8 pr-14 py-1.5 bg-surface-container-lowest border border-outline-variant rounded font-body text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
             />
             <span
-              class="absolute right-2 px-1.5 py-0.5 rounded-sm bg-surface-container text-on-surface-variant font-mono text-mono-sm border border-outline-variant pointer-events-none"
+              class="absolute right-2 px-1.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-mono text-mono-sm border border-outline-variant pointer-events-none"
               >Ctrl+K</span
             >
           </div>
@@ -99,23 +102,10 @@
 
       <!-- Notepad++ Tab Strip -->
       <div
-        class="bg-surface-container-low border-b border-outline-variant px-gutter-sm pt-gutter-xs flex items-end justify-between gap-gutter-md shrink-0"
+        class="bg-surface-container-low border-b border-outline-variant px-gutter-sm pt-gutter-xs flex items-end shrink-0"
       >
         <div class="flex-1 min-w-0 overflow-x-auto">
           <div id="tab-list" role="tablist" aria-label="Open project notes" class="flex items-end gap-gutter-xs"></div>
-        </div>
-
-        <!-- Mode Switcher: Smart View vs Raw Notepad -->
-        <div id="raw-toggle-wrap" class="pb-gutter-xs flex items-center gap-gutter-xs shrink-0">
-          <button
-            id="toggle-raw-btn"
-            data-action="toggle-raw"
-            type="button"
-            class="inline-flex items-center justify-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high hover:border-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change"
-          >
-            <span id="toggle-raw-icon" class="material-symbols-outlined text-[14px]" aria-hidden="true">code</span>
-            <span id="toggle-raw-label">Raw notepad</span>
-          </button>
         </div>
       </div>
 
@@ -126,9 +116,11 @@
           aria-label="Project outline and workspace files"
           class="sidebar-scroll bg-surface-container-low border-b lg:border-b-0 lg:border-r border-outline-variant p-gutter-md flex flex-col justify-between gap-gutter-lg overflow-y-auto min-h-0"
         >
-          <div class="flex flex-col gap-gutter-lg">
-            <div id="outline-panel"></div>
+          <div class="flex flex-col gap-gutter-md">
+            <div id="workspace-switcher"></div>
+            <div id="projects-panel" class="pt-gutter-md border-t border-outline-variant"></div>
             <div id="workspace-panel" class="pt-gutter-md border-t border-outline-variant"></div>
+            <div id="outline-panel" class="pt-gutter-md border-t border-outline-variant"></div>
           </div>
 
           <div class="pt-gutter-md border-t border-outline-variant flex items-center justify-between text-label-sm font-label text-on-surface-variant">
@@ -153,6 +145,7 @@
         <div id="status-left" class="flex items-center gap-gutter-md"></div>
         <div id="status-right" class="flex items-center gap-gutter-md">
           <span>Passwords masked</span>
+          <span id="status-mode" class="hidden"></span>
           <span>UTF-8</span>
           <span>CRLF</span>
         </div>
@@ -529,6 +522,239 @@ Password - Password123!</textarea
       </div>
     </div>
 
+    <!-- Theme editor -->
+    <div
+      id="theme-modal"
+      class="fixed inset-0 z-[69] hidden items-center justify-center modal-backdrop p-gutter-lg"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="theme-modal-title"
+    >
+      <div
+        class="modal-enter w-full max-w-3xl max-h-[92vh] overflow-hidden bg-surface-container-lowest border border-outline-variant rounded-xl shadow-2xl flex flex-col"
+      >
+        <div
+          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-outline-variant bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
+        >
+          <span
+            id="theme-modal-icon"
+            class="material-symbols-outlined w-11 h-11 rounded-lg bg-primary text-on-primary text-[22px] shadow-sm inline-flex items-center justify-center shrink-0"
+            aria-hidden="true"
+            >crop_square</span
+          >
+          <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+            <h2 id="theme-modal-title" class="font-headline text-headline-md text-on-surface">New theme</h2>
+            <p id="theme-modal-subtitle" class="font-body text-body-sm text-on-surface-variant">
+              Pick four colours and choose a mode.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-action="close-theme"
+            aria-label="Close theme dialog"
+            class="inline-flex items-center justify-center w-8 h-8 rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto px-gutter-xl py-gutter-lg flex flex-col gap-gutter-lg">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg items-start">
+            <div class="flex flex-col gap-gutter-md">
+              <label class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Theme name</span>
+                <input
+                  id="theme-name"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="My theme"
+                  class="w-full px-gutter-md py-2 rounded-md bg-surface-container-low border border-outline-variant font-body text-body-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+                />
+              </label>
+
+              <div class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Mode</span>
+                <div class="flex items-center gap-gutter-xs" role="group" aria-label="Theme mode">
+                  <button
+                    type="button"
+                    id="theme-mode-light"
+                    data-action="theme-mode"
+                    data-mode="light"
+                    class="theme-mode-btn inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-md border border-outline-variant bg-surface-container text-on-surface-variant font-label text-label-sm hover:bg-surface-container-high"
+                  >
+                    <span>Light</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="theme-mode-dark"
+                    data-action="theme-mode"
+                    data-mode="dark"
+                    class="theme-mode-btn inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-md border border-outline-variant bg-surface-container text-on-surface-variant font-label text-label-sm hover:bg-surface-container-high"
+                  >
+                    <span>Dark</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-gutter-xs">
+                <div class="flex items-center justify-between gap-gutter-sm">
+                  <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Palette</span>
+                  <span class="font-body text-label-sm text-on-surface-variant">Roles are derived automatically</span>
+                </div>
+                <div id="theme-palette-fields" class="grid grid-cols-2 gap-gutter-sm">
+                  <label class="theme-color-field flex items-center gap-gutter-sm border border-outline-variant bg-surface-container-low p-2 cursor-pointer">
+                    <input type="color" id="theme-color-0" data-theme-color="0" class="theme-color-input w-8 h-8 p-0 border border-outline-variant bg-transparent cursor-pointer" />
+                    <span class="flex flex-col min-w-0">
+                      <span class="font-label text-label-sm text-on-surface-variant">Colour 1</span>
+                      <span id="theme-color-label-0" class="font-mono text-mono-sm text-on-surface truncate">#37353E</span>
+                    </span>
+                  </label>
+                  <label class="theme-color-field flex items-center gap-gutter-sm border border-outline-variant bg-surface-container-low p-2 cursor-pointer">
+                    <input type="color" id="theme-color-1" data-theme-color="1" class="theme-color-input w-8 h-8 p-0 border border-outline-variant bg-transparent cursor-pointer" />
+                    <span class="flex flex-col min-w-0">
+                      <span class="font-label text-label-sm text-on-surface-variant">Colour 2</span>
+                      <span id="theme-color-label-1" class="font-mono text-mono-sm text-on-surface truncate">#44444E</span>
+                    </span>
+                  </label>
+                  <label class="theme-color-field flex items-center gap-gutter-sm border border-outline-variant bg-surface-container-low p-2 cursor-pointer">
+                    <input type="color" id="theme-color-2" data-theme-color="2" class="theme-color-input w-8 h-8 p-0 border border-outline-variant bg-transparent cursor-pointer" />
+                    <span class="flex flex-col min-w-0">
+                      <span class="font-label text-label-sm text-on-surface-variant">Colour 3</span>
+                      <span id="theme-color-label-2" class="font-mono text-mono-sm text-on-surface truncate">#715A5A</span>
+                    </span>
+                  </label>
+                  <label class="theme-color-field flex items-center gap-gutter-sm border border-outline-variant bg-surface-container-low p-2 cursor-pointer">
+                    <input type="color" id="theme-color-3" data-theme-color="3" class="theme-color-input w-8 h-8 p-0 border border-outline-variant bg-transparent cursor-pointer" />
+                    <span class="flex flex-col min-w-0">
+                      <span class="font-label text-label-sm text-on-surface-variant">Colour 4</span>
+                      <span id="theme-color-label-3" class="font-mono text-mono-sm text-on-surface truncate">#D3DAD9</span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-gutter-sm">
+              <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Preview</span>
+              <div id="theme-preview" class="border border-outline-variant p-gutter-md flex flex-col gap-gutter-md"></div>
+              <p class="font-body text-label-sm text-on-surface-variant">
+                The palette is converted into background, surface, primary, accent and text roles. Your selection applies instantly.
+              </p>
+            </div>
+          </div>
+
+          <details id="theme-import-details" class="border border-outline-variant bg-surface-container-low">
+            <summary class="px-gutter-md py-gutter-sm cursor-pointer font-label text-label-sm text-on-surface-variant uppercase tracking-wider select-none">
+              Import / paste theme JSON
+            </summary>
+            <div class="p-gutter-md border-t border-outline-variant flex flex-col gap-gutter-sm">
+              <label for="theme-json" class="sr-only">Theme JSON</label>
+              <textarea
+                id="theme-json"
+                rows="6"
+                spellcheck="false"
+                class="w-full px-gutter-md py-2 rounded-md bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface resize-y focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+              ></textarea>
+              <div class="flex items-center justify-between gap-gutter-md">
+                <span class="font-body text-label-sm text-on-surface-variant">Supports palette JSON, roles and full color overrides.</span>
+                <button
+                  type="button"
+                  data-action="theme-import-apply"
+                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-md py-1.5 rounded-md font-label text-label-sm hover:bg-surface-container-high"
+                >
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">download</span>
+                  <span>Load JSON</span>
+                </button>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div
+          class="flex flex-wrap items-center justify-between gap-gutter-md px-gutter-xl py-gutter-md border-t border-outline-variant bg-surface-container-low shrink-0"
+        >
+          <button
+            type="button"
+            data-action="theme-copy-json"
+            class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-sm rounded-md font-label text-label-sm hover:bg-surface-container-high"
+          >
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">content_copy</span>
+            <span>Copy JSON</span>
+          </button>
+          <div class="flex items-center gap-gutter-sm">
+            <button
+              type="button"
+              data-action="close-theme"
+              class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-action="save-theme"
+              class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-md bg-primary text-on-primary font-label text-label-lg shadow-sm hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
+            >
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>
+              <span id="theme-save-label">Save theme</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Workspace / project dialog -->
+    <div
+      id="workspace-modal"
+      class="fixed inset-0 z-[66] hidden items-center justify-center modal-backdrop p-gutter-lg"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="workspace-modal-title"
+    >
+      <div class="modal-enter w-full max-w-lg max-h-[92vh] overflow-y-auto bg-surface-container-lowest border border-outline-variant shadow-2xl flex flex-col">
+        <div class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-outline-variant bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest">
+          <span class="material-symbols-outlined w-11 h-11 bg-primary text-on-primary text-[22px] inline-flex items-center justify-center shrink-0" aria-hidden="true" id="workspace-modal-icon">workspaces</span>
+          <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+            <h2 id="workspace-modal-title" class="font-headline text-headline-md text-on-surface">New workspace</h2>
+            <p id="workspace-modal-subtitle" class="font-body text-body-sm text-on-surface-variant">Group related projects and their notes.</p>
+          </div>
+          <button type="button" data-action="close-workspace" aria-label="Close dialog" class="inline-flex items-center justify-center w-8 h-8 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <div class="px-gutter-xl py-gutter-lg flex flex-col gap-gutter-lg">
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Name</span>
+            <input id="workspace-name" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="My workspace" class="w-full px-gutter-md py-gutter-sm bg-surface-container-lowest border border-outline-variant font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+          </label>
+          <div id="workspace-env-field" class="hidden flex-col gap-gutter-xs">
+            <label for="workspace-env-path" class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Environment file</label>
+            <div class="flex items-center gap-gutter-sm">
+              <input id="workspace-env-path" type="text" autocomplete="off" spellcheck="false" placeholder="C:\path\to\project\.env" class="min-w-0 flex-1 px-gutter-md py-gutter-sm bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+              <button type="button" data-action="workspace-pick-env" class="inline-flex items-center gap-gutter-xs border border-outline-variant bg-surface-container px-gutter-sm py-gutter-sm font-label text-label-sm text-on-surface hover:bg-surface-container-high">
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">folder_open</span>
+                <span>Browse</span>
+              </button>
+            </div>
+            <p class="font-body text-body-sm text-on-surface-variant">DevPad reads this file directly. You can change or clear the path later from the project settings.</p>
+          </div>
+          <div id="workspace-dialog-note" class="flex items-start gap-gutter-sm border border-outline-variant bg-surface-container-low px-gutter-md py-gutter-sm font-body text-body-sm text-on-surface-variant">
+            <span class="material-symbols-outlined text-[16px] text-primary shrink-0" aria-hidden="true">info</span>
+            <span id="workspace-dialog-note-text">A starter note will be created for the new project.</span>
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-gutter-sm px-gutter-xl py-gutter-md border-t border-outline-variant bg-surface-container-low">
+          <button type="button" data-action="close-workspace" class="px-gutter-md py-gutter-sm bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high">Cancel</button>
+          <button type="button" data-action="save-workspace" class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>
+            <span id="workspace-save-label">Create workspace</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <input id="env-file-input" type="file" class="hidden" accept=".env,.local,.txt,text/plain" aria-hidden="true" />
+
     <!-- Destructive action confirmation -->
     <div
       id="confirm-modal"
@@ -567,7 +793,8 @@ Password - Password123!</textarea
       </div>
     </div>
 
-    <script src="./model.js"></script>
-    <script src="./app.js"></script>
+    <!-- Keep the revision token in sync with the stylesheet/head scripts above. -->
+    <script src="./model.js?v=20261206-1"></script>
+    <script src="./app.js?v=20261206-1"></script>
   </body>
 </html>

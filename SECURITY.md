@@ -17,12 +17,15 @@ version; portable builds must be replaced manually.
 
 ## What DevPad++ stores
 
-DevPad++ is a **local-first** notes app. The entire workspace, including credentials, env values
-and snippets, is stored as plain JSON at:
+DevPad++ is a **local-first** notes app. The workspace, including credentials, in-note env
+rows and snippets, is stored as plain JSON at:
 
 - Windows: `%APPDATA%\DevPad++\workspace.json`
 - macOS: `~/Library/Application Support/DevPad++/workspace.json`
 - Linux: `~/.config/DevPad++/workspace.json`
+
+Project `.env` files are different: DevPad stores only their absolute paths in `workspace.json`
+and reads/writes the real files in place. Env values are not copied into the workspace JSON.
 
 Passwords are masked **visually only**. Anyone with access to your user profile can read the
 file. Use full-disk encryption and OS permissions if the data is sensitive, and do not store
@@ -34,8 +37,8 @@ production secrets you would not keep in a local notes file.
 - A strict Content-Security-Policy limits scripts, styles and fonts to local resources.
 - The preload bridge exposes a narrow, explicit API; IPC handlers validate the sender frame.
 - External links are opened through the OS browser and restricted to `http(s)`/`mailto`.
-- Native file writes are limited to a save dialog chosen by the user; folder opens require an
-  absolute path.
+- Native note exports use a save dialog chosen by the user. Project `.env` reads/writes use an
+  absolute path, are sender-validated and are capped at 2 MB per operation.
 - API requests run in the main process and are restricted to `http(s)` with a timeout and a
   response-size cap. By design, the tester can reach any HTTP(S) host the user enters.
 - Auto-updates use `electron-updater` over HTTPS feeds. Portable builds do not auto-update.

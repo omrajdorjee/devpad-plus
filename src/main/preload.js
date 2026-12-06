@@ -30,6 +30,10 @@ contextBridge.exposeInMainWorld('desktop', {
   // Native file save (exports)
   saveFile: (options) => ipcRenderer.invoke('file:save', options),
   pickFolder: (options) => ipcRenderer.invoke('dialog:pick-folder', options),
+  pickFile: (options) => ipcRenderer.invoke('dialog:pick-file', options),
+  readTextFile: (filePath) => ipcRenderer.invoke('file:read-text', String(filePath ?? '')),
+  writeTextFile: (filePath, content) =>
+    ipcRenderer.invoke('file:write-text', String(filePath ?? ''), String(content ?? '')),
   openPath: (target) => ipcRenderer.invoke('shell:open-path', String(target ?? '')),
 
   // API tester proxy (avoids CORS and keeps sockets in the main process)

@@ -12,6 +12,8 @@
     defaultSaveDir: '',
     confirmDelete: true,
     reopenLastNote: true,
+    themeId: 'slate-mint',
+    customThemes: [],
   };
 
   const TAG_COLORS = ['neutral', 'primary', 'secondary', 'tertiary', 'success', 'warning', 'danger'];
@@ -407,7 +409,25 @@ https://api.example.com/health`,
   }
 
   function createDefaultWorkspace() {
-    return clone(SEED);
+    const workspace = clone(SEED);
+    const project = {
+      id: 'project-example',
+      name: 'Example project',
+      envPath: '',
+      activeTabId: workspace.activeTabId,
+      tabs: workspace.tabs,
+    };
+    workspace.activeWorkspaceId = 'workspace-default';
+    workspace.activeProjectId = project.id;
+    workspace.workspaces = [
+      {
+        id: 'workspace-default',
+        name: 'My Workspace',
+        activeProjectId: project.id,
+        projects: [project],
+      },
+    ];
+    return workspace;
   }
 
   function countTokens(sections) {
@@ -640,26 +660,35 @@ https://api.example.com/health`,
     return sections;
   }
 
+  function normalizeCustomThemes(raw) {
+    return (Array.isArray(raw) ? raw : [])
+      .filter((spec) => spec && typeof spec === 'object')
+      .map((spec) => ({
+        id: typeof spec.id === 'string' ? spec.id : '',
+        name: String(spec.name || '').slice(0, 80),
+        mode: spec.mode === 'light' ? 'light' : 'dark',
+        palette: (Array.isArray(spec.palette) ? spec.palette : []).slice(0, 4).map(String),
+        ...(spec.roles && typeof spec.roles === 'object' ? { roles: spec.roles } : {}),
+        ...(spec.colors && typeof spec.colors === 'object' ? { colors: spec.colors } : {}),
+      }))
+      .filter((spec) => spec.id && spec.name && spec.palette.length);
+  }
+
   function normalizeSettings(raw) {
     return {
       defaultSaveDir: typeof raw?.defaultSaveDir === 'string' ? raw.defaultSaveDir : DEFAULT_SETTINGS.defaultSaveDir,
       confirmDelete: raw?.confirmDelete !== false,
       reopenLastNote: raw?.reopenLastNote !== false,
+      themeId: typeof raw?.themeId === 'string' && raw.themeId ? raw.themeId : DEFAULT_SETTINGS.themeId,
+      customThemes: normalizeCustomThemes(raw?.customThemes),
     };
   }
 
-  function normalizeWorkspace(raw) {
-    if (!raw || typeof raw !== 'object' || raw.version !== SEED_VERSION) {
-      return createDefaultWorkspace();
-    }
-    if (!Array.isArray(raw.tabs) || raw.tabs.length === 0) {
-      return createDefaultWorkspace();
-    }
-
+  function normalizeTabList(rawTabs) {
     const seen = new Set();
     const tabs = [];
 
-    for (const candidate of raw.tabs) {
+    for (const candidate of Array.isArray(rawTabs) ? rawTabs : []) {
       if (!candidate || typeof candidate !== 'object') continue;
       const id = typeof candidate.id === 'string' && candidate.id ? candidate.id : uid('tab');
       if (seen.has(id)) continue;
@@ -669,7 +698,7 @@ https://api.example.com/health`,
         id,
         title: String(candidate.title || 'Untitled note'),
         icon: String(candidate.icon || 'description'),
-        type: ['smart', 'doc', 'library', 'settings'].includes(candidate.type) ? candidate.type : 'doc',
+        type: ['smart', 'doc', 'library', 'settings', 'env'].includes(candidate.type) ? candidate.type : 'doc',
         custom: Boolean(candidate.custom),
       };
 
@@ -750,15 +779,177 @@ https://api.example.com/health`,
       tabs.push(tab);
     }
 
-    if (!tabs.length) return createDefaultWorkspace();
+    return tabs;
+  }
 
-    const activeTabId = tabs.some((tab) => tab.id === raw.activeTabId) ? raw.activeTabId : tabs[0].id;
+  function starterSection(title) {
+    return {
+      id: uid('sec'),
+      kind: 'note',
+      title: stripExtension(title) || 'Notes',
+      icon: 'description',
+      headingSize: 'lg',
+      meta: '',
+      badge: null,
+      tags: [],
+      controls: null,
+      rows: [],
+      requests: [],
+      activeRequestId: '',
+    };
+  }
+
+  function createStarterTab(fileName) {
+    const title = String(fileName || 'Notes.md');
+    const section = starterSection(title);
+    return {
+      id: uid('tab'),
+      title,
+      icon: 'description',
+      type: 'smart',
+      custom: true,
+      sections: [section],
+      rawText: sectionsToMarkdown({ sections: [section] }),
+    };
+  }
+
+  function createStarterProject(name, envPath = '') {
+    const projectName = String(name || 'New project').trim().slice(0, 80) || 'New project';
+    const tab = createStarterTab(`${projectName}.md`);
+    return {
+      id: uid('project'),
+      name: projectName,
+      envPath: String(envPath || '').trim(),
+      activeTabId: tab.id,
+      tabs: [tab],
+    };
+  }
+
+  function createStarterWorkspace(name) {
+    const workspaceName = String(name || 'New workspace').trim().slice(0, 80) || 'New workspace';
+    const project = createStarterProject('Project 1');
+    return {
+      id: uid('workspace'),
+      name: workspaceName,
+      activeProjectId: project.id,
+      projects: [project],
+    };
+  }
+
+  function normalizeProject(raw, fallbackName) {
+    const name = (String(raw?.name || fallbackName || 'Project').trim() || 'Project').slice(0, 80);
+    let tabs = normalizeTabList(raw?.tabs);
+    if (!tabs.length) tabs = [createStarterTab(`${name}.md`)];
+    const activeTabId =
+      typeof raw?.activeTabId === 'string' && tabs.some((tab) => tab.id === raw.activeTabId)
+        ? raw.activeTabId
+        : tabs[0].id;
+    return {
+      id: typeof raw?.id === 'string' && raw.id ? raw.id : uid('project'),
+      name,
+      envPath: typeof raw?.envPath === 'string' ? raw.envPath : '',
+      activeTabId,
+      tabs,
+    };
+  }
+
+  function normalizeWorkspaceGroup(raw, index, usedWorkspaceIds) {
+    const usedProjectIds = new Set();
+    const projects = (Array.isArray(raw?.projects) ? raw.projects : [])
+      .filter((project) => project && typeof project === 'object')
+      .map((project, projectIndex) => {
+        const normalizedProject = normalizeProject(project, `Project ${projectIndex + 1}`);
+        if (usedProjectIds.has(normalizedProject.id)) normalizedProject.id = uid('project');
+        usedProjectIds.add(normalizedProject.id);
+        return normalizedProject;
+      });
+    if (!projects.length) {
+      const starter = createStarterProject(`Project ${index + 1}`);
+      projects.push(starter);
+      usedProjectIds.add(starter.id);
+    }
+
+    const rawId = typeof raw?.id === 'string' && raw.id ? raw.id : uid('workspace');
+    const activeProjectId = projects.some((project) => project.id === raw?.activeProjectId)
+      ? raw.activeProjectId
+      : projects[0].id;
+    const group = {
+      id: usedWorkspaceIds.has(rawId) ? uid('workspace') : rawId,
+      name: (String(raw?.name || `Workspace ${index + 1}`).trim() || `Workspace ${index + 1}`).slice(0, 80),
+      activeProjectId,
+      projects,
+    };
+    usedWorkspaceIds.add(group.id);
+    return group;
+  }
+
+  function normalizeWorkspace(raw) {
+    if (!raw || typeof raw !== 'object' || raw.version !== SEED_VERSION) {
+      return createDefaultWorkspace();
+    }
+
+    const legacyTabs = normalizeTabList(raw.tabs);
+    let workspaces = [];
+
+    if (Array.isArray(raw.workspaces) && raw.workspaces.length) {
+      const usedWorkspaceIds = new Set();
+      workspaces = raw.workspaces
+        .filter((workspace) => workspace && typeof workspace === 'object')
+        .map((workspace, index) => normalizeWorkspaceGroup(workspace, index, usedWorkspaceIds));
+    }
+
+    if (!workspaces.length) {
+      if (!legacyTabs.length) return createDefaultWorkspace();
+      const project = {
+        id: uid('project'),
+        name: 'Project 1',
+        envPath: '',
+        activeTabId:
+          typeof raw.activeTabId === 'string' && legacyTabs.some((tab) => tab.id === raw.activeTabId)
+            ? raw.activeTabId
+            : legacyTabs[0].id,
+        tabs: legacyTabs,
+      };
+      workspaces = [
+        {
+          id: uid('workspace'),
+          name: 'My Workspace',
+          activeProjectId: project.id,
+          projects: [project],
+        },
+      ];
+    }
+
+    const activeWorkspaceId = workspaces.some((workspace) => workspace.id === raw.activeWorkspaceId)
+      ? raw.activeWorkspaceId
+      : workspaces[0].id;
+    const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId) || workspaces[0];
+    const activeProjectId =
+      typeof raw.activeProjectId === 'string' &&
+      activeWorkspace.projects.some((project) => project.id === raw.activeProjectId)
+        ? raw.activeProjectId
+        : activeWorkspace.activeProjectId;
+    activeWorkspace.activeProjectId = activeProjectId;
+    const activeProject =
+      activeWorkspace.projects.find((project) => project.id === activeProjectId) || activeWorkspace.projects[0];
+    const tabs = activeProject.tabs;
+    const activeTabId =
+      typeof raw.activeTabId === 'string' && tabs.some((tab) => tab.id === raw.activeTabId)
+        ? raw.activeTabId
+        : tabs.some((tab) => tab.id === activeProject.activeTabId)
+          ? activeProject.activeTabId
+          : tabs[0].id;
+    activeProject.activeTabId = activeTabId;
+
     return {
       version: SEED_VERSION,
       activeTabId,
       view: raw.view === 'raw' ? 'raw' : 'smart',
       settings: normalizeSettings(raw.settings),
       tabs,
+      activeWorkspaceId,
+      activeProjectId,
+      workspaces,
     };
   }
 
@@ -871,6 +1062,152 @@ https://api.example.com/health`,
     return `${title}.md`;
   }
 
+  const ENV_ENTRY_RE = /^(\s*)(export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$/;
+  const ENV_COMMENT_ENTRY_RE = /^(\s*)(#\s*)(export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$/;
+
+  function decodeEnvValue(raw) {
+    const text = String(raw ?? '');
+    const trimmed = text.trim();
+    if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+      const body = trimmed.slice(1, -1);
+      const value = body
+        .replace(/\\n/g, '\n')
+        .replace(/\\r/g, '\r')
+        .replace(/\\t/g, '\t')
+        .replace(/\\"/g, '"')
+        .replace(/\\\\/g, '\\');
+      return { value, quote: '"' };
+    }
+    if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
+      return { value: trimmed.slice(1, -1), quote: "'" };
+    }
+    return { value: text, quote: '' };
+  }
+
+  function encodeEnvValue(entry) {
+    const value = String(entry.value ?? '');
+    if (entry.quote === '"') {
+      return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r')}"`;
+    }
+    if (entry.quote === "'" && !value.includes("'")) return `'${value}'`;
+    if (value && /[\s#"'\\]/.test(value)) {
+      return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r')}"`;
+    }
+    return value;
+  }
+
+  function splitEnvValueAndComment(raw) {
+    const text = String(raw ?? '');
+    const leadingMatch = text.match(/^\s*/);
+    const leading = leadingMatch ? leadingMatch[0] : '';
+    const body = text.slice(leading.length);
+    if (body.startsWith('"') || body.startsWith("'")) {
+      const quote = body[0];
+      let end = -1;
+      for (let index = 1; index < body.length; index += 1) {
+        if (body[index] === '\\' && quote === '"') {
+          index += 1;
+          continue;
+        }
+        if (body[index] === quote) {
+          end = index;
+          break;
+        }
+      }
+      if (end !== -1) {
+        const after = body.slice(end + 1);
+        if (!after.trim()) {
+          return { valueText: leading + body.slice(0, end + 1), trailingComment: after };
+        }
+        const commentMatch = after.match(/^(\s+#.*)$/);
+        if (commentMatch) {
+          return {
+            valueText: leading + body.slice(0, end + 1),
+            trailingComment: commentMatch[1],
+          };
+        }
+      }
+    }
+    const commentMatch = body.match(/^(.*?)(\s+#.*)$/);
+    if (commentMatch) {
+      return { valueText: leading + commentMatch[1], trailingComment: commentMatch[2] };
+    }
+    return { valueText: text, trailingComment: '' };
+  }
+
+  function parseEnvText(text) {
+    const source = String(text ?? '').replace(/^\uFEFF/, '');
+    const eol = source.includes('\r\n') ? '\r\n' : '\n';
+    const trailingNewline = /[\r\n]$/.test(source);
+    const rawLines = source.length ? source.split(/\r?\n/) : [];
+    if (trailingNewline) rawLines.pop();
+
+    const lines = rawLines.map((raw) => {
+      if (!raw.trim()) return { id: uid('env'), kind: 'blank', raw };
+      const entry = raw.match(ENV_ENTRY_RE);
+      if (entry) {
+        const split = splitEnvValueAndComment(entry[4]);
+        const decoded = decodeEnvValue(split.valueText);
+        return {
+          id: uid('env'),
+          kind: 'entry',
+          indent: entry[1],
+          exportPrefix: entry[2] || '',
+          key: entry[3],
+          value: decoded.value,
+          quote: decoded.quote,
+          rawValue: split.valueText,
+          valueDirty: false,
+          trailingComment: split.trailingComment,
+          commented: false,
+          commentPrefix: '',
+          raw,
+        };
+      }
+      const commented = raw.match(ENV_COMMENT_ENTRY_RE);
+      if (commented) {
+        const split = splitEnvValueAndComment(commented[5]);
+        const decoded = decodeEnvValue(split.valueText);
+        return {
+          id: uid('env'),
+          kind: 'entry',
+          indent: commented[1],
+          exportPrefix: commented[3] || '',
+          key: commented[4],
+          value: decoded.value,
+          quote: decoded.quote,
+          rawValue: split.valueText,
+          valueDirty: false,
+          trailingComment: split.trailingComment,
+          commented: true,
+          commentPrefix: commented[2] || '# ',
+          raw,
+        };
+      }
+      if (/^\s*#/.test(raw)) {
+        return { id: uid('env'), kind: 'comment', raw, text: raw.replace(/^\s*#\s?/, '') };
+      }
+      return { id: uid('env'), kind: 'other', raw };
+    });
+
+    return { lines, eol, trailingNewline };
+  }
+
+  function serializeEnvText(textState) {
+    const eol = textState?.eol === '\r\n' ? '\r\n' : '\n';
+    const lines = (Array.isArray(textState?.lines) ? textState.lines : []).map((line) => {
+      if (line?.kind === 'entry') {
+        const prefix = line.commented ? `${line.indent || ''}${line.commentPrefix || '# '}` : line.indent || '';
+        const valueText =
+          line.valueDirty || typeof line.rawValue !== 'string' ? encodeEnvValue(line) : line.rawValue;
+        return `${prefix}${line.exportPrefix || ''}${line.key || ''}=${valueText}${line.trailingComment || ''}`;
+      }
+      return String(line?.raw ?? '');
+    });
+    const body = lines.join(eol);
+    return textState?.trailingNewline && lines.length ? body + eol : body;
+  }
+
   Object.assign(DevPad, {
     uid,
     clone,
@@ -880,6 +1217,9 @@ https://api.example.com/health`,
     SECTION_ICON_CHOICES,
     createDefaultWorkspace,
     normalizeWorkspace,
+    createStarterTab,
+    createStarterProject,
+    createStarterWorkspace,
     parseRawNote,
     countTokens,
     sectionTokenCount,
@@ -888,6 +1228,8 @@ https://api.example.com/health`,
     serializeTab,
     exportFileName,
     sectionsToMarkdown,
+    parseEnvText,
+    serializeEnvText,
     DEFAULT_SETTINGS,
     SECTION_ICON,
   });

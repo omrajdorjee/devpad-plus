@@ -20,6 +20,7 @@ const isDev = process.argv.includes('--dev');
 const RENDERER_HTML = path.join(__dirname, '..', 'renderer', 'index.html');
 const MAX_STATE_BYTES = 8 * 1024 * 1024;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
+const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
 
 /** @type {BrowserWindow | null} */
 let mainWindow = null;
@@ -383,6 +384,46 @@ function registerIpc() {
     });
     if (result.canceled || !result.filePaths.length) return { canceled: true, path: null };
     return { canceled: false, path: result.filePaths[0] };
+  });
+
+  ipcMain.handle('dialog:pick-file', async (event, options) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: options?.title || 'Choose environment file',
+      defaultPath: typeof options?.defaultPath === 'string' ? options.defaultPath : undefined,
+      properties: ['openFile'],
+      filters:
+        Array.isArray(options?.filters) && options.filters.length
+          ? options.filters
+          : [
+              { name: 'Environment files', extensions: ['env', 'local', 'txt'] },
+              { name: 'All files', extensions: ['*'] },
+            ],
+    });
+    if (result.canceled || !result.filePaths.length) return { canceled: true, path: null };
+    return { canceled: false, path: result.filePaths[0] };
+  });
+
+  ipcMain.handle('file:read-text', async (event, target) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const filePath = String(target ?? '');
+    if (!path.isAbsolute(filePath)) throw new Error('Blocked path');
+    const stat = await fs.promises.stat(filePath);
+    if (!stat.isFile()) throw new Error('Not a file');
+    if (stat.size > MAX_TEXT_FILE_BYTES) throw new Error('File too large');
+    const content = await fs.promises.readFile(filePath, 'utf8');
+    return { path: filePath, content, size: stat.size, mtimeMs: stat.mtimeMs };
+  });
+
+  ipcMain.handle('file:write-text', async (event, target, content) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const filePath = String(target ?? '');
+    if (!path.isAbsolute(filePath)) throw new Error('Blocked path');
+    const value = String(content ?? '');
+    if (Buffer.byteLength(value, 'utf8') > MAX_TEXT_FILE_BYTES) throw new Error('File too large');
+    if (!fs.existsSync(path.dirname(filePath))) throw new Error('Folder does not exist');
+    await fs.promises.writeFile(filePath, value, 'utf8');
+    return { path: filePath, size: Buffer.byteLength(value, 'utf8') };
   });
 
   ipcMain.handle('shell:open-path', async (event, target) => {

@@ -1,6 +1,7 @@
 // Downloads the web fonts used by the DevPad++ design into src/renderer/fonts
 // so the desktop app works fully offline. Run: node scripts/fetch-fonts.mjs
 import { mkdir, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 const OUT_DIR = path.resolve('src/renderer/fonts');
@@ -16,6 +17,9 @@ const ICON_NAMES = [
   'output', 'close', 'send', 'remove', 'crop_square', 'filter_alt', 'data_object',
   'check', 'expand_more', 'save', 'refresh', 'delete', 'bolt', 'shield', 'filter_none',
   'settings', 'edit', 'folder', 'info', 'download', 'restart_alt',
+  'workspaces', 'create_new_folder', 'tune', 'key_off', 'format_quote',
+  'unfold_more', 'file_copy', 'note_add', 'notes', 'progress_activity', 'error',
+  'create',
 ].join(',');
 
 const REQUESTS = [
@@ -100,7 +104,13 @@ for (const request of REQUESTS) {
   for (const face of faces) {
     let fileName = `${slugify(face.family)}-${slugify(face.weight)}-${face.subset}.woff2`;
     if (usedNames.has(fileName) && usedNames.get(fileName) !== face.url) {
-      fileName = `${slugify(face.requestId)}-${slugify(face.weight)}-${face.subset}.woff2`;
+      const base = `${slugify(face.requestId)}-${slugify(face.weight)}-${slugify(face.subset)}`;
+      let suffix = 2;
+      fileName = `${base}-${suffix}.woff2`;
+      while (usedNames.has(fileName) && usedNames.get(fileName) !== face.url) {
+        suffix += 1;
+        fileName = `${base}-${suffix}.woff2`;
+      }
     }
     usedNames.set(fileName, face.url);
     const target = path.join(OUT_DIR, fileName);
@@ -110,7 +120,8 @@ for (const request of REQUESTS) {
     const buffer = Buffer.from(await bin.arrayBuffer());
     await writeFile(target, buffer);
 
-    allFaces.push({ ...face, fileName });
+    const hash = createHash('sha256').update(buffer).digest('hex').slice(0, 10);
+    allFaces.push({ ...face, fileName, hash });
     console.log(`saved ${fileName} (${(buffer.length / 1024).toFixed(1)} KB)`);
   }
 }
@@ -127,7 +138,7 @@ const cssOut = [
       `  font-style: ${face.style};`,
       `  font-weight: ${face.weight};`,
       '  font-display: swap;',
-      `  src: url("../fonts/${face.fileName}") format("woff2");`,
+      `  src: url("../fonts/${face.fileName}?v=${face.hash}") format("woff2");`,
     ];
     if (face.unicodeRange) lines.push(`  unicode-range: ${face.unicodeRange};`);
     lines.push('}');
