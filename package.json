@@ -17,6 +17,10 @@
   "bugs": {
     "url": "https://github.com/omrajdorjee/devpad-plus/issues"
   },
+  "funding": {
+    "type": "individual",
+    "url": "https://buymeacoffee.com/omrajdev"
+  },
   "keywords": [
     "electron",
     "desktop-app",
@@ -33,11 +37,11 @@
     "start": "electron .",
     "dev": "electron . --dev",
     "fonts": "node scripts/fetch-fonts.mjs",
-    "dist": "npm run build:css && electron-builder --win nsis",
-    "dist:portable": "npm run build:css && electron-builder --win portable",
-    "dist:all": "npm run build:css && electron-builder --win nsis portable",
-    "dist:dir": "npm run build:css && electron-builder --win --dir",
-    "release": "npm run build:css && electron-builder --win nsis"
+    "dist": "npm run build:css && electron-builder --win nsis --publish never",
+    "dist:portable": "npm run build:css && electron-builder --win portable --publish never",
+    "dist:all": "npm run build:css && electron-builder --win nsis portable --publish never",
+    "dist:dir": "npm run build:css && electron-builder --win --dir --publish never",
+    "release": "npm run build:css && electron-builder --win nsis --publish never"
   },
   "build": {
     "appId": "com.devpadplus.app",

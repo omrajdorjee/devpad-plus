@@ -9,9 +9,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DevPad++ — Smart Notes</title>
     <!-- Bump this asset revision when renderer CSS/JS changes must bypass the local file cache. -->
-    <link rel="stylesheet" href="./styles/app.css?v=20261206-1" />
-    <script src="./themes.js?v=20261206-1"></script>
-    <script src="./theme-boot.js?v=20261206-1"></script>
+    <link rel="stylesheet" href="./styles/app.css?v=20261206-3" />
+    <script src="./themes.js?v=20261206-3"></script>
+    <script src="./theme-boot.js?v=20261206-3"></script>
   </head>
   <body class="bg-surface text-on-surface font-body text-body-md antialiased">
     <div id="app" class="app-shell h-screen flex flex-col bg-surface">
@@ -58,6 +58,19 @@
 
         <!-- Primary Action + Window Controls -->
         <div class="flex items-center gap-gutter-sm shrink-0 app-no-drag">
+          <a
+            href="https://buymeacoffee.com/omrajdev"
+            data-action="open-link"
+            data-url="https://buymeacoffee.com/omrajdev"
+            target="_blank"
+            rel="noopener"
+            aria-label="Buy me a coffee"
+            title="Buy me a coffee — buymeacoffee.com/omrajdev"
+            class="inline-flex items-center justify-center gap-gutter-xs h-8 px-gutter-sm bg-warning text-on-warning font-label text-label-sm hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warning transition-opacity duration-state-change"
+          >
+            <span class="material-symbols-outlined text-[17px]" aria-hidden="true">local_cafe</span>
+            <span class="hidden lg:inline">Buy me a coffee</span>
+          </a>
           <button
             type="button"
             data-action="open-settings"
@@ -794,7 +807,7 @@ Password - Password123!</textarea
     </div>
 
     <!-- Keep the revision token in sync with the stylesheet/head scripts above. -->
-    <script src="./model.js?v=20261206-1"></script>
-    <script src="./app.js?v=20261206-1"></script>
+    <script src="./model.js?v=20261206-3"></script>
+    <script src="./app.js?v=20261206-3"></script>
   </body>
 </html>

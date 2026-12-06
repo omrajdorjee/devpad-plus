@@ -169,7 +169,7 @@
     confirmAction: null,
     tabMenuTabId: null,
     renameTabId: null,
-    update: { state: 'idle', message: '', percent: 0, version: '', packaged: false, configured: false },
+    update: { state: 'idle', message: '', percent: 0, version: '', packaged: false, portable: false, configured: false },
   };
 
   /* ------------------------------------------------------------------ */
@@ -1680,6 +1680,7 @@
   }
 
   function updateCheckLabel() {
+    if (state.update.portable) return 'Installer required';
     if (state.update.state === 'checking') return 'Checking…';
     if (state.update.state === 'downloading') return 'Downloading…';
     return 'Check for updates';
@@ -2032,9 +2033,11 @@
     const update = state.update;
     const updateMessage =
       update.message ||
-      (update.packaged
-        ? 'Updates are checked against the feed configured for this build.'
-        : 'Update checks are available in the installed desktop app.');
+      (update.portable
+        ? 'The portable build does not auto-update. Install the latest installer to update.'
+        : update.packaged
+          ? 'Updates are checked against the feed configured for this build.'
+          : 'Update checks are available in the installed desktop app.');
 
     const optionCard = (title, description, control) => `
       <div class="flex items-center justify-between gap-gutter-md p-gutter-lg">
@@ -2127,11 +2130,17 @@
               <div class="flex flex-col gap-0.5">
                 <span class="font-title text-title-sm text-on-surface">Current version</span>
                 <span class="font-mono text-mono-sm text-on-surface-variant">
-                  v${esc(info.version || '1.0.0')} · ${update.packaged ? 'Installed build' : 'Development / browser preview'}
+                  v${esc(info.version || '1.0.0')} · ${
+                    update.portable
+                      ? 'Portable build'
+                      : update.packaged
+                        ? 'Installed build'
+                        : 'Development / browser preview'
+                  }
                 </span>
               </div>
               <div class="flex flex-wrap items-center gap-gutter-xs">
-                <button type="button" data-action="settings-check-updates" ${update.state === 'checking' ? 'disabled' : ''}
+                <button type="button" data-action="settings-check-updates" ${update.state === 'checking' || update.portable ? 'disabled' : ''}
                   class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed">
                   ${ICON('refresh', 14)}<span data-update-check-label>${updateCheckLabel()}</span>
                 </button>
@@ -2190,6 +2199,23 @@
               <span>Ctrl+, — settings</span>
               <span>Ctrl+Shift+E — export .env</span>
               <span>Ctrl+W — close window</span>
+            </div>
+            <div class="border border-warning/30 bg-warning-container/20 p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+              <div class="flex items-start gap-gutter-sm min-w-0">
+                <span class="inline-flex items-center justify-center w-9 h-9 bg-warning text-on-warning shrink-0" aria-hidden="true">
+                  ${ICON('local_cafe', 19)}
+                </span>
+                <div class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-title text-title-sm text-on-surface">Support DevPad++</span>
+                  <span class="font-body text-body-sm text-on-surface-variant">If this saves you time, you can buy me a coffee.</span>
+                  <span class="font-mono text-mono-sm text-on-surface-variant">buymeacoffee.com/omrajdev</span>
+                </div>
+              </div>
+              <a href="https://buymeacoffee.com/omrajdev" data-action="open-link" data-url="https://buymeacoffee.com/omrajdev"
+                target="_blank" rel="noopener"
+                class="inline-flex items-center gap-gutter-xs bg-warning text-on-warning px-gutter-md py-gutter-sm font-label text-label-sm hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warning">
+                ${ICON('local_cafe', 15)}<span>Buy me a coffee</span>${ICON('open_in_new', 14)}
+              </a>
             </div>
             <div class="pt-gutter-md border-t border-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
               <span class="font-body text-body-sm text-on-surface-variant">Restore the built-in example note and snippets.</span>
@@ -3956,9 +3982,11 @@
     const status = document.getElementById('update-status-text');
     if (!status || !document.getElementById('settings-updates')) return;
     const update = state.update;
-    const defaultMessage = update.packaged
-      ? 'Updates are checked against the feed configured for this build.'
-      : 'Update checks are available in the installed desktop app.';
+    const defaultMessage = update.portable
+      ? 'The portable build does not auto-update. Install the latest installer to update.'
+      : update.packaged
+        ? 'Updates are checked against the feed configured for this build.'
+        : 'Update checks are available in the installed desktop app.';
     status.textContent = update.message || defaultMessage;
     status.classList.toggle('text-error', update.state === 'error');
     status.classList.toggle('text-on-surface-variant', update.state !== 'error');
@@ -3974,7 +4002,7 @@
     if (installBtn) installBtn.classList.toggle('hidden', update.state !== 'downloaded');
     const checkBtn = $('[data-action="settings-check-updates"]');
     if (checkBtn) {
-      checkBtn.disabled = update.state === 'checking';
+      checkBtn.disabled = update.state === 'checking' || update.portable;
       const label = $('[data-update-check-label]', checkBtn);
       if (label) label.textContent = updateCheckLabel();
     }

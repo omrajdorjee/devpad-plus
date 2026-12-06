@@ -14,6 +14,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -37,8 +39,8 @@ jobs:
 
       # Build only. electron-builder's GitHub publisher can create duplicate
       # releases and split assets between them, so publish explicitly below.
-      - name: Build installer
-        run: npx electron-builder --win nsis --publish never
+      - name: Build installer and portable build
+        run: npx electron-builder --win nsis portable --publish never
         env:
           # Optional code signing. Empty secrets are ignored by electron-builder.
           CSC_LINK: ${{ secrets.CSC_LINK }}
@@ -50,26 +52,63 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $setup = "release/DevPad++-Setup-$version.exe"
+          $releaseDir = Join-Path (Get-Location) 'release'
+          $setup = Join-Path $releaseDir "DevPad++-Setup-$version.exe"
+          $portable = Join-Path $releaseDir "DevPad++-Portable-$version.exe"
           $blockmap = "$setup.blockmap"
-          foreach ($file in @($setup, $blockmap, 'release/latest.yml')) {
+          $latestPath = Join-Path $releaseDir 'latest.yml'
+          foreach ($file in @($setup, $blockmap, $portable, $latestPath)) {
             if (-not (Test-Path $file)) { throw "Missing build artifact: $file" }
           }
 
-          # Upload under the update-safe name that latest.yml references.
-          $safe = "devpad-plus-setup-$version.exe"
-          Copy-Item $setup "release/$safe" -Force
-          Copy-Item $blockmap "release/$safe.blockmap" -Force
-          $yml = Get-Content 'release/latest.yml' -Raw
-          if ($yml -notmatch [regex]::Escape($safe)) {
-            throw "latest.yml does not reference $safe"
+          # Keep the updater on versioned names, and publish stable aliases for
+          # the README's one-click download URLs.
+          $safeSetup = Join-Path $releaseDir "devpad-plus-setup-$version.exe"
+          $safeBlockmap = "$safeSetup.blockmap"
+          $safePortable = Join-Path $releaseDir "devpad-plus-portable-$version.exe"
+          $stableSetup = Join-Path $releaseDir 'devpad-plus-setup.exe'
+          $stablePortable = Join-Path $releaseDir 'devpad-plus-portable.exe'
+          Copy-Item $setup $safeSetup -Force
+          Copy-Item $blockmap $safeBlockmap -Force
+          Copy-Item $portable $safePortable -Force
+          Copy-Item $setup $stableSetup -Force
+          Copy-Item $portable $stablePortable -Force
+
+          # electron-builder uses its configured artifactName in latest.yml;
+          # rewrite it only if it does not already point at the uploaded name.
+          $setupName = Split-Path $setup -Leaf
+          $safeSetupName = Split-Path $safeSetup -Leaf
+          $yml = [IO.File]::ReadAllText($latestPath)
+          if ($yml -notmatch [regex]::Escape($safeSetupName)) {
+            $yml = $yml.Replace($setupName, $safeSetupName)
+            $encodedSetupName = [uri]::EscapeDataString($setupName)
+            $yml = $yml.Replace($encodedSetupName, $safeSetupName)
+            [IO.File]::WriteAllText($latestPath, $yml, (New-Object System.Text.UTF8Encoding($false)))
+          }
+          if ($yml -notmatch [regex]::Escape($safeSetupName)) {
+            throw "latest.yml does not reference $safeSetupName"
           }
 
+          $checksums = foreach ($asset in @($safeSetup, $safePortable, $stableSetup, $stablePortable)) {
+            $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path $asset -Leaf)"
+          }
+          $checksumPath = Join-Path $releaseDir 'SHA256SUMS.txt'
+          [IO.File]::WriteAllLines(
+            $checksumPath,
+            $checksums,
+            (New-Object System.Text.UTF8Encoding($false))
+          )
+
           gh release create "v$version" `
-            "release/$safe" `
-            "release/$safe.blockmap" `
-            'release/latest.yml' `
+            $safeSetup `
+            $safeBlockmap `
+            $safePortable `
+            $stableSetup `
+            $stablePortable `
+            $latestPath `
+            $checksumPath `
             --verify-tag `
-            --title "$version" `
-            --notes "DevPad++ $version" `
+            --title "DevPad++ $version" `
+            --generate-notes `
             --latest

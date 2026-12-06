@@ -20,6 +20,7 @@ const ICON_NAMES = [
   'workspaces', 'create_new_folder', 'tune', 'key_off', 'format_quote',
   'unfold_more', 'file_copy', 'note_add', 'notes', 'progress_activity', 'error',
   'create',
+  'local_cafe',
 ].join(',');
 
 const REQUESTS = [

@@ -231,6 +231,8 @@ Every invoke handler starts with `trusted(event)` and rejects untrusted senders.
   userData folder so portable/unpacked builds work too.
 - Auto-download is off; the renderer shows “Download update”, then progress events, then
   “Restart & install” (`quitAndInstall`).
+- The portable target sets `PORTABLE_EXECUTABLE_DIR`/`PORTABLE_EXECUTABLE_FILE`; the main process
+  detects this and reports “installer required” instead of updating in place.
 - Automatic checks run only when the packaged build has a non-placeholder feed.
 
 ## Packaging
@@ -244,6 +246,9 @@ into `app.asar`, then creates:
 
 Windows is the configured target (`npm run dist`). For macOS/Linux add the corresponding
 `electron-builder` targets and icons.
+
+See [DISTRIBUTION.md](DISTRIBUTION.md) for the GitHub Releases download flow, stable asset names,
+checksums, signing secrets and the manual release fallback.
 
 ## Security boundaries
 

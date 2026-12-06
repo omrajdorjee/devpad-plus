@@ -13,6 +13,9 @@ a configurable save folder and auto-updates.
 It started as a high-fidelity port of the DevPad++ HTML design and now ships with a fully generic
 example workspace (`example.md`) that you can replace with your own notes.
 
+[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-latest_release-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/latest)
+[![Portable build](https://img.shields.io/badge/Portable-no_install-444444?style=for-the-badge)](https://github.com/omrajdorjee/devpad-plus/releases/latest)
+
 ![DevPad++ example workspace](docs/screenshot.png)
 
 _Settings page — save folder, behaviour toggles, update status and version info:_
@@ -21,8 +24,37 @@ _Settings page — save folder, behaviour toggles, update status and version inf
 
 ---
 
+## Download
+
+**Windows 10/11 (x64) — no Node.js, npm, Git or build tools required.**
+
+1. Open the [latest DevPad++ release](https://github.com/omrajdorjee/devpad-plus/releases/latest).
+2. Download **`devpad-plus-setup-<version>.exe`** (installer). The release workflow also publishes
+   **`devpad-plus-portable-<version>.exe`** for a no-install option.
+3. Run the downloaded `.exe`.
+   - The installer is per-user, does not require administrator rights, and creates Start Menu and
+     desktop shortcuts.
+   - The portable build runs directly from the `.exe` with no installation.
+4. Uninstall the installer build from **Windows Settings → Apps** whenever you want.
+
+- Installed builds auto-update from GitHub Releases. Releases created by the current workflow also
+  include `SHA256SUMS.txt` if you want to verify the download.
+- Data lives in `%APPDATA%\DevPad++\workspace.json` (both installer and portable builds).
+- Builds are currently unsigned, so Windows SmartScreen may show a warning on first launch:
+  choose **More info → Run anyway**. Release signing is supported by setting the
+  `CSC_LINK` and `CSC_KEY_PASSWORD` repository secrets.
+
+Releases published before the current workflow may only contain the versioned installer; the
+latest release page always shows the available assets.
+
+See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) for release assets, stable download URLs,
+verification and signing details.
+
+---
+
 ## Table of contents
 
+- [Download](#download)
 - [Features](#features)
 - [Tech stack](#tech-stack)
 - [Quick start](#quick-start)
@@ -33,6 +65,7 @@ _Settings page — save folder, behaviour toggles, update status and version inf
 - [Project structure](#project-structure)
 - [Architecture](#architecture)
 - [Contributing](#contributing)
+- [Support](#support)
 - [License](#license)
 
 ## Features
@@ -115,6 +148,9 @@ colour-coded tags with an icon.
 | CI/CD | GitHub Actions (CI packaging + tagged releases) |
 
 ## Quick start
+
+> **End users:** use [Download](#download) above — you do not need to clone the repository or
+> install Node.js. The steps below are for contributors and local development.
 
 **Prerequisites:** Node.js 20 or newer and npm. Git is optional (needed to clone/contribute).
 
@@ -291,10 +327,14 @@ the `build` block to produce `.dmg`/`.AppImage`/`.deb` artifacts.
 
 - `.github/workflows/ci.yml` packages the app on every push/PR and uploads the unpacked build.
 - `.github/workflows/release.yml` runs on `v*` tags, checks that the tag matches
-  `package.json`, builds the NSIS installer, verifies that `latest.yml` references the uploaded
-  file name, and creates a single GitHub release with the installer, `.blockmap` and `latest.yml`
-  using `gh release create` (not electron-builder's publisher, which can split assets across
-  duplicate releases).
+  `package.json`, builds **both the NSIS installer and the portable build**, verifies the expected
+  artifacts, and creates a single GitHub release. It uploads:
+  - versioned updater assets (`devpad-plus-setup-<version>.exe` + `.blockmap`, `latest.yml`),
+  - a versioned portable build (`devpad-plus-portable-<version>.exe`),
+  - stable download aliases (`devpad-plus-setup.exe`, `devpad-plus-portable.exe`),
+  - `SHA256SUMS.txt` checksums.
+- Release notes are generated from commits with `gh release create --generate-notes`; publishing
+  explicitly avoids electron-builder's GitHub publisher splitting assets across duplicate releases.
 
 ## Managing updates
 
@@ -314,28 +354,24 @@ npm version patch        # bumps package.json + creates a git tag
 git push --follow-tags   # triggers the Release workflow
 ```
 
-The workflow publishes the installer to GitHub Releases using the update-safe asset name
-`devpad-plus-setup-<version>.exe` (GitHub rewrites spaces and special characters), attaches the
-matching `.blockmap` for differential downloads, and uploads `latest.yml`. Local builds keep the
-friendlier `DevPad++-Setup-<version>.exe` name. If you publish by hand, upload the installer under
-the safe name that `latest.yml` references — mismatched names make update checks fail.
+The workflow publishes both builds to GitHub Releases using update-safe asset names. Installed
+apps keep using `devpad-plus-setup-<version>.exe` + `.blockmap` + `latest.yml`, while humans get
+stable direct links:
+
+- Installer: `https://github.com/omrajdorjee/devpad-plus/releases/latest/download/devpad-plus-setup.exe`
+- Portable: `https://github.com/omrajdorjee/devpad-plus/releases/latest/download/devpad-plus-portable.exe`
+
+Local builds keep the friendlier `DevPad++-Setup-<version>.exe` and
+`DevPad++-Portable-<version>.exe` names. If you publish by hand, upload the installer under the
+safe name that `latest.yml` references — mismatched names make update checks fail. Full asset
+names and a manual fallback are documented in [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
 
 Installed apps detect the new version on their next check; portable builds never auto-update.
 
-If GitHub Actions is unavailable (for example an account billing lock), build and publish from
-your machine with the same safe names:
-
-```powershell
-npm run dist
-$version = node -p "require('./package.json').version"
-Copy-Item "release/DevPad++-Setup-$version.exe" "release/devpad-plus-setup-$version.exe"
-Copy-Item "release/DevPad++-Setup-$version.exe.blockmap" "release/devpad-plus-setup-$version.exe.blockmap"
-gh release create "v$version" `
-  "release/devpad-plus-setup-$version.exe" `
-  "release/devpad-plus-setup-$version.exe.blockmap" `
-  "release/latest.yml" `
-  --verify-tag --title "$version" --notes "DevPad++ $version" --latest
-```
+If GitHub Actions is unavailable (for example an account billing lock), follow the
+[manual fallback](docs/DISTRIBUTION.md#manual-fallback): run `npm run dist:all`, rewrite
+`latest.yml` to the update-safe installer name, prepare aliases + `SHA256SUMS.txt`, then publish
+with `gh release create`.
 
 This needs the GitHub CLI (`gh auth login`) and a tag whose version matches `package.json`.
 
@@ -358,7 +394,7 @@ exe and dev mode report that updates are only available in the installed app.
 ```
 .github/workflows/   CI + tagged release automation
 build/               App icon
-docs/                Screenshots, architecture/workspace notes and theme reference
+docs/                Screenshots, architecture/workspace/distribution notes and theme reference
 scripts/             Font fetcher
 src/main/            Electron main process, preload bridge, JSON store
 src/renderer/        HTML shell, workspace model, theme engine, UI logic, Tailwind CSS, bundled fonts
@@ -377,6 +413,11 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for th
 setup, coding conventions, adding new token types and the manual test checklist. Bug reports and
 feature ideas can be filed in the
 [issue tracker](https://github.com/omrajdorjee/devpad-plus/issues).
+
+## Support
+
+If DevPad++ saves you time, you can buy me a coffee at
+[buymeacoffee.com/omrajdev](https://buymeacoffee.com/omrajdev).
 
 ## License
 

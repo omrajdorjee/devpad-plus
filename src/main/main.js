@@ -30,11 +30,22 @@ let workspaceStore = null;
 let windowStore = null;
 
 let updaterReady = false;
+
+/** electron-builder sets these only for the portable target. */
+function isPortableBuild() {
+  return Boolean(process.env.PORTABLE_EXECUTABLE_DIR || process.env.PORTABLE_EXECUTABLE_FILE);
+}
+
+const PORTABLE_UPDATE_MESSAGE =
+  'The portable build does not auto-update. Install the latest installer to update.';
+
 let lastUpdateStatus = {
   state: 'idle',
-  message: app.isPackaged
-    ? 'Updates are checked against the feed configured for this build.'
-    : 'Update checks are available in the installed desktop app.',
+  message: isPortableBuild()
+    ? PORTABLE_UPDATE_MESSAGE
+    : app.isPackaged
+      ? 'Updates are checked against the feed configured for this build.'
+      : 'Update checks are available in the installed desktop app.',
 };
 
 app.setAppUserModelId('com.devpadplus.app');
@@ -536,6 +547,10 @@ function registerIpc() {
 
   ipcMain.handle('update:check', async (event) => {
     if (!trusted(event)) throw new Error('Untrusted sender');
+    if (isPortableBuild()) {
+      sendUpdateStatus({ state: 'portable', message: PORTABLE_UPDATE_MESSAGE });
+      return { state: 'portable', message: PORTABLE_UPDATE_MESSAGE };
+    }
     if (!app.isPackaged) {
       const message = 'Update checks are available in the installed desktop app.';
       sendUpdateStatus({ state: 'dev', message });
@@ -559,6 +574,10 @@ function registerIpc() {
 
   ipcMain.handle('update:download', async (event) => {
     if (!trusted(event)) throw new Error('Untrusted sender');
+    if (isPortableBuild()) {
+      sendUpdateStatus({ state: 'portable', message: PORTABLE_UPDATE_MESSAGE });
+      return { state: 'portable', message: PORTABLE_UPDATE_MESSAGE };
+    }
     if (!app.isPackaged) return { state: 'dev', message: 'Updates are available in the installed app.' };
     configureUpdater();
     try {
@@ -573,6 +592,10 @@ function registerIpc() {
 
   ipcMain.handle('update:install', (event) => {
     if (!trusted(event)) throw new Error('Untrusted sender');
+    if (isPortableBuild()) {
+      sendUpdateStatus({ state: 'portable', message: PORTABLE_UPDATE_MESSAGE });
+      return { state: 'portable', message: PORTABLE_UPDATE_MESSAGE };
+    }
     if (!app.isPackaged) return { state: 'dev', message: 'Updates are available in the installed app.' };
     configureUpdater();
     setImmediate(() => autoUpdater.quitAndInstall(false, true));
@@ -581,7 +604,12 @@ function registerIpc() {
 
   ipcMain.handle('update:current-status', (event) => {
     if (!trusted(event)) throw new Error('Untrusted sender');
-    return { ...lastUpdateStatus, packaged: app.isPackaged, configured: updaterConfigured() };
+    return {
+      ...lastUpdateStatus,
+      packaged: app.isPackaged,
+      portable: isPortableBuild(),
+      configured: updaterConfigured(),
+    };
   });
 
   ipcMain.handle('app:info', (event) => {
@@ -623,7 +651,7 @@ if (!gotLock) {
     createWindow();
 
     // Only poll automatically when a real feed is configured; manual checks always work.
-    if (app.isPackaged && updaterConfigured()) {
+    if (app.isPackaged && !isPortableBuild() && updaterConfigured()) {
       setTimeout(() => {
         autoUpdater.checkForUpdates().catch(() => {
           /* surfaced through the update:error event */
