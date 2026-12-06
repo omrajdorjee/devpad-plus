@@ -1,7 +1,7 @@
 {
   "name": "devpad-plus",
   "productName": "DevPad++",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Desktop smart-notes workspace for developer projects: credentials, links, commands, env vars, snippets, API testing and configurable file exports.",
   "main": "src/main/main.js",
   "license": "MIT",
@@ -37,6 +37,7 @@
     "start": "electron .",
     "dev": "electron . --dev",
     "fonts": "node scripts/fetch-fonts.mjs",
+    "test": "node --test",
     "dist": "npm run build:css && electron-builder --win nsis --publish never",
     "dist:portable": "npm run build:css && electron-builder --win portable --publish never",
     "dist:all": "npm run build:css && electron-builder --win nsis portable --publish never",

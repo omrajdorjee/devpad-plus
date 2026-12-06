@@ -482,7 +482,12 @@
     }
   }
 
-  function markDirty() {
+  function markDirty(options = {}) {
+    const syncRaw = options.syncRaw !== false;
+    if (syncRaw && state.workspace?.view !== 'raw') {
+      const tab = state.workspace ? activeTab() : null;
+      if (tab?.type === 'smart' && D.syncTabRawText) D.syncTabRawText(tab);
+    }
     syncActiveProjectAlias();
     scheduleSave();
   }
@@ -5028,10 +5033,12 @@
   function toggleRawView() {
     const tab = activeTab();
     if (tab.type !== 'smart') return;
-    state.workspace.view = state.workspace.view === 'raw' ? 'smart' : 'raw';
+    const enteringRaw = state.workspace.view !== 'raw';
+    if (enteringRaw) D.syncTabRawText(tab);
+    state.workspace.view = enteringRaw ? 'raw' : 'smart';
     state.scrollTop = 0;
-    state.pendingFocus = state.workspace.view === 'raw' ? '#raw-editor-textarea' : null;
-    markDirty();
+    state.pendingFocus = enteringRaw ? '#raw-editor-textarea' : null;
+    markDirty({ syncRaw: false });
     render({ resetScroll: true });
   }
 
@@ -5108,7 +5115,7 @@
         tab.sections = D.parseRawNote(tab.title, tab.rawText || '');
         state.workspace.view = 'smart';
         state.ui.filter = 'all';
-        markDirty();
+        markDirty({ syncRaw: false });
         render({ resetScroll: true });
         showToast(`Rebuilt ${tab.sections.length} sections`);
       },

@@ -14,7 +14,7 @@ save folder and auto-updates.
 It started as a high-fidelity port of the DevPad++ HTML design and now ships with a fully generic
 example workspace (`example.md`) that you can replace with your own notes.
 
-[![Download for Windows](https://img.shields.io/badge/Download_v1.0.2-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.2/devpad-plus-setup-1.0.2.exe)
+[![Download for Windows](https://img.shields.io/badge/Download_v1.0.3-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.3/devpad-plus-setup-1.0.3.exe)
 [![All releases](https://img.shields.io/badge/All_releases-GitHub-444444?style=for-the-badge&logo=github&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases)
 
 ![DevPad++ workspace in the Amber Sand theme](docs/screenshot.png)
@@ -47,9 +47,9 @@ then save back in place._
    - The portable build runs directly from the `.exe` with no installation.
 4. Uninstall the installer build from **Windows Settings → Apps** whenever you want.
 
-Direct installer for the current **v1.0.2** release:
+Direct installer for the current **v1.0.3** release:
 
-<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.2/devpad-plus-setup-1.0.2.exe>
+<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.3/devpad-plus-setup-1.0.3.exe>
 
 Direct asset URLs always include the tag:
 `releases/download/v<version>/devpad-plus-setup-<version>.exe`.
@@ -116,7 +116,9 @@ verification and signing details.
 - **Tab actions** on right-click: Close, Close others, Close to the right, Duplicate, Rename,
   Export note and Delete note (with confirmation). A hover ✕ is available on every tab.
 - **New smart note** — paste raw Notepad++ text and it is parsed into sections and rows.
-- **Raw notepad mode** — edit the underlying text; “Rebuild smart view” re-parses it.
+- **Raw notepad mode** — edit the underlying Markdown; “Rebuild smart view” re-parses it. GUI edits are
+  mirrored into hidden `<!-- devpad:section … -->` / `<!-- devpad:row … -->` metadata comments, so
+  tags, icons, section behaviour, row IDs and API requests survive the raw round-trip.
 - **Inline editing** — every item has edit and duplicate buttons (or double-click its text), so
   commands, links, credentials, env vars, snippets and notes can be changed without leaving the
   smart editor. Section titles, icons and heading sizes are editable the same way.
@@ -205,6 +207,7 @@ Other scripts:
 | `npm run watch:css` | Rebuild CSS while editing markup |
 | `npm run dev` | Launch Electron with DevTools opened |
 | `npm run fonts` | Re-download the bundled web fonts (needs internet) |
+| `npm test` | Run the model round-trip tests (`node --test`) |
 | `npm run dist` | Build the Windows NSIS installer |
 | `npm run dist:portable` | Build a single portable `.exe` |
 | `npm run dist:all` | Build installer + portable `.exe` |
@@ -394,7 +397,7 @@ are tied to the release tag:
 - Portable: `https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-portable-<version>.exe`
 
 For example:
-`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.2/devpad-plus-setup-1.0.2.exe`
+`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.3/devpad-plus-setup-1.0.3.exe`
 
 Local builds keep the friendlier `DevPad++-Setup-<version>.exe` and
 `DevPad++-Portable-<version>.exe` names. If you publish by hand, upload the installer under the

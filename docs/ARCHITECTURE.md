@@ -223,6 +223,29 @@ Every invoke handler starts with `trusted(event)` and rejects untrusted senders.
 4. Window bounds are stored separately in `window-state.json` on close and validated against the
    current displays at startup.
 
+## Smart-note round-trip
+
+- Every GUI mutation calls `markDirty()`. While the smart editor is active, `markDirty()` runs
+  `D.syncTabRawText(tab)`, so the tab's `rawText` is regenerated from `sections` before the
+  debounced workspace save.
+- `sectionsToMarkdown()` writes hidden HTML-comment metadata:
+  - `<!-- devpad:section {…} -->` before each heading stores section id, behaviour, icon, heading
+    size, tags, badge and API requests.
+  - `<!-- devpad:row {…} -->` before each item stores the row id, row type, tags, credential
+    badges, env/SSH scope and check state.
+- Example:
+  ```markdown
+  <!-- devpad:section {"v":1,"id":"sec-links","kind":"link","title":"Project links"} -->
+  ## Project links
+  <!-- devpad:row {"v":1,"id":"link-docs","type":"link"} -->
+  Docs: https://example.com/docs
+  ```
+- `parseRawNote()` consumes these comments. Visible Markdown still wins for editable content
+  (headings, URLs, commands, variables, code); metadata restores GUI-only fields and stable ids.
+- Opening **Raw notepad** first regenerates the raw text from the smart view. Editing raw text and
+  choosing **Rebuild smart view** applies those visible edits. Switching back to the smart editor
+  without rebuilding leaves the raw buffer untouched; the next GUI edit regenerates it.
+
 ## Updates
 
 - `electron-builder` produces an NSIS installer, its blockmap and `latest.yml`.

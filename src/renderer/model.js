@@ -8,6 +8,28 @@
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const stripExtension = (value) => String(value || '').replace(/\.[a-z0-9]+$/i, '');
 
+  // Hidden smart-view metadata keeps UI-only fields (tags, icons, section behaviour,
+  // API requests) intact when the note is edited as raw Markdown and parsed again.
+  const META_LINE_RE = /^<!--\s*devpad:(section|row)\s+([\s\S]+?)\s*-->$/;
+
+  function encodeMetaValue(value) {
+    return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+  }
+
+  function metaLine(kind, value) {
+    return `<!-- devpad:${kind} ${encodeMetaValue(value)} -->`;
+  }
+
+  function parseMetaLine(line) {
+    const match = META_LINE_RE.exec(String(line || '').trim());
+    if (!match) return null;
+    try {
+      return { kind: match[1], value: JSON.parse(match[2]) };
+    } catch {
+      return null;
+    }
+  }
+
   const DEFAULT_SETTINGS = {
     defaultSaveDir: '',
     confirmDelete: true,
@@ -519,23 +541,84 @@ https://api.example.com/health`,
     let current = null;
     let pendingLabel = '';
     let pendingBadges = [];
+    let pendingSectionMeta = null;
+    let pendingRowMeta = null;
+    let pendingSnippetTitle = '';
+    const apiLineRe = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(.+)$/i;
 
-    const ensureSection = (heading) => {
+    const mergeBadges = (...lists) => {
+      const result = [];
+      const seen = new Set();
+      for (const list of lists) {
+        for (const entry of Array.isArray(list) ? list : []) {
+          const badge = typeof entry === 'string' ? { text: entry } : entry;
+          const text = String(badge?.text || '').trim();
+          if (!text || seen.has(text.toLowerCase())) continue;
+          seen.add(text.toLowerCase());
+          result.push({
+            text,
+            tone: String(badge.tone || 'neutral'),
+            ...(badge.icon ? { icon: String(badge.icon) } : {}),
+          });
+        }
+      }
+      return result;
+    };
+
+    const ensureSection = (heading, meta = pendingSectionMeta) => {
+      const sectionMeta = meta && typeof meta === 'object' ? meta : {};
+      const requestedKind = SECTION_ICON[sectionMeta.kind] ? sectionMeta.kind : '';
+      const kind = requestedKind || 'command';
+      const icon = normalizeSectionIcon({ kind, icon: sectionMeta.icon });
       current = {
-        id: uid('sec'),
-        kind: 'command',
-        title: heading || stripExtension(title) || 'Untitled note',
-        icon: SECTION_ICON.note,
-        headingSize: sections.length === 0 ? 'lg' : 'md',
-        meta: '',
-        badge: null,
-        tags: [],
+        id: typeof sectionMeta.id === 'string' && sectionMeta.id ? sectionMeta.id : uid('sec'),
+        kind,
+        title: heading || String(sectionMeta.title || '') || stripExtension(title) || 'Untitled note',
+        outlineLabel: String(sectionMeta.outlineLabel || ''),
+        icon,
+        headingSize: ['lg', 'md', 'sm'].includes(sectionMeta.headingSize)
+          ? sectionMeta.headingSize
+          : sections.length === 0
+            ? 'lg'
+            : 'md',
+        meta: String(sectionMeta.meta || ''),
+        badge:
+          sectionMeta.badge && sectionMeta.badge.text
+            ? { text: String(sectionMeta.badge.text), tone: String(sectionMeta.badge.tone || 'status') }
+            : null,
+        tags: normalizeTags(sectionMeta.tags),
+        controls: ['env', 'snippets', 'api'].includes(sectionMeta.controls) ? sectionMeta.controls : null,
         rows: [],
+        requests: [],
+        activeRequestId: typeof sectionMeta.activeRequestId === 'string' ? sectionMeta.activeRequestId : '',
+        _requestMeta: Array.isArray(sectionMeta.requests) ? sectionMeta.requests.map(normalizeApiRequest) : [],
+        _kindFromMeta: Boolean(requestedKind),
+        _iconFromMeta: Boolean(sectionMeta.icon),
+        _metaFromSource: typeof sectionMeta.meta === 'string',
+        _apiDetected: false,
       };
       sections.push(current);
+      pendingSectionMeta = null;
       pendingLabel = '';
       pendingBadges = [];
+      pendingRowMeta = null;
+      pendingSnippetTitle = '';
       return current;
+    };
+
+    const rowFromMeta = (type, fields = {}) => {
+      const meta = pendingRowMeta && typeof pendingRowMeta === 'object' ? pendingRowMeta : {};
+      const { v, ...metaFields } = meta;
+      const row = {
+        ...metaFields,
+        ...fields,
+        id: metaFields.id || uid('row'),
+        type: fields.type || metaFields.type || type,
+      };
+      row.tags = normalizeTags(row.tags);
+      if (row.badges) row.badges = mergeBadges(row.badges);
+      pendingRowMeta = null;
+      return row;
     };
 
     const lastCredential = () => {
@@ -548,22 +631,116 @@ https://api.example.com/health`,
       return null;
     };
 
-    const lines = String(raw || '')
-      .replace(/\r\n?/g, '\n')
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean);
+    const lines = String(raw || '').replace(/\r\n?/g, '\n').split('\n');
 
-    for (const rawLine of lines) {
+    for (let index = 0; index < lines.length; index += 1) {
+      const sourceLine = lines[index];
+      if (!sourceLine.trim()) continue;
+      const rawLine = sourceLine.trim();
+      const metadata = parseMetaLine(rawLine);
+      if (metadata?.kind === 'section') {
+        pendingSectionMeta = metadata.value;
+        pendingRowMeta = null;
+        pendingSnippetTitle = '';
+        continue;
+      }
+      if (metadata?.kind === 'row') {
+        pendingRowMeta = metadata.value;
+        pendingSnippetTitle = '';
+        continue;
+      }
+
       const line = rawLine.replace(/^[-*•]\s+/, '');
 
       const heading = line.match(/^#{1,6}\s+(.+)$/);
       if (heading) {
-        ensureSection(heading[1].trim());
+        ensureSection(heading[1].trim(), pendingSectionMeta);
         continue;
       }
 
-      if (!current) ensureSection(stripExtension(title) || 'Untitled note');
+      if (!current) ensureSection(stripExtension(title) || 'Untitled note', pendingSectionMeta);
+
+      if (pendingRowMeta?.type === 'snippet' && !line.startsWith('```') && !pendingSnippetTitle) {
+        pendingSnippetTitle = line;
+        continue;
+      }
+
+      if (line.startsWith('```') && pendingRowMeta?.type === 'snippet') {
+        const lang = line.slice(3).trim() || String(pendingRowMeta.lang || '');
+        const code = [];
+        while (index + 1 < lines.length && !lines[index + 1].trim().startsWith('```')) {
+          index += 1;
+          code.push(lines[index]);
+        }
+        if (index + 1 < lines.length) index += 1;
+        current.rows.push(
+          rowFromMeta('snippet', {
+            type: 'snippet',
+            title: pendingSnippetTitle || String(pendingRowMeta.title || '') || 'Snippet',
+            lang,
+            code: code.join('\n'),
+          })
+        );
+        pendingSnippetTitle = '';
+        continue;
+      }
+
+      if (current.kind === 'api') {
+        const requestLine = line.match(apiLineRe);
+        if (requestLine) {
+          const requestIndex = current.requests.length;
+          const requestMeta = current._requestMeta[requestIndex] || {};
+          current.requests.push({
+            ...normalizeApiRequest(requestMeta),
+            method: requestLine[1].toUpperCase(),
+            url: requestLine[2].trim(),
+            headers: [],
+          });
+          current._kindFromMeta = true;
+          current._apiDetected = true;
+          pendingRowMeta = null;
+          continue;
+        }
+        const header =
+          rawLine.match(/^[-*•]\s*([^:]+):\s*(.*)$/) || line.match(/^([^:]+):\s*(.*)$/);
+        if (header && current.requests.length) {
+          current.requests[current.requests.length - 1].headers.push({
+            key: header[1].trim(),
+            value: header[2].trim(),
+          });
+          pendingRowMeta = null;
+          continue;
+        }
+      }
+
+      const apiCandidate = line.match(apiLineRe);
+      if (apiCandidate && URL_RE.test(apiCandidate[2].trim())) {
+        current.kind = 'api';
+        current._kindFromMeta = true;
+        current._apiDetected = true;
+        const requestIndex = current.requests.length;
+        const requestMeta = current._requestMeta[requestIndex] || {};
+        current.requests.push({
+          ...normalizeApiRequest(requestMeta),
+          method: apiCandidate[1].toUpperCase(),
+          url: apiCandidate[2].trim(),
+          headers: [],
+        });
+        pendingRowMeta = null;
+        continue;
+      }
+
+      const check = line.match(/^\[([ xX])\]\s*(.*)$/);
+      if (check) {
+        current.rows.push(
+          rowFromMeta('check', {
+            type: 'check',
+            text: check[2],
+            done: check[1].toLowerCase() === 'x',
+          })
+        );
+        continue;
+      }
 
       if (/^[A-Za-z][A-Za-z0-9 &()/.+-]{0,60}:$/.test(line) && !URL_RE.test(line)) {
         pendingLabel = line.slice(0, -1).trim();
@@ -574,7 +751,7 @@ https://api.example.com/health`,
       if (password) {
         const target = lastCredential();
         if (target) target.password = password[1].trim();
-        else current.rows.push({ id: uid('row'), type: 'note', text: line });
+        else current.rows.push(rowFromMeta('note', { type: 'note', text: line }));
         continue;
       }
 
@@ -587,7 +764,13 @@ https://api.example.com/health`,
             return 'Link';
           }
         })();
-        current.rows.push({ id: uid('row'), type: 'link', label: pendingLabel || fallbackLabel, url });
+        current.rows.push(
+          rowFromMeta('link', {
+            type: 'link',
+            label: pendingLabel || fallbackLabel,
+            url,
+          })
+        );
         pendingLabel = '';
         continue;
       }
@@ -595,7 +778,7 @@ https://api.example.com/health`,
       if (EMAIL_RE.test(line)) {
         const email = line.match(EMAIL_RE)[0];
         const rest = line.slice(line.indexOf(email) + email.length);
-        const badges = [...pendingBadges];
+        const badges = mergeBadges(pendingRowMeta?.badges, pendingBadges);
         const group = rest.match(/\(([^)]+)\)/);
         if (group) {
           for (const piece of group[1].split(',')) {
@@ -610,20 +793,29 @@ https://api.example.com/health`,
         if (rest.includes('✅') || /verified/i.test(rest)) {
           badges.push({ text: 'Verified', tone: 'success', icon: 'check_circle' });
         }
-        current.rows.push({ id: uid('row'), type: 'credential', email, password: '', badges });
+        current.rows.push(
+          rowFromMeta('credential', {
+            type: 'credential',
+            email,
+            password: '',
+            badges: mergeBadges(badges),
+          })
+        );
         pendingBadges = [];
         continue;
       }
 
       const kv = line.match(KEY_VALUE_RE);
       if (kv) {
-        current.rows.push({
-          id: uid('row'),
-          type: 'env',
-          key: kv[1],
-          value: kv[2].trim(),
-          scope: /prod/i.test(kv[2]) ? 'PROD' : 'STAGING',
-        });
+        const metaScope = pendingRowMeta?.scope === 'PROD' ? 'PROD' : pendingRowMeta?.scope === 'STAGING' ? 'STAGING' : '';
+        current.rows.push(
+          rowFromMeta('env', {
+            type: 'env',
+            key: kv[1],
+            value: kv[2].trim(),
+            scope: metaScope || (/prod/i.test(kv[2]) ? 'PROD' : 'STAGING'),
+          })
+        );
         continue;
       }
 
@@ -637,24 +829,60 @@ https://api.example.com/health`,
         continue;
       }
 
-      if (looksLikeCommand(line)) {
-        current.rows.push({ id: uid('row'), type: 'command', command: line });
+      if (/^ssh\s+/i.test(line)) {
+        const metaScope = pendingRowMeta?.scope === 'PROD' ? 'PROD' : pendingRowMeta?.scope === 'STAGING' ? 'STAGING' : 'STAGING';
+        current.rows.push(rowFromMeta('ssh', { type: 'ssh', command: line, scope: metaScope }));
         continue;
       }
 
-      current.rows.push({ id: uid('row'), type: 'note', text: line });
+      if (looksLikeCommand(line)) {
+        current.rows.push(rowFromMeta('command', { type: 'command', command: line }));
+        continue;
+      }
+
+      current.rows.push(rowFromMeta('note', { type: 'note', text: line }));
     }
 
     if (!sections.length) ensureSection(stripExtension(title));
 
     for (const section of sections) {
-      section.kind = inferKind(section);
-      section.icon = SECTION_ICON[section.kind] || SECTION_ICON.note;
+      if (!section._kindFromMeta && !section._apiDetected) section.kind = inferKind(section);
+      if (!section._iconFromMeta) section.icon = SECTION_ICON[section.kind] || SECTION_ICON.note;
+      if (!section._metaFromSource) section.meta = metaForKind(section.kind, sectionTokenCount(section));
+
+      if (section.kind === 'api') {
+        const metaRequests = section._requestMeta || [];
+        const parsedRequests = section.requests || [];
+        const requests = parsedRequests.length
+          ? parsedRequests.map((request, index) => {
+              const requestMeta = metaRequests[index] || {};
+              return normalizeApiRequest({
+                ...requestMeta,
+                ...request,
+                id: requestMeta.id || request.id,
+                name: requestMeta.name || request.name,
+                headers: request.headers?.length ? request.headers : requestMeta.headers || [],
+              });
+            })
+          : metaRequests;
+        section.requests = requests.length ? requests : [normalizeApiRequest({})];
+        section.api = section.requests[0];
+        section.activeRequestId = section.activeRequestId || section.requests[0].id;
+      } else {
+        section.requests = [];
+        section.api = null;
+        section.activeRequestId = '';
+      }
+
       section.rows = section.rows.map((row) => {
         if (row.type === 'credential' && row.password === undefined) row.password = '';
         return row;
       });
-      section.meta = metaForKind(section.kind, sectionTokenCount(section));
+      delete section._requestMeta;
+      delete section._kindFromMeta;
+      delete section._iconFromMeta;
+      delete section._metaFromSource;
+      delete section._apiDetected;
     }
 
     return sections;
@@ -986,18 +1214,64 @@ https://api.example.com/health`,
     return copy;
   }
 
+  function sectionMetadata(section) {
+    const requests = (section.requests || (section.api ? [section.api] : [])).map((request) => ({
+      id: request.id || '',
+      name: request.name || '',
+      method: request.method || 'GET',
+      url: request.url || '',
+      headers: (request.headers || []).map((header) => ({
+        key: header.key || '',
+        value: header.value || '',
+      })),
+    }));
+    return {
+      v: 1,
+      id: section.id || '',
+      kind: section.kind || 'note',
+      title: section.title || '',
+      outlineLabel: section.outlineLabel || '',
+      icon: section.icon || '',
+      headingSize: section.headingSize || 'sm',
+      meta: section.meta || '',
+      badge: section.badge || null,
+      tags: normalizeTags(section.tags),
+      controls: section.controls || null,
+      activeRequestId: section.activeRequestId || '',
+      requests,
+    };
+  }
+
+  function rowMetadata(row) {
+    const meta = {
+      v: 1,
+      id: row.id || '',
+      type: row.type || 'note',
+    };
+    if (row.tags?.length) meta.tags = normalizeTags(row.tags);
+    if (row.badges?.length) meta.badges = row.badges;
+    if (row.scope) meta.scope = row.scope;
+    if (row.done !== undefined) meta.done = Boolean(row.done);
+    if (row.type === 'snippet') {
+      meta.title = row.title || '';
+      meta.lang = row.lang || '';
+    }
+    return meta;
+  }
+
   function sectionsToMarkdown(tab) {
     const lines = [];
     for (const section of tab.sections || []) {
+      lines.push(metaLine('section', sectionMetadata(section)));
+      lines.push(`## ${section.title || 'Section'}`);
       if (section.kind === 'api') {
-        lines.push(`## ${section.title}`);
         const requests = (section.requests || []).length
           ? section.requests
           : section.api
             ? [section.api]
             : [];
         for (const request of requests) {
-          lines.push(`${request.method || 'GET'} ${request.url || ''}`);
+          lines.push(`${request.method || 'GET'} ${request.url || ''}`.trim());
           for (const header of request.headers || []) {
             if (header.key) lines.push(`- ${header.key}: ${header.value}`);
           }
@@ -1005,32 +1279,32 @@ https://api.example.com/health`,
         }
         continue;
       }
-      lines.push(`## ${section.title}`);
       for (const row of section.rows || []) {
+        lines.push(metaLine('row', rowMetadata(row)));
         switch (row.type) {
           case 'command':
-            lines.push(row.command);
+            lines.push(row.command || '');
             break;
           case 'check':
-            lines.push(`- [${row.done ? 'x' : ' '}] ${row.text}`);
+            lines.push(`- [${row.done ? 'x' : ' '}] ${row.text || ''}`);
             break;
           case 'link':
-            lines.push(`${row.label}: ${row.url}`);
+            lines.push(`${row.label || ''}: ${row.url || ''}`);
             break;
           case 'credential':
-            lines.push(row.email);
+            lines.push(row.email || '');
             if (row.password) lines.push(`Password - ${row.password}`);
             break;
           case 'env':
-            lines.push(`${row.key}=${row.value}`);
+            lines.push(`${row.key || ''}=${row.value || ''}`);
             break;
           case 'ssh':
-            lines.push(row.command);
+            lines.push(row.command || '');
             break;
           case 'snippet':
-            lines.push(row.title);
-            lines.push('```' + row.lang);
-            lines.push(row.code);
+            lines.push(row.title || '');
+            lines.push('```' + (row.lang || ''));
+            lines.push(row.code || '');
             lines.push('```');
             break;
           default:
@@ -1040,6 +1314,12 @@ https://api.example.com/health`,
       lines.push('');
     }
     return lines.join('\n').trim();
+  }
+
+  function syncTabRawText(tab) {
+    if (!tab || tab.type !== 'smart') return '';
+    tab.rawText = sectionsToMarkdown(tab);
+    return tab.rawText;
   }
 
   function serializeTab(tab) {
@@ -1226,6 +1506,8 @@ https://api.example.com/health`,
     metaForKind,
     duplicateTab,
     serializeTab,
+    sectionsToMarkdown,
+    syncTabRawText,
     exportFileName,
     sectionsToMarkdown,
     parseEnvText,
