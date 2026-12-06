@@ -14,7 +14,7 @@ save folder and auto-updates.
 It started as a high-fidelity port of the DevPad++ HTML design and now ships with a fully generic
 example workspace (`example.md`) that you can replace with your own notes.
 
-[![Download for Windows](https://img.shields.io/badge/Download_v1.0.3-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.3/devpad-plus-setup-1.0.3.exe)
+[![Download for Windows](https://img.shields.io/badge/Download_v1.0.4-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.4/devpad-plus-setup-1.0.4.exe)
 [![All releases](https://img.shields.io/badge/All_releases-GitHub-444444?style=for-the-badge&logo=github&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases)
 
 ![DevPad++ workspace in the Amber Sand theme](docs/screenshot.png)
@@ -47,9 +47,9 @@ then save back in place._
    - The portable build runs directly from the `.exe` with no installation.
 4. Uninstall the installer build from **Windows Settings → Apps** whenever you want.
 
-Direct installer for the current **v1.0.3** release:
+Direct installer for the current **v1.0.4** release:
 
-<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.3/devpad-plus-setup-1.0.3.exe>
+<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.4/devpad-plus-setup-1.0.4.exe>
 
 Direct asset URLs always include the tag:
 `releases/download/v<version>/devpad-plus-setup-<version>.exe`.
@@ -92,6 +92,12 @@ verification and signing details.
 - **Theme engine** — 11 built-in light/dark palettes, a four-colour custom theme builder, live
   preview and JSON import/export. The screenshots above use **Amber Sand**. See
   [docs/THEMES.md](docs/THEMES.md).
+- **Format notes without AI** — **Auto-format** in Raw notepad classifies links, credentials,
+  environment variables, commands, snippets, API requests and checklists into typed sections,
+  with Save / Undo preview before committing.
+- **Optional local Ollama** — enable Ollama in Settings for AI-assisted formatting. The prompt
+  provides the exact Markdown contract; output is canonicalised into smart-note metadata, and the
+  built-in formatter is used as fallback.
 - **Project environment manager** — point a project at a real `.env` file and read, search, edit,
   comment/uncomment, select, copy and save variables without opening the project in another
   editor. Values stay in your file; only the path is stored in DevPad.
@@ -119,6 +125,16 @@ verification and signing details.
 - **Raw notepad mode** — edit the underlying Markdown; “Rebuild smart view” re-parses it. GUI edits are
   mirrored into hidden `<!-- devpad:section … -->` / `<!-- devpad:row … -->` metadata comments, so
   tags, icons, section behaviour, row IDs and API requests survive the raw round-trip.
+- **Auto-format** — the toolbar formats pasted notes into typed sections (Overview, Links,
+  Credentials, Environment variables, Commands, Code snippets, API requests, Checklist). The
+  result appears as a preview with **Save formatted** / **Undo**, so you can reject it before it
+  is committed. Existing headings and devpad metadata are preserved; formatting never calls an
+  external service.
+- **Local AI formatting** — optionally send the raw note to a local Ollama endpoint from
+  **Settings → Local AI formatting**. The prompt supplies the section/link/credential/env/command/
+  snippet/API contract, and the result is canonicalised through the same formatter so
+  **Rebuild smart view** gets proper sections and metadata. See
+  [Auto-format and local Ollama](#auto-format-and-local-ollama).
 - **Inline editing** — every item has edit and duplicate buttons (or double-click its text), so
   commands, links, credentials, env vars, snippets and notes can be changed without leaving the
   smart editor. Section titles, icons and heading sizes are editable the same way.
@@ -286,10 +302,23 @@ Other scripts:
 - **Copy cURL** builds a ready-to-run command from the active request; the ✕ on a request chip
   removes it (at least one request is always kept).
 
+### Auto-format and local Ollama
+
+- Open **Raw notepad** and choose **Auto-format**. The built-in formatter groups simple text into
+  typed sections and shows a preview. Review it, then choose **Save formatted** or **Undo**.
+- To use Ollama, install it, pull a model (for example `ollama pull llama3.2`), open
+  **Settings → Local AI formatting**, set the URL/model, enable the toggle and use
+  **Test connection**. Auto-format then asks the local model; if it is unavailable, DevPad falls
+  back to the built-in formatter.
+- Only the note text and formatting instructions are sent to the configured Ollama URL. No
+  external AI service is used.
+
 ### Settings (`Ctrl+,`)
 
 - **Appearance** — pick a built-in light/dark palette, create a custom theme from four colours,
   or import/export theme JSON. Changes apply instantly. See [docs/THEMES.md](docs/THEMES.md).
+- **Local AI formatting** — optional Ollama URL/model, connection test and enable toggle. See
+  [Auto-format and local Ollama](#auto-format-and-local-ollama).
 - **Default save folder** — native folder picker; used by `.env` and note exports. Clear it to be
   asked every time. The display shows `%APPDATA%`/`~` instead of your full home path.
 - **App data folder** — shows where `workspace.json` lives and opens it in the file manager.
@@ -336,6 +365,8 @@ Security model:
 - Links open in the OS browser and only `http(s)`/`mailto` are allowed.
 - Save/open operations require native dialogs or absolute paths.
 - Project `.env` reads/writes require an absolute path and are capped at 2 MB per operation.
+- Ollama formatting is opt-in; note text goes only to the configured Ollama URL through the main
+  process, with request/response size and timeout limits.
 - Updates are fetched over HTTPS feeds and installed only on user action.
 
 See [SECURITY.md](SECURITY.md) for reporting vulnerabilities and the full policy.
@@ -397,7 +428,7 @@ are tied to the release tag:
 - Portable: `https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-portable-<version>.exe`
 
 For example:
-`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.3/devpad-plus-setup-1.0.3.exe`
+`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.4/devpad-plus-setup-1.0.4.exe`
 
 Local builds keep the friendlier `DevPad++-Setup-<version>.exe` and
 `DevPad++-Portable-<version>.exe` names. If you publish by hand, upload the installer under the

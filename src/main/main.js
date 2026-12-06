@@ -21,6 +21,10 @@ const RENDERER_HTML = path.join(__dirname, '..', 'renderer', 'index.html');
 const MAX_STATE_BYTES = 8 * 1024 * 1024;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_OLLAMA_PROMPT_CHARS = 120000;
+const MAX_OLLAMA_RESPONSE_BYTES = 5 * 1024 * 1024;
+const OLLAMA_FORMAT_TIMEOUT_MS = 120000;
+const OLLAMA_STATUS_TIMEOUT_MS = 5000;
 
 /** @type {BrowserWindow | null} */
 let mainWindow = null;
@@ -137,6 +141,45 @@ function configureUpdater() {
 
 function trusted(event) {
   return mainWindow && event.sender === mainWindow.webContents;
+}
+
+function ollamaUrl(base, endpoint) {
+  const url = new URL(String(base || 'http://127.0.0.1:11434').trim());
+  if (!/^https?:$/.test(url.protocol)) throw new Error('Ollama URL must use http or https');
+  const pathname = url.pathname.replace(/\/+$/, '').replace(/\/api$/, '');
+  url.pathname = `${pathname}${endpoint}`;
+  url.search = '';
+  url.hash = '';
+  return url.toString();
+}
+
+async function ollamaRequest(url, options, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await net.fetch(url, { ...options, signal: controller.signal });
+    const body = await response.text();
+    if (body.length > MAX_OLLAMA_RESPONSE_BYTES) {
+      throw new Error('Ollama response is too large');
+    }
+    let data;
+    try {
+      data = JSON.parse(body);
+    } catch {
+      throw new Error(`Ollama returned invalid JSON (HTTP ${response.status})`);
+    }
+    if (!response.ok) {
+      throw new Error(data?.error || `Ollama returned HTTP ${response.status}`);
+    }
+    return data;
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      throw new Error(`Ollama request timed out after ${Math.round(timeoutMs / 1000)}s`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function buildMenu() {
@@ -464,6 +507,62 @@ function registerIpc() {
     const { writeFile } = require('node:fs/promises');
     await writeFile(result.filePath, content, 'utf8');
     return { canceled: false, filePath: result.filePath };
+  });
+
+  ipcMain.handle('ollama:status', async (event, payload) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    try {
+      const data = await ollamaRequest(
+        ollamaUrl(payload?.url, '/api/tags'),
+        { method: 'GET' },
+        OLLAMA_STATUS_TIMEOUT_MS
+      );
+      const models = (Array.isArray(data?.models) ? data.models : [])
+        .map((model) => String(model?.name || '').trim())
+        .filter(Boolean);
+      return { ok: true, models };
+    } catch (error) {
+      return { ok: false, error: error?.message || 'Could not reach Ollama' };
+    }
+  });
+
+  ipcMain.handle('ollama:format', async (event, payload) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const prompt = String(payload?.prompt || '');
+    const model = String(payload?.model || '').trim();
+    if (!model) return { ok: false, error: 'Choose an Ollama model in Settings' };
+    if (!prompt.trim()) return { ok: false, error: 'Nothing to format' };
+    if (prompt.length > MAX_OLLAMA_PROMPT_CHARS) {
+      return { ok: false, error: 'Note is too large for local AI formatting' };
+    }
+
+    const started = performance.now();
+    try {
+      const data = await ollamaRequest(
+        ollamaUrl(payload?.url, '/api/generate'),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model,
+            prompt,
+            stream: false,
+            options: { temperature: 0.2 },
+          }),
+        },
+        OLLAMA_FORMAT_TIMEOUT_MS
+      );
+      const text = String(data?.response || '').trim();
+      if (!text) return { ok: false, error: 'Ollama returned an empty response' };
+      return {
+        ok: true,
+        text,
+        model,
+        timeMs: Math.round(performance.now() - started),
+      };
+    } catch (error) {
+      return { ok: false, error: error?.message || 'Ollama formatting failed' };
+    }
   });
 
   ipcMain.handle('api:request', async (event, options) => {

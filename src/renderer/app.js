@@ -169,6 +169,9 @@
     confirmAction: null,
     tabMenuTabId: null,
     renameTabId: null,
+    formatDraft: null,
+    formatting: false,
+    ollama: { state: 'idle', message: '' },
     update: { state: 'idle', message: '', percent: 0, version: '', packaged: false, portable: false, configured: false },
   };
 
@@ -1575,20 +1578,40 @@
   }
 
   function renderRawView(tab) {
-    const raw = tab.rawText || '';
+    const draft = state.formatDraft?.tabId === tab.id ? state.formatDraft : null;
+    const raw = draft ? draft.text : tab.rawText || '';
     const lineCount = raw.split(/\r?\n/).length;
+    const usingOllama = Boolean(state.workspace.settings?.ollamaEnabled);
     return {
       html: `<div class="p-gutter-lg flex flex-col gap-gutter-md">
         <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
-          <span class="font-label text-label-sm text-on-surface-variant">Raw notepad · edits are saved automatically</span>
-          <div class="flex items-center gap-gutter-xs">
+          <span class="font-label text-label-sm ${
+            draft ? 'text-primary' : 'text-on-surface-variant'
+          }">${
+            draft
+              ? 'Formatted preview · Save to keep or Undo to discard'
+              : 'Raw notepad · edits are saved automatically'
+          }</span>
+          <div class="flex flex-wrap items-center gap-gutter-xs">
+            <button type="button" data-action="format-raw" ${state.formatting ? 'disabled' : ''}
+              class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed">
+              ${ICON('format_quote', 14)}<span>${state.formatting ? 'Formatting…' : usingOllama ? 'Format with Ollama' : 'Auto-format'}</span>
+            </button>
+            ${
+              draft
+                ? `<button type="button" data-action="undo-format"
+                    class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+                    ${ICON('refresh', 14)}<span>Undo</span>
+                  </button>`
+                : ''
+            }
             <button type="button" data-action="rebuild-raw"
               class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
               ${ICON('refresh', 14)}<span>Rebuild smart view</span>
             </button>
             <button type="button" data-action="save-raw"
               class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-on-primary-container">
-              ${ICON('save', 14)}<span>Save</span>
+              ${ICON('save', 14)}<span>${draft ? 'Save formatted' : 'Save'}</span>
             </button>
           </div>
         </div>
@@ -2125,6 +2148,51 @@
               <input type="checkbox" data-setting="reopenLastNote" ${settings.reopenLastNote ? 'checked' : ''}
                 class="w-4 h-4 rounded-sm border-outline-variant text-primary focus:ring-primary" />
             </label>
+          </div>
+        </div>
+
+        <div id="settings-ollama" class="flex flex-col gap-gutter-md">
+          <div>
+            <h3 class="font-headline text-headline-md text-on-surface">Local AI formatting</h3>
+            <p class="font-body text-body-sm text-on-surface-variant">Optional Ollama integration for smarter note formatting. Everything stays on your machine.</p>
+          </div>
+          <div class="rounded-md border border-outline-variant bg-surface-container-low flex flex-col divide-y divide-outline-variant">
+            <label class="flex items-center justify-between gap-gutter-md p-gutter-lg cursor-pointer select-none">
+              <span class="flex flex-col gap-0.5">
+                <span class="font-title text-title-sm text-on-surface">Use Ollama for Auto-format</span>
+                <span class="font-body text-body-sm text-on-surface-variant">When enabled, Raw notepad → Auto-format asks your local Ollama model; the built-in formatter is used as fallback.</span>
+              </span>
+              <input type="checkbox" data-setting="ollamaEnabled" ${settings.ollamaEnabled ? 'checked' : ''}
+                class="w-4 h-4 rounded-sm border-outline-variant text-primary focus:ring-primary" />
+            </label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md p-gutter-lg">
+              <label class="flex flex-col gap-1">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Ollama URL</span>
+                <input id="ollama-url" data-setting-text="ollamaUrl" type="url" value="${esc(
+                  settings.ollamaUrl
+                )}" placeholder="http://127.0.0.1:11434" autocomplete="off" spellcheck="false"
+                  class="bg-surface-container-lowest border border-outline-variant px-2 py-1.5 font-mono text-mono-md text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+              </label>
+              <label class="flex flex-col gap-1">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Model</span>
+                <input id="ollama-model" data-setting-text="ollamaModel" type="text" value="${esc(
+                  settings.ollamaModel
+                )}" placeholder="llama3.2" autocomplete="off" spellcheck="false"
+                  class="bg-surface-container-lowest border border-outline-variant px-2 py-1.5 font-mono text-mono-md text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-gutter-md p-gutter-lg">
+              <span id="ollama-status" class="font-body text-body-sm ${state.ollama.state === 'error' ? 'text-error' : 'text-on-surface-variant'}">${esc(
+                state.ollama.message || 'Not checked'
+              )}</span>
+              <button type="button" data-action="settings-test-ollama"
+                class="inline-flex items-center gap-gutter-xs border border-outline-variant bg-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">
+                ${ICON('refresh', 14)}<span>Test connection</span>
+              </button>
+            </div>
+            <p class="p-gutter-lg pt-0 font-body text-body-sm text-on-surface-variant">
+              Only the note text and formatting instructions are sent to this URL. No external AI service is used.
+            </p>
           </div>
         </div>
 
@@ -2934,7 +3002,8 @@
     }
     const left = $('#status-left');
     if (tab.type === 'smart' && state.workspace.view === 'raw') {
-      const raw = tab.rawText || '';
+      const draft = state.formatDraft?.tabId === tab.id ? state.formatDraft : null;
+      const raw = draft ? draft.text : tab.rawText || '';
       left.innerHTML = `<span>Ln ${lineCount}, Col 1</span><span>${raw.length} characters</span>`;
       return;
     }
@@ -3554,6 +3623,10 @@
   }
 
   function removeTab(tabId) {
+    if (state.formatDraft?.tabId === tabId) {
+      showToast('Save or Undo the formatted preview first');
+      return;
+    }
     const index = state.workspace.tabs.findIndex((tab) => tab.id === tabId);
     if (index === -1) return;
     const wasActive = state.workspace.activeTabId === tabId;
@@ -3580,6 +3653,10 @@
   function closeOtherTabs(tabId) {
     const tab = state.workspace.tabs.find((entry) => entry.id === tabId);
     if (!tab) return;
+    if (state.formatDraft && state.formatDraft.tabId !== tabId) {
+      showToast('Save or Undo the formatted preview first');
+      return;
+    }
     state.workspace.tabs = [tab];
     state.workspace.activeTabId = tab.id;
     state.scrollTop = 0;
@@ -3591,6 +3668,13 @@
   function closeTabsToRight(tabId) {
     const index = state.workspace.tabs.findIndex((entry) => entry.id === tabId);
     if (index === -1) return;
+    const draftIndex = state.formatDraft
+      ? state.workspace.tabs.findIndex((entry) => entry.id === state.formatDraft.tabId)
+      : -1;
+    if (draftIndex > index) {
+      showToast('Save or Undo the formatted preview first');
+      return;
+    }
     state.workspace.tabs.splice(index + 1);
     if (!state.workspace.tabs.some((entry) => entry.id === state.workspace.activeTabId)) {
       state.workspace.activeTabId = tabId;
@@ -3602,6 +3686,10 @@
   }
 
   function duplicateTabById(tabId) {
+    if (state.formatDraft) {
+      showToast('Save or Undo the formatted preview first');
+      return;
+    }
     const index = state.workspace.tabs.findIndex((entry) => entry.id === tabId);
     if (index === -1) return;
     const source = state.workspace.tabs[index];
@@ -3981,6 +4069,48 @@
     } catch {
       showToast('Could not open the data folder');
     }
+  }
+
+  function applyOllamaStatus() {
+    const status = document.getElementById('ollama-status');
+    if (!status) return;
+    status.textContent = state.ollama.message || 'Not checked';
+    status.classList.toggle('text-error', state.ollama.state === 'error');
+    status.classList.toggle('text-primary', state.ollama.state === 'ok');
+    status.classList.toggle('text-on-surface-variant', state.ollama.state === 'idle' || state.ollama.state === 'checking');
+  }
+
+  async function testOllamaConnection() {
+    const settings = state.workspace.settings;
+    if (!desktop?.ollamaStatus) {
+      state.ollama = { state: 'error', message: 'Ollama connection is available in the desktop app only.' };
+      applyOllamaStatus();
+      return;
+    }
+    state.ollama = { state: 'checking', message: 'Checking Ollama…' };
+    applyOllamaStatus();
+    try {
+      const result = await desktop.ollamaStatus({
+        url: settings.ollamaUrl,
+        model: settings.ollamaModel,
+      });
+      if (result?.ok) {
+        const models = result.models || [];
+        const selected = String(settings.ollamaModel || '').trim();
+        const hasSelected = models.includes(selected);
+        state.ollama = {
+          state: 'ok',
+          message: `Connected · ${models.length} model${models.length === 1 ? '' : 's'}${
+            selected && !hasSelected ? ` · "${selected}" not found` : ''
+          }`,
+        };
+      } else {
+        state.ollama = { state: 'error', message: result?.error || 'Could not reach Ollama' };
+      }
+    } catch (error) {
+      state.ollama = { state: 'error', message: error?.message || 'Could not reach Ollama' };
+    }
+    applyOllamaStatus();
   }
 
   function applyUpdateDom() {
@@ -5018,6 +5148,10 @@
 
   function switchTab(tabId) {
     if (state.workspace.activeTabId === tabId) return;
+    if (state.formatDraft?.tabId === state.workspace.activeTabId) {
+      showToast('Save or Undo the formatted preview first');
+      return;
+    }
     state.workspace.activeTabId = tabId;
     state.ui.filter = 'all';
     state.ui.envFilter = 'all';
@@ -5034,6 +5168,10 @@
     const tab = activeTab();
     if (tab.type !== 'smart') return;
     const enteringRaw = state.workspace.view !== 'raw';
+    if (!enteringRaw && state.formatDraft?.tabId === tab.id) {
+      showToast('Save or Undo the formatted preview first');
+      return;
+    }
     if (enteringRaw) D.syncTabRawText(tab);
     state.workspace.view = enteringRaw ? 'raw' : 'smart';
     state.scrollTop = 0;
@@ -5105,14 +5243,100 @@
     showToast(`Added variable ${key} to ${target.title}`);
   }
 
+  function cleanFormattedMarkdown(text) {
+    let value = String(text || '').trim();
+    const wrapped = value.match(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/i);
+    if (wrapped) value = wrapped[1].trim();
+    return value;
+  }
+
+  function commitFormatDraft() {
+    const tab = activeTab();
+    if (!tab || tab.type !== 'smart') return false;
+    if (state.formatDraft?.tabId !== tab.id) return false;
+    tab.rawText = state.formatDraft.text;
+    state.formatDraft = null;
+    markDirty();
+    return true;
+  }
+
+  function undoFormatDraft() {
+    const tab = activeTab();
+    if (!tab || state.formatDraft?.tabId !== tab.id) return;
+    state.formatDraft = null;
+    render({ resetScroll: false });
+    showToast('Formatting undone');
+  }
+
+  async function formatRawNote() {
+    const tab = activeTab();
+    if (!tab || tab.type !== 'smart' || state.formatting) return;
+    const draft = state.formatDraft?.tabId === tab.id ? state.formatDraft : null;
+    const source = draft ? draft.text : tab.rawText || '';
+    if (!source.trim()) {
+      showToast('Nothing to format');
+      return;
+    }
+
+    const before = draft ? draft.before : tab.rawText || '';
+    state.formatting = true;
+    render({ resetScroll: false });
+    try {
+      let formatted = '';
+      let method = 'built-in';
+      if (state.workspace.settings?.ollamaEnabled) {
+        if (desktop?.ollamaFormat) {
+          const result = await desktop.ollamaFormat({
+            url: state.workspace.settings.ollamaUrl,
+            model: state.workspace.settings.ollamaModel,
+            prompt: D.buildOllamaPrompt(tab.title, source),
+          });
+          if (result?.ok && result.text) {
+            formatted = cleanFormattedMarkdown(result.text);
+            method = 'ollama';
+          } else {
+            showToast(`Ollama failed: ${result?.error || 'unknown error'} — using built-in formatter`);
+          }
+        } else {
+          showToast('Ollama is available in the desktop app — using built-in formatter');
+        }
+      }
+      if (!formatted) {
+        formatted = D.formatPlainNote(tab.title, source).text;
+      } else {
+        formatted = D.formatPlainNote(tab.title, formatted).text;
+      }
+      if (!formatted.trim()) {
+        showToast('Could not format this note');
+        return;
+      }
+      if (state.workspace.activeTabId !== tab.id) return;
+      state.formatDraft = { tabId: tab.id, before, text: formatted };
+      showToast(
+        method === 'ollama'
+          ? 'Ollama formatted a preview — Save or Undo'
+          : 'Formatted preview — Save or Undo'
+      );
+    } catch (error) {
+      showToast(error?.message || 'Could not format this note');
+    } finally {
+      state.formatting = false;
+      render({ resetScroll: false });
+    }
+  }
+
   function rebuildRawView() {
     const tab = activeTab();
     if (tab.type !== 'smart') return;
+    const draft = state.formatDraft?.tabId === tab.id ? state.formatDraft : null;
+    const source = draft ? draft.text : tab.rawText || '';
     withConfirm(
       'Rebuild smart view?',
       'This replaces the current sections of this note with the content parsed from the raw text.',
       () => {
-        tab.sections = D.parseRawNote(tab.title, tab.rawText || '');
+        tab.rawText = source;
+        state.formatDraft = null;
+        tab.sections = D.parseRawNote(tab.title, source);
         state.workspace.view = 'smart';
         state.ui.filter = 'all';
         markDirty({ syncRaw: false });
@@ -5333,6 +5557,9 @@
         break;
       case 'settings-reset-example':
         resetExampleData();
+        break;
+      case 'settings-test-ollama':
+        testOllamaConnection();
         break;
       case 'settings-check-updates':
         checkForUpdates();
@@ -5661,7 +5888,17 @@
       case 'rebuild-raw':
         rebuildRawView();
         break;
+      case 'format-raw':
+        formatRawNote();
+        break;
+      case 'undo-format':
+        undoFormatDraft();
+        break;
       case 'save-raw':
+        if (commitFormatDraft()) {
+          showToast('Formatted note saved');
+          render({ resetScroll: false });
+        }
         saveNow(true);
         break;
       case 'win-min':
@@ -5705,7 +5942,7 @@
     const setting = event.target.closest('input[data-setting]');
     if (setting) {
       const key = setting.dataset.setting;
-      if (key === 'confirmDelete' || key === 'reopenLastNote') {
+      if (key === 'confirmDelete' || key === 'reopenLastNote' || key === 'ollamaEnabled') {
         state.workspace.settings[key] = setting.checked;
         markDirty();
         showToast('Settings saved');
@@ -5731,6 +5968,16 @@
 
   function onInput(event) {
     const target = event.target;
+
+    const settingText = target.closest('[data-setting-text]');
+    if (settingText) {
+      const key = settingText.dataset.settingText;
+      if (key === 'ollamaUrl' || key === 'ollamaModel') {
+        state.workspace.settings[key] = settingText.value;
+        markDirty();
+      }
+      return;
+    }
 
     if (target.closest('#theme-modal') && state.themeDraft && THEMES) {
       if (target.id === 'theme-name') {
@@ -5794,8 +6041,12 @@
     if (target.id === 'raw-editor-textarea') {
       const tab = activeTab();
       if (tab.type !== 'smart') return;
-      tab.rawText = target.value;
-      markDirty();
+      if (state.formatDraft?.tabId === tab.id) {
+        state.formatDraft.text = target.value;
+      } else {
+        tab.rawText = target.value;
+        markDirty();
+      }
       const left = $('#status-left');
       const before = target.value.slice(0, target.selectionStart).split(/\r?\n/);
       left.innerHTML = `<span>Ln ${before.length}, Col ${before[before.length - 1].length + 1}</span><span>${

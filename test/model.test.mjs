@@ -107,3 +107,77 @@ test('legacy raw notes without metadata still parse', () => {
   assert.equal(parsed.length, 7);
   assert.ok(parsed.flatMap((section) => section.rows).some((row) => row.type === 'credential'));
 });
+
+test('deterministic formatter groups simple notes into typed sections', () => {
+  const D = loadModel();
+  const source = [
+    'Project notes:',
+    'Docs: https://example.com/docs',
+    'admin@example.com',
+    'Password - letmein',
+    'API_BASE_URL=https://api.example.com',
+    'npm run dev',
+    'GET https://api.example.com/health',
+    '- Authorization: Bearer $TOKEN',
+    'After API: https://example.com/after',
+    '- [ ] Ship it',
+    'Example snippet:',
+    '```js',
+    'console.log("hello");',
+    '```',
+  ].join('\n');
+
+  const formatted = D.formatPlainNote('Imported note', source);
+  const parsed = D.parseRawNote('Imported note', formatted.text);
+  const kinds = parsed.map((section) => section.kind);
+  const rows = parsed.flatMap((section) => section.rows);
+
+  assert.ok(parsed.length >= 5);
+  assert.ok(kinds.includes('link'));
+  assert.ok(kinds.includes('credential'));
+  assert.ok(kinds.includes('env'));
+  assert.ok(kinds.includes('command'));
+  assert.ok(kinds.includes('api'));
+  assert.ok(kinds.includes('snippet'));
+  assert.ok(rows.some((row) => row.type === 'check' && row.text === 'Ship it'));
+  assert.ok(rows.some((row) => row.type === 'link' && row.label === 'After API'));
+  const apiSection = parsed.find((section) => section.kind === 'api');
+  assert.equal(apiSection.requests[0].method, 'GET');
+  assert.equal(apiSection.requests[0].headers.length, 1);
+  assert.ok(formatted.text.includes('<!-- devpad:section {'));
+});
+
+test('Ollama prompt includes output contract and source', () => {
+  const D = loadModel();
+  const prompt = D.buildOllamaPrompt('My note', 'https://example.com');
+  assert.match(prompt, /Return ONLY Markdown/);
+  assert.match(prompt, /API requests/);
+  assert.match(prompt, /My note/);
+  assert.match(prompt, /https:\/\/example\.com/);
+});
+
+test('Ollama settings normalize and default safely', () => {
+  const D = loadModel();
+  const workspace = D.createDefaultWorkspace();
+  workspace.settings.ollamaEnabled = true;
+  workspace.settings.ollamaUrl = 'http://localhost:1234';
+  workspace.settings.ollamaModel = 'qwen';
+  const normalized = D.normalizeWorkspace(workspace);
+  assert.equal(normalized.settings.ollamaEnabled, true);
+  assert.equal(normalized.settings.ollamaUrl, 'http://localhost:1234');
+  assert.equal(normalized.settings.ollamaModel, 'qwen');
+});
+
+test('formatter enriches AI-produced headings with section metadata', () => {
+  const D = loadModel();
+  const formatted = D.formatPlainNote(
+    'Imported',
+    '## Links\nDocs: https://example.com\n\n## API requests\nGET https://api.example.com/health\n- X-Test: yes'
+  );
+  const parsed = D.parseRawNote('Imported', formatted.text);
+  const links = parsed.find((section) => section.kind === 'link');
+  const api = parsed.find((section) => section.kind === 'api');
+  assert.ok(links.tags.some((tag) => tag.text === 'links'));
+  assert.ok(api.tags.some((tag) => tag.text === 'api'));
+  assert.equal(api.requests[0].headers[0].key, 'X-Test');
+});

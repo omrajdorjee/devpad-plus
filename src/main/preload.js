@@ -39,6 +39,10 @@ contextBridge.exposeInMainWorld('desktop', {
   // API tester proxy (avoids CORS and keeps sockets in the main process)
   request: (options) => ipcRenderer.invoke('api:request', options),
 
+  // Optional local AI formatting through Ollama
+  ollamaStatus: (payload) => ipcRenderer.invoke('ollama:status', payload),
+  ollamaFormat: (payload) => ipcRenderer.invoke('ollama:format', payload),
+
   // Application menu commands
   onMenuCommand: (callback) => subscribe('menu:command', callback),
 

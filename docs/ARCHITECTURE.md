@@ -246,6 +246,33 @@ Every invoke handler starts with `trusted(event)` and rejects untrusted senders.
   choosing **Rebuild smart view** applies those visible edits. Switching back to the smart editor
   without rebuilding leaves the raw buffer untouched; the next GUI edit regenerates it.
 
+## Note formatting
+
+`formatPlainNote()` in the renderer model is the deterministic formatter behind **Auto-format**:
+
+- Existing Markdown headings or `devpad:` metadata are preserved and canonicalised.
+- Plain text is scanned into buckets: links, credentials, env/SSH, commands, snippets, API
+  requests, checklists and notes.
+- Credentials recognise email + `Password - …`; links recognise bare URLs, `Label: URL`,
+  Markdown links and URL prefixes; env recognises `KEY=value` and `export KEY=value`; API
+  recognises `METHOD URL` plus `Header: value` lines; fenced blocks become snippets.
+- Buckets are emitted in a stable order with section icons, tags and metadata, making the result
+  immediately useful in the smart editor.
+
+Ollama support is optional and implemented in the main process:
+
+- `ollama:status` checks `/api/tags`; `ollama:format` posts to `/api/generate`.
+- `buildOllamaPrompt()` supplies the Markdown contract (section names, link/credential/env/
+  command/snippet/API/checklist syntax) and explicitly forbids invented content or metadata.
+- Renderer output is cleaned and passed through `formatPlainNote()` again, so the smart editor
+  receives canonical metadata even when a local model ignores part of the formatting contract.
+- Requests time out after 120 s (status after 5 s), prompts are capped at 120k characters, and
+  responses at 5 MB. On failure the built-in formatter is used.
+
+The raw formatter preview is held in `state.formatDraft` rather than `tab.rawText`; **Save
+formatted** commits it, **Undo** discards it, and **Rebuild smart view** applies the preview to
+the smart sections.
+
 ## Updates
 
 - `electron-builder` produces an NSIS installer, its blockmap and `latest.yml`.

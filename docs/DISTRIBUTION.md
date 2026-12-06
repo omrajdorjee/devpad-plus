@@ -19,9 +19,9 @@ https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-p
 https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-portable-<version>.exe
 ```
 
-For example, the v1.0.3 installer is:
+For example, the v1.0.4 installer is:
 
-<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.3/devpad-plus-setup-1.0.3.exe>
+<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.4/devpad-plus-setup-1.0.4.exe>
 
 Replace both `<version>` values and keep the `v` prefix on the tag. If the portable asset is not
 listed on the release page, that release does not include it yet.
@@ -65,7 +65,7 @@ artifact name `DevPad++-Setup-<version>.exe`.
 
 3. The new release becomes the target of `releases/latest`. Direct asset URLs remain tied to
    their tag, for example
-   `releases/download/v1.0.3/devpad-plus-setup-1.0.3.exe`.
+   `releases/download/v1.0.4/devpad-plus-setup-1.0.4.exe`.
 
 Do not use electron-builder's GitHub publisher directly for this repository; it can create
 duplicate releases or split assets. The explicit `gh release create` step keeps the update feed

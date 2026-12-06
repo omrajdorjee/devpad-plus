@@ -36,6 +36,9 @@
     reopenLastNote: true,
     themeId: 'slate-mint',
     customThemes: [],
+    ollamaEnabled: false,
+    ollamaUrl: 'http://127.0.0.1:11434',
+    ollamaModel: 'llama3.2',
   };
 
   const TAG_COLORS = ['neutral', 'primary', 'secondary', 'tertiary', 'success', 'warning', 'danger'];
@@ -522,6 +525,376 @@ https://api.example.com/health`,
     return true;
   }
 
+  const FORMAT_SECTION_ORDER = ['note', 'credential', 'link', 'env', 'command', 'snippet', 'api', 'check'];
+  const FORMAT_SECTION_INFO = {
+    note: {
+      title: 'Overview',
+      kind: 'note',
+      icon: 'description',
+      tags: [{ text: 'notes', color: 'neutral', icon: 'description' }],
+    },
+    credential: {
+      title: 'Credentials',
+      kind: 'credential',
+      icon: 'person',
+      tags: [{ text: 'auth', color: 'warning', icon: 'key' }],
+    },
+    link: {
+      title: 'Links',
+      kind: 'link',
+      icon: 'link',
+      tags: [{ text: 'links', color: 'tertiary', icon: 'link' }],
+    },
+    env: {
+      title: 'Environment variables',
+      kind: 'env',
+      icon: 'terminal',
+      tags: [{ text: 'env', color: 'secondary', icon: 'terminal' }],
+      controls: 'env',
+    },
+    command: {
+      title: 'Commands',
+      kind: 'command',
+      icon: 'terminal',
+      tags: [{ text: 'commands', color: 'primary', icon: 'terminal' }],
+    },
+    snippet: {
+      title: 'Code snippets',
+      kind: 'snippet',
+      icon: 'code',
+      tags: [{ text: 'code', color: 'primary', icon: 'code' }],
+      controls: 'snippets',
+    },
+    api: {
+      title: 'API requests',
+      kind: 'api',
+      icon: 'api',
+      tags: [{ text: 'api', color: 'secondary', icon: 'api' }],
+    },
+    check: {
+      title: 'Checklist',
+      kind: 'note',
+      icon: 'receipt_long',
+      tags: [{ text: 'checklist', color: 'success', icon: 'check_circle' }],
+    },
+  };
+  const FORMAT_CATEGORY_RE =
+    /^(links?|urls?|credentials?|accounts?|env|environment|environment variables|commands?|scripts?|snippets?|code|api|api requests?|endpoints?|notes?|overview|checklist|todos?|tasks?)\s*:?\s*$/i;
+  const FORMAT_API_RE = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\S+)\s*$/i;
+  const FORMAT_INLINE_URL_RE = /https?:\/\/[^\s)>\]]+/i;
+  const FORMAT_CODE_FENCE_RE = /^```([A-Za-z0-9_+#.-]*)\s*$/;
+
+  function formatCategoryKind(label) {
+    const text = String(label || '').toLowerCase();
+    if (/^(link|url)/.test(text)) return 'link';
+    if (/^(credential|account)/.test(text)) return 'credential';
+    if (/^(env|environment)/.test(text)) return 'env';
+    if (/^(command|script)/.test(text)) return 'command';
+    if (/^(snippet|code)/.test(text)) return 'snippet';
+    if (/^(api|endpoint)/.test(text)) return 'api';
+    if (/^(checklist|todo|task)/.test(text)) return 'check';
+    return 'note';
+  }
+
+  function formatCredentialBadges(text) {
+    const badges = [];
+    const group = String(text || '').match(/\(([^)]+)\)/);
+    if (group) {
+      for (const piece of group[1].split(',')) {
+        const value = piece.trim();
+        if (!value) continue;
+        const upper = value.toUpperCase();
+        if (/^(ADMIN|MANAGER|EMPLOYEE|LEVEL\s*\d+|SUPER\s*ADMIN)$/.test(upper)) {
+          badges.push({ text: upper, tone: upper === 'ADMIN' ? 'status' : 'neutral' });
+        }
+      }
+    }
+    if (String(text || '').includes('✅') || /verified/i.test(text || '')) {
+      badges.push({ text: 'Verified', tone: 'success', icon: 'check_circle' });
+    }
+    return badges;
+  }
+
+  function applyFormatMetadata(sections) {
+    for (const section of sections) {
+      const rows = section.rows || [];
+      const onlyChecklist = rows.length > 0 && rows.every((row) => row.type === 'check');
+      const hasChecklist = rows.some((row) => row.type === 'check');
+      const info = onlyChecklist
+        ? FORMAT_SECTION_INFO.check
+        : FORMAT_SECTION_INFO[section.kind] || (hasChecklist ? FORMAT_SECTION_INFO.check : FORMAT_SECTION_INFO.note);
+      if (!section.tags?.length) section.tags = normalizeTags(info.tags);
+      if (!section.controls && info.controls) section.controls = info.controls;
+    }
+    return sections;
+  }
+
+  /**
+   * Deterministic formatter for pasted notes. Existing headings/metadata are preserved;
+   * otherwise lines are grouped into typed sections so the smart editor renders useful controls.
+   */
+  function formatPlainNote(title, raw) {
+    const source = String(raw || '').replace(/\r\n?/g, '\n');
+    const lines = source.split('\n');
+    const hasStructure = lines.some(
+      (line) => /^#{1,6}\s+\S/.test(line.trim()) || /<!--\s*devpad:/.test(line)
+    );
+    if (hasStructure) {
+      const sections = applyFormatMetadata(parseRawNote(title, source));
+      return {
+        text: sectionsToMarkdown({ sections }),
+        sections: sections.length,
+        rows: sections.reduce((total, section) => total + (section.rows?.length || 0), 0),
+      };
+    }
+
+    const buckets = new Map();
+    const hints = new Map();
+    let pendingLabel = '';
+    const add = (kind, row) => {
+      if (!buckets.has(kind)) buckets.set(kind, []);
+      buckets.get(kind).push(row);
+    };
+    const addRequest = (request) => {
+      if (!buckets.has('api')) buckets.set('api', []);
+      buckets.get('api').push(request);
+    };
+    const flushLabel = () => {
+      if (!pendingLabel) return;
+      add('note', { id: uid('row'), type: 'note', text: pendingLabel });
+      pendingLabel = '';
+    };
+    const hostLabel = (url) => {
+      try {
+        return new URL(url).hostname.replace(/^www\./, '');
+      } catch {
+        return 'Link';
+      }
+    };
+
+    for (let index = 0; index < lines.length; index += 1) {
+      const rawLine = lines[index].trim();
+      if (!rawLine) continue;
+      const line = rawLine.replace(/^[-*•]\s+/, '');
+
+      const fence = line.match(FORMAT_CODE_FENCE_RE);
+      if (fence) {
+        const code = [];
+        while (index + 1 < lines.length && !lines[index + 1].trim().startsWith('```')) {
+          index += 1;
+          code.push(lines[index]);
+        }
+        if (index + 1 < lines.length) index += 1;
+        const snippetTitle = pendingLabel || `Snippet ${(buckets.get('snippet')?.length || 0) + 1}`;
+        pendingLabel = '';
+        add('snippet', {
+          id: uid('row'),
+          type: 'snippet',
+          title: snippetTitle,
+          lang: fence[1] || 'text',
+          code: code.join('\n'),
+        });
+        continue;
+      }
+
+      const api = line.match(FORMAT_API_RE);
+      if (api) {
+        flushLabel();
+        const headers = [];
+        while (index + 1 < lines.length) {
+          const next = lines[index + 1].trim();
+          const header = next.match(/^(?:[-*•]\s*)?([A-Za-z][A-Za-z0-9-]*)\s*:\s*(.+)$/);
+          const hasBullet = /^[-*•]\s+/.test(next);
+          if (
+            !header ||
+            /^https?$/i.test(header[1]) ||
+            (!hasBullet && FORMAT_INLINE_URL_RE.test(header[2]))
+          ) {
+            break;
+          }
+          headers.push({ key: header[1], value: header[2] });
+          index += 1;
+        }
+        addRequest({
+          id: uid('api'),
+          name: `Request ${(buckets.get('api')?.length || 0) + 1}`,
+          method: api[1].toUpperCase(),
+          url: api[2],
+          headers,
+        });
+        continue;
+      }
+
+      const category = line.match(FORMAT_CATEGORY_RE);
+      if (category) {
+        const kind = formatCategoryKind(category[1]);
+        hints.set(kind, line.replace(/:\s*$/, '').trim() || FORMAT_SECTION_INFO[kind].title);
+        continue;
+      }
+
+      if (/^[A-Za-z][A-Za-z0-9 &()/.+-]{0,60}:$/.test(line)) {
+        pendingLabel = line.slice(0, -1).trim();
+        continue;
+      }
+
+      const env = line.match(KEY_VALUE_RE) || line.match(/^export\s+([A-Z][A-Z0-9_]{1,63})=(.*)$/);
+      if (env) {
+        flushLabel();
+        add('env', {
+          id: uid('row'),
+          type: 'env',
+          key: env[1],
+          value: env[2].trim(),
+          scope: /prod/i.test(env[2]) ? 'PROD' : 'STAGING',
+        });
+        continue;
+      }
+
+      const markdownLink = line.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)/);
+      if (markdownLink) {
+        if (pendingLabel && markdownLink[1].trim()) flushLabel();
+        add('link', {
+          id: uid('row'),
+          type: 'link',
+          label: markdownLink[1].trim() || pendingLabel,
+          url: markdownLink[2].trim(),
+        });
+        pendingLabel = '';
+        continue;
+      }
+
+      const urlMatch = line.match(FORMAT_INLINE_URL_RE);
+      if (urlMatch) {
+        const url = urlMatch[0].replace(/[.,;]$/, '');
+        const prefix = line.slice(0, urlMatch.index).replace(/[-:]\s*$/, '').trim();
+        if (prefix && pendingLabel) flushLabel();
+        add('link', {
+          id: uid('row'),
+          type: 'link',
+          label: prefix || pendingLabel || hostLabel(url),
+          url,
+        });
+        pendingLabel = '';
+        continue;
+      }
+
+      const email = line.match(EMAIL_RE);
+      if (email) {
+        flushLabel();
+        const after = line.slice(email[0].length);
+        let password = '';
+        const sameLine = after.match(PASSWORD_RE);
+        if (sameLine) password = sameLine[1].trim();
+        if (!password && index + 1 < lines.length) {
+          const nextPassword = lines[index + 1].trim().match(PASSWORD_RE);
+          if (nextPassword) {
+            password = nextPassword[1].trim();
+            index += 1;
+          }
+        }
+        add('credential', {
+          id: uid('row'),
+          type: 'credential',
+          email: email[0],
+          password,
+          badges: formatCredentialBadges(after),
+        });
+        continue;
+      }
+
+      const check = line.match(/^(?:[-*•]\s*)?\[([ xX])\]\s*(.*)$/);
+      if (check) {
+        flushLabel();
+        add('check', {
+          id: uid('row'),
+          type: 'check',
+          text: check[2],
+          done: check[1].toLowerCase() === 'x',
+        });
+        continue;
+      }
+
+      if (looksLikeCommand(line)) {
+        flushLabel();
+        add('command', { id: uid('row'), type: 'command', command: line });
+        continue;
+      }
+
+      const bullet = line.match(/^(?:[-*•]|\d+[.)])\s+(.*)$/);
+      if (bullet) {
+        flushLabel();
+        add('note', { id: uid('row'), type: 'note', text: bullet[1] });
+        continue;
+      }
+
+      if (pendingLabel) {
+        flushLabel();
+      }
+      add('note', { id: uid('row'), type: 'note', text: line });
+    }
+    flushLabel();
+
+    const sections = [];
+    for (const kind of FORMAT_SECTION_ORDER) {
+      const rows = buckets.get(kind) || [];
+      if (!rows.length) continue;
+      const info = FORMAT_SECTION_INFO[kind];
+      const actualKind = info.kind;
+      const titleForSection = hints.get(kind) || info.title;
+      const section = {
+        id: uid('sec'),
+        kind: actualKind,
+        title: titleForSection,
+        outlineLabel: titleForSection,
+        icon: info.icon,
+        headingSize: sections.length === 0 && kind === 'note' ? 'lg' : 'md',
+        meta: metaForKind(actualKind, rows.length),
+        badge: null,
+        tags: normalizeTags(info.tags),
+        controls: info.controls || null,
+        rows: kind === 'api' ? [] : rows,
+        requests: [],
+        activeRequestId: '',
+        api: null,
+      };
+      if (kind === 'api') {
+        section.requests = rows;
+        section.api = rows[0];
+        section.activeRequestId = rows[0].id;
+      }
+      sections.push(section);
+    }
+
+    return {
+      text: sectionsToMarkdown({ sections: applyFormatMetadata(sections) }),
+      sections: sections.length,
+      rows: sections.reduce((total, section) => total + (section.rows?.length || 0), 0),
+    };
+  }
+
+  function buildOllamaPrompt(title, raw) {
+    return [
+      'You are a deterministic note formatter for DevPad++, a developer notes app.',
+      'Convert the raw notes into clean Markdown. Return ONLY Markdown, with no explanation and no wrapper code fence.',
+      '',
+      'Formatting rules:',
+      '- Use "## Section" headings. Group related content into sections such as Overview, Links, Credentials, Environment variables, Commands, Code snippets, API requests, Checklist.',
+      '- Links: write "Label: https://example.com".',
+      '- Credentials: write the email on one line, then "Password - value" on the next. Never invent credentials.',
+      '- Environment variables: write KEY=value.',
+      '- Commands: put each command on its own line; use fenced bash blocks only for multi-line scripts.',
+      '- Snippets: write a title line, then a fenced code block with the language.',
+      '- API requests: write "METHOD https://example.com/path", then "- Header: value" lines; separate requests with a blank line.',
+      '- Checklists: write "- [ ] item" or "- [x] item".',
+      '- Preserve every fact, secret and line of content. Do not add notes, commentary or devpad metadata comments.',
+      '',
+      `Note title: ${String(title || 'Untitled note')}`,
+      '',
+      'Raw notes:',
+      String(raw || ''),
+    ].join('\n');
+  }
+
   function inferKind(section) {
     const types = new Set((section.rows || []).map((row) => row.type));
     if (types.has('credential')) return 'credential';
@@ -742,6 +1115,32 @@ https://api.example.com/health`,
         continue;
       }
 
+      const inlineLink = line.match(/^(.{1,120}?):\s*(https?:\/\/\S+)$/i);
+      if (inlineLink) {
+        current.rows.push(
+          rowFromMeta('link', {
+            type: 'link',
+            label: inlineLink[1].trim(),
+            url: inlineLink[2].replace(/[.,;]$/, ''),
+          })
+        );
+        pendingLabel = '';
+        continue;
+      }
+
+      const markdownLink = line.match(/^\[([^\]]+)\]\((https?:\/\/\S+)\)$/);
+      if (markdownLink) {
+        current.rows.push(
+          rowFromMeta('link', {
+            type: 'link',
+            label: markdownLink[1].trim(),
+            url: markdownLink[2].replace(/[.,;]$/, ''),
+          })
+        );
+        pendingLabel = '';
+        continue;
+      }
+
       if (/^[A-Za-z][A-Za-z0-9 &()/.+-]{0,60}:$/.test(line) && !URL_RE.test(line)) {
         pendingLabel = line.slice(0, -1).trim();
         continue;
@@ -909,6 +1308,15 @@ https://api.example.com/health`,
       reopenLastNote: raw?.reopenLastNote !== false,
       themeId: typeof raw?.themeId === 'string' && raw.themeId ? raw.themeId : DEFAULT_SETTINGS.themeId,
       customThemes: normalizeCustomThemes(raw?.customThemes),
+      ollamaEnabled: raw?.ollamaEnabled === true,
+      ollamaUrl:
+        typeof raw?.ollamaUrl === 'string' && raw.ollamaUrl.trim()
+          ? raw.ollamaUrl.trim()
+          : DEFAULT_SETTINGS.ollamaUrl,
+      ollamaModel:
+        typeof raw?.ollamaModel === 'string' && raw.ollamaModel.trim()
+          ? raw.ollamaModel.trim()
+          : DEFAULT_SETTINGS.ollamaModel,
     };
   }
 
@@ -1501,6 +1909,8 @@ https://api.example.com/health`,
     createStarterProject,
     createStarterWorkspace,
     parseRawNote,
+    formatPlainNote,
+    buildOllamaPrompt,
     countTokens,
     sectionTokenCount,
     metaForKind,
