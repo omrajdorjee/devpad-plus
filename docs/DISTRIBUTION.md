@@ -12,13 +12,19 @@ GitHub Releases and run it. Node.js, npm, Git and build tools are only required 
    - **`devpad-plus-portable-<version>.exe`** — portable executable, no installation.
 3. Run the `.exe`.
 
-Stable direct links (published by the release workflow):
+Direct downloads use the release tag and the exact asset name:
 
-- Installer: <https://github.com/omrajdorjee/devpad-plus/releases/latest/download/devpad-plus-setup.exe>
-- Portable: <https://github.com/omrajdorjee/devpad-plus/releases/latest/download/devpad-plus-portable.exe>
+```text
+https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-setup-<version>.exe
+https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-portable-<version>.exe
+```
 
-These stable aliases appear from the first release created by the current workflow. Older
-releases only contain the versioned installer, so use the release page in that case.
+For example, the v1.0.1 installer is:
+
+<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.1/devpad-plus-setup-1.0.1.exe>
+
+Replace both `<version>` values and keep the `v` prefix on the tag. If the portable asset is not
+listed on the release page, that release does not include it yet.
 
 `SHA256SUMS.txt` is attached to releases created by the current workflow for download
 verification. Installed builds use `electron-updater`; portable builds do not auto-update.
@@ -32,18 +38,16 @@ The Release workflow (`.github/workflows/release.yml`) publishes these assets:
 
 | Asset | Purpose |
 | --- | --- |
-| `devpad-plus-setup-<version>.exe` | NSIS installer used by `electron-updater` |
+| `devpad-plus-setup-<version>.exe` | NSIS installer used by `electron-updater` and direct downloads |
 | `devpad-plus-setup-<version>.exe.blockmap` | Differential update block map |
 | `latest.yml` | Update feed metadata (`version`, sha512, size, path) |
 | `devpad-plus-portable-<version>.exe` | Versioned portable build |
-| `devpad-plus-setup.exe` | Stable human download alias |
-| `devpad-plus-portable.exe` | Stable human download alias |
 | `SHA256SUMS.txt` | SHA-256 checksums for installer/portable assets |
 
-The update-safe versioned name is intentional. `latest.yml` must reference the exact uploaded
-installer file name; the stable aliases are extra copies for humans and are not used by the
-updater. The workflow rewrites `latest.yml` if electron-builder used the local artifact name
-`DevPad++-Setup-<version>.exe`.
+Direct download URLs include the tag: `releases/download/v<version>/<asset-name>`. The
+update-safe versioned name is intentional. `latest.yml` must reference the exact uploaded
+installer file name. The workflow rewrites `latest.yml` if electron-builder used the local
+artifact name `DevPad++-Setup-<version>.exe`.
 
 ## Publishing a release
 
@@ -56,11 +60,12 @@ updater. The workflow rewrites `latest.yml` if electron-builder used the local a
 
 2. The **Release** workflow runs on `v*` tags. It verifies that the tag matches
    `package.json`, builds the NSIS installer and portable executable with `--publish never`,
-   prepares stable aliases and checksums, then creates one GitHub Release with
+   prepares `latest.yml` + checksums, then creates one GitHub Release with
    `gh release create --generate-notes --latest`.
 
-3. The new release becomes the target of `releases/latest`, so the README buttons and stable
-   download URLs point at it automatically.
+3. The new release becomes the target of `releases/latest`. Direct asset URLs remain tied to
+   their tag, for example
+   `releases/download/v1.0.2/devpad-plus-setup-1.0.2.exe`.
 
 Do not use electron-builder's GitHub publisher directly for this repository; it can create
 duplicate releases or split assets. The explicit `gh release create` step keeps the update feed
@@ -74,8 +79,6 @@ $version = node -p "require('./package.json').version"
 Copy-Item "release/DevPad++-Setup-$version.exe" "release/devpad-plus-setup-$version.exe"
 Copy-Item "release/DevPad++-Setup-$version.exe.blockmap" "release/devpad-plus-setup-$version.exe.blockmap"
 Copy-Item "release/DevPad++-Portable-$version.exe" "release/devpad-plus-portable-$version.exe"
-Copy-Item "release/DevPad++-Setup-$version.exe" "release/devpad-plus-setup.exe"
-Copy-Item "release/DevPad++-Portable-$version.exe" "release/devpad-plus-portable.exe"
 
 # latest.yml must reference the uploaded update-safe installer name.
 $latestPath = (Resolve-Path 'release/latest.yml').Path
@@ -88,9 +91,7 @@ if ($yml -notmatch [regex]::Escape("devpad-plus-setup-$version.exe")) {
 
 $assets = @(
   "release/devpad-plus-setup-$version.exe",
-  "release/devpad-plus-portable-$version.exe",
-  "release/devpad-plus-setup.exe",
-  "release/devpad-plus-portable.exe"
+  "release/devpad-plus-portable-$version.exe"
 )
 $checksums = $assets | ForEach-Object {
   "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path $_ -Leaf)"
@@ -105,8 +106,6 @@ gh release create "v$version" `
   "release/devpad-plus-setup-$version.exe" `
   "release/devpad-plus-setup-$version.exe.blockmap" `
   "release/devpad-plus-portable-$version.exe" `
-  "release/devpad-plus-setup.exe" `
-  "release/devpad-plus-portable.exe" `
   "release/latest.yml" `
   "release/SHA256SUMS.txt" `
   --verify-tag --title "DevPad++ $version" --generate-notes --latest
@@ -133,8 +132,9 @@ GitHub Releases requires no store account and is the current supported channel. 
 reach, these can be added later:
 
 - **winget**: submit a manifest after a release so users can run
-  `winget install DevPad++`. The stable installer URL and `SHA256SUMS.txt` make this
-  straightforward.
+  `winget install DevPad++`. Use the versioned installer URL
+  (`releases/download/v<version>/devpad-plus-setup-<version>.exe`) and its `SHA256SUMS.txt`
+  entry.
 - **Microsoft Store / Chocolatey / Scoop**: additional packaging and review processes.
 - **Auto-update**: already implemented for installed NSIS builds via `latest.yml` and
   `electron-updater`.

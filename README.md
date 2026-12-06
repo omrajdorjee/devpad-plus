@@ -7,20 +7,30 @@
 
 **DevPad++** is an open-source desktop smart-notes workspace for developer projects. It keeps
 credentials, links, shell commands, environment variables, code snippets and an HTTP client in
-one Notepad++-style window — with masked secrets, one-click copy, search, filters, tab actions,
-a configurable save folder and auto-updates.
+one Notepad++-style window — with multiple workspaces and projects, project `.env` files,
+selectable themes, masked secrets, one-click copy, search, filters, tab actions, a configurable
+save folder and auto-updates.
 
 It started as a high-fidelity port of the DevPad++ HTML design and now ships with a fully generic
 example workspace (`example.md`) that you can replace with your own notes.
 
-[![Download for Windows](https://img.shields.io/badge/Download_for_Windows-latest_release-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/latest)
-[![Portable build](https://img.shields.io/badge/Portable-no_install-444444?style=for-the-badge)](https://github.com/omrajdorjee/devpad-plus/releases/latest)
+[![Download for Windows](https://img.shields.io/badge/Download_v1.0.1-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.1/devpad-plus-setup-1.0.1.exe)
+[![All releases](https://img.shields.io/badge/All_releases-GitHub-444444?style=for-the-badge&logo=github&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases)
 
-![DevPad++ example workspace](docs/screenshot.png)
+![DevPad++ workspace in the Amber Sand theme](docs/screenshot.png)
 
-_Settings page — save folder, behaviour toggles, update status and version info:_
+_Amber Sand workspace — workspace/project navigation, colour + icon tags, section actions and
+inline item controls._
 
-![DevPad++ settings](docs/settings.png)
+![DevPad++ appearance settings](docs/settings.png)
+
+_Appearance — 11 built-in light/dark palettes, live preview, custom themes and theme JSON
+import/export. The active theme in these screenshots is Amber Sand._
+
+![DevPad++ project environment manager](docs/env-manager.png)
+
+_Project environment manager — sample `.env`: read, search, edit, comment and copy variables,
+then save back in place._
 
 ---
 
@@ -37,6 +47,13 @@ _Settings page — save folder, behaviour toggles, update status and version inf
    - The portable build runs directly from the `.exe` with no installation.
 4. Uninstall the installer build from **Windows Settings → Apps** whenever you want.
 
+Direct installer for the current **v1.0.1** release:
+
+<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.1/devpad-plus-setup-1.0.1.exe>
+
+Direct asset URLs always include the tag:
+`releases/download/v<version>/devpad-plus-setup-<version>.exe`.
+
 - Installed builds auto-update from GitHub Releases. Releases created by the current workflow also
   include `SHA256SUMS.txt` if you want to verify the download.
 - Data lives in `%APPDATA%\DevPad++\workspace.json` (both installer and portable builds).
@@ -47,7 +64,7 @@ _Settings page — save folder, behaviour toggles, update status and version inf
 Releases published before the current workflow may only contain the versioned installer; the
 latest release page always shows the available assets.
 
-See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) for release assets, stable download URLs,
+See [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md) for release assets, versioned download URLs,
 verification and signing details.
 
 ---
@@ -69,6 +86,23 @@ verification and signing details.
 - [License](#license)
 
 ## Features
+
+### Highlights
+
+- **Theme engine** — 11 built-in light/dark palettes, a four-colour custom theme builder, live
+  preview and JSON import/export. The screenshots above use **Amber Sand**. See
+  [docs/THEMES.md](docs/THEMES.md).
+- **Project environment manager** — point a project at a real `.env` file and read, search, edit,
+  comment/uncomment, select, copy and save variables without opening the project in another
+  editor. Values stay in your file; only the path is stored in DevPad.
+- **Workspaces → projects → notes** — each project keeps its own note tabs, active tab and `.env`
+  path. Create, rename and delete any level from the sidebar.
+- **Configurable sections and tags** — turn any section into notes, commands, links, credentials,
+  env & SSH, snippets or an API tester. Attach colour + icon tags to scan faster.
+- **Multi-request API tester** — keep several requests per section, switch between them, send
+  requests, inspect status/latency/size/JSON and copy cURL.
+- **One-click Windows install** — download the NSIS installer or portable `.exe`; Node.js, npm and
+  Git are only needed for development.
 
 ### Workspace
 
@@ -99,11 +133,10 @@ verification and signing details.
 - **Colour + icon tags** — attach tags with a colour and a Material icon to items and sections to
   scan them faster; tags are searchable and snippets can be filtered by tag. Section-icon and
   tag-icon pickers render the actual icons in the dropdown, with a live tag preview.
-- **Themes** — 11 built-in palettes (the default is Slate Mint from Color Hunt
-  `#37353e`/`#44444e`/`#715a5a`/`#d3dad9`) with light/dark modes, a custom palette builder and
-  JSON import/export. All colours are CSS variables, so switching a theme repaints the entire UI
-  instantly. The interface uses square corners; badges and tags are the only pill-shaped elements.
-  See [docs/THEMES.md](docs/THEMES.md).
+- **Themes** — 11 built-in palettes (Slate Mint is the default; the screenshots use Amber Sand)
+  with light/dark modes, a custom palette builder and JSON import/export. All colours are CSS
+  variables, so switching a theme repaints the entire UI instantly. The interface uses square
+  corners; badges and tags are the only pill-shaped elements. See [docs/THEMES.md](docs/THEMES.md).
 
 ### Smart tokens
 
@@ -331,7 +364,6 @@ the `build` block to produce `.dmg`/`.AppImage`/`.deb` artifacts.
   artifacts, and creates a single GitHub release. It uploads:
   - versioned updater assets (`devpad-plus-setup-<version>.exe` + `.blockmap`, `latest.yml`),
   - a versioned portable build (`devpad-plus-portable-<version>.exe`),
-  - stable download aliases (`devpad-plus-setup.exe`, `devpad-plus-portable.exe`),
   - `SHA256SUMS.txt` checksums.
 - Release notes are generated from commits with `gh release create --generate-notes`; publishing
   explicitly avoids electron-builder's GitHub publisher splitting assets across duplicate releases.
@@ -355,11 +387,14 @@ git push --follow-tags   # triggers the Release workflow
 ```
 
 The workflow publishes both builds to GitHub Releases using update-safe asset names. Installed
-apps keep using `devpad-plus-setup-<version>.exe` + `.blockmap` + `latest.yml`, while humans get
-stable direct links:
+apps keep using `devpad-plus-setup-<version>.exe` + `.blockmap` + `latest.yml`. Download links
+are tied to the release tag:
 
-- Installer: `https://github.com/omrajdorjee/devpad-plus/releases/latest/download/devpad-plus-setup.exe`
-- Portable: `https://github.com/omrajdorjee/devpad-plus/releases/latest/download/devpad-plus-portable.exe`
+- Installer: `https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-setup-<version>.exe`
+- Portable: `https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-portable-<version>.exe`
+
+For example:
+`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.1/devpad-plus-setup-1.0.1.exe`
 
 Local builds keep the friendlier `DevPad++-Setup-<version>.exe` and
 `DevPad++-Portable-<version>.exe` names. If you publish by hand, upload the installer under the
@@ -370,8 +405,8 @@ Installed apps detect the new version on their next check; portable builds never
 
 If GitHub Actions is unavailable (for example an account billing lock), follow the
 [manual fallback](docs/DISTRIBUTION.md#manual-fallback): run `npm run dist:all`, rewrite
-`latest.yml` to the update-safe installer name, prepare aliases + `SHA256SUMS.txt`, then publish
-with `gh release create`.
+`latest.yml` to the update-safe installer name, create `SHA256SUMS.txt`, then publish with
+`gh release create`.
 
 This needs the GitHub CLI (`gh auth login`) and a tag whose version matches `package.json`.
 

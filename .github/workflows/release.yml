@@ -61,18 +61,14 @@ jobs:
             if (-not (Test-Path $file)) { throw "Missing build artifact: $file" }
           }
 
-          # Keep the updater on versioned names, and publish stable aliases for
-          # the README's one-click download URLs.
+          # Keep the updater on versioned names; direct download URLs use the
+          # same tag + asset names.
           $safeSetup = Join-Path $releaseDir "devpad-plus-setup-$version.exe"
           $safeBlockmap = "$safeSetup.blockmap"
           $safePortable = Join-Path $releaseDir "devpad-plus-portable-$version.exe"
-          $stableSetup = Join-Path $releaseDir 'devpad-plus-setup.exe'
-          $stablePortable = Join-Path $releaseDir 'devpad-plus-portable.exe'
           Copy-Item $setup $safeSetup -Force
           Copy-Item $blockmap $safeBlockmap -Force
           Copy-Item $portable $safePortable -Force
-          Copy-Item $setup $stableSetup -Force
-          Copy-Item $portable $stablePortable -Force
 
           # electron-builder uses its configured artifactName in latest.yml;
           # rewrite it only if it does not already point at the uploaded name.
@@ -89,7 +85,7 @@ jobs:
             throw "latest.yml does not reference $safeSetupName"
           }
 
-          $checksums = foreach ($asset in @($safeSetup, $safePortable, $stableSetup, $stablePortable)) {
+          $checksums = foreach ($asset in @($safeSetup, $safePortable)) {
             $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $(Split-Path $asset -Leaf)"
           }
@@ -104,8 +100,6 @@ jobs:
             $safeSetup `
             $safeBlockmap `
             $safePortable `
-            $stableSetup `
-            $stablePortable `
             $latestPath `
             $checksumPath `
             --verify-tag `

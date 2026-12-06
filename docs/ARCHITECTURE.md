@@ -247,8 +247,8 @@ into `app.asar`, then creates:
 Windows is the configured target (`npm run dist`). For macOS/Linux add the corresponding
 `electron-builder` targets and icons.
 
-See [DISTRIBUTION.md](DISTRIBUTION.md) for the GitHub Releases download flow, stable asset names,
-checksums, signing secrets and the manual release fallback.
+See [DISTRIBUTION.md](DISTRIBUTION.md) for the GitHub Releases download flow, versioned asset
+names, checksums, signing secrets and the manual release fallback.
 
 ## Security boundaries
 
