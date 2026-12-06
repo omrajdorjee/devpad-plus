@@ -103,6 +103,198 @@
     display: none !important;
   }
 
+  /* Row / section action buttons stay subtle until the row is hovered. */
+  .row-action-btn {
+    opacity: 0.55;
+    transition: opacity 100ms ease-out;
+  }
+
+  .group:hover .row-action-btn,
+  .group:focus-within .row-action-btn,
+  .row-action-btn:focus-visible {
+    opacity: 1;
+  }
+
+  /* Drag and drop feedback for reordering rows, sections and tabs. */
+  .row-item.drop-before {
+    box-shadow: inset 0 2px 0 0 #0037b0;
+  }
+
+  .row-item.drop-after {
+    box-shadow: inset 0 -2px 0 0 #0037b0;
+  }
+
+  .row-item.row-dragging {
+    opacity: 0.45;
+  }
+
+  body.row-drag-active {
+    cursor: grabbing;
+    user-select: none;
+  }
+
+  .smart-block.drop-target {
+    background-color: rgba(0, 55, 176, 0.05);
+  }
+
+  .tab-drag-before {
+    box-shadow: inset 2px 0 0 0 #0037b0;
+  }
+
+  .tab-drag-after {
+    box-shadow: inset -2px 0 0 0 #0037b0;
+  }
+
+  [data-action="select-tab"].tab-dragging {
+    opacity: 0.45;
+  }
+
+  .edit-on-dblclick {
+    cursor: text;
+  }
+
+  .edit-on-dblclick:hover {
+    text-decoration: underline;
+    text-decoration-color: #c4c5d7;
+    text-underline-offset: 3px;
+  }
+
+  /* Behaviour preset cards in the new/edit dialogs. */
+  .edit-choice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 8px 12px;
+    border: 1px solid #c4c5d7;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #434655;
+    font: 500 13px/18px "Geist", sans-serif;
+    text-align: left;
+    transition: background-color 100ms ease-out, border-color 100ms ease-out, color 100ms ease-out;
+  }
+
+  .edit-choice:hover {
+    background: #f3f2fe;
+    border-color: #747686;
+  }
+
+  .edit-choice.is-active {
+    border-color: #0037b0;
+    background: #dce1ff;
+    color: #001551;
+    box-shadow: inset 0 0 0 1px #0037b0;
+  }
+
+  .edit-choice .material-symbols-outlined {
+    color: #0037b0;
+  }
+
+  /* Circular colour swatches for tag colours. */
+  .tag-swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 9999px;
+    cursor: pointer;
+    transition: transform 100ms ease-out;
+  }
+
+  .tag-swatch:hover {
+    transform: scale(1.12);
+  }
+
+  .tag-swatch.is-active {
+    outline: 2px solid #0037b0;
+    outline-offset: 2px;
+  }
+
+  /* Custom icon dropdown that renders real Material Symbols in the list. */
+  .icon-picker {
+    position: relative;
+    min-width: 0;
+  }
+
+  #edit-tag-icon-picker {
+    flex: 1 1 190px;
+    max-width: 260px;
+  }
+
+  .icon-picker-trigger {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 38px;
+    padding: 8px 12px;
+    border: 1px solid #c4c5d7;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #1a1b23;
+    font: 500 13px/18px "Geist", sans-serif;
+    text-align: left;
+    transition: background-color 100ms ease-out, border-color 100ms ease-out;
+  }
+
+  .icon-picker-trigger:hover {
+    background: #f3f2fe;
+    border-color: #747686;
+  }
+
+  .icon-picker-trigger[aria-expanded="true"] {
+    border-color: #0037b0;
+    box-shadow: inset 0 0 0 1px #0037b0;
+  }
+
+  .icon-picker-trigger > .material-symbols-outlined:first-child {
+    color: #0037b0;
+  }
+
+  .icon-picker-menu {
+    position: fixed;
+    z-index: 90;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+    padding: 6px;
+    background: #ffffff;
+    border: 1px solid #c4c5d7;
+    border-radius: 8px;
+    box-shadow: 0 16px 32px rgba(26, 27, 35, 0.18);
+    overflow-y: auto;
+  }
+
+  .icon-picker-menu.hidden {
+    display: none;
+  }
+
+  .icon-picker-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 7px 8px;
+    border-radius: 6px;
+    color: #434655;
+    font: 500 12px/16px "Geist", sans-serif;
+    text-align: left;
+  }
+
+  .icon-picker-option:hover {
+    background: #f3f2fe;
+    color: #1a1b23;
+  }
+
+  .icon-picker-option.is-selected {
+    background: #dce1ff;
+    color: #001551;
+    font-weight: 600;
+  }
+
+  .icon-picker-option > .material-symbols-outlined {
+    color: #0037b0;
+  }
+
   .win-control {
     width: 44px;
     height: 32px;

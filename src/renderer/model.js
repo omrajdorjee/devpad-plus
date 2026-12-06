@@ -14,6 +14,50 @@
     reopenLastNote: true,
   };
 
+  const TAG_COLORS = ['neutral', 'primary', 'secondary', 'tertiary', 'success', 'warning', 'danger'];
+
+  /**
+   * Tags accept either plain strings or `{ text, color, icon }` objects so old
+   * workspaces keep loading while new tags carry colour and icon metadata.
+   */
+  function normalizeTags(value) {    const list = Array.isArray(value) ? value : [];
+    const seen = new Set();
+    const tags = [];
+    for (const item of list) {
+      const text = String(typeof item === 'string' ? item : item?.text ?? item?.label ?? '').trim();
+      if (!text) continue;
+      const dedupeKey = text.toLowerCase();
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      const color = typeof item === 'object' && TAG_COLORS.includes(item?.color) ? item.color : 'neutral';
+      const icon = typeof item === 'object' && item?.icon ? String(item.icon) : '';
+      tags.push({ text, color, icon });
+    }
+    return tags;
+  }
+
+  function normalizeApiRequest(raw) {
+    return {
+      id: typeof raw?.id === 'string' && raw.id ? raw.id : uid('api'),
+      name: String(raw?.name || ''),
+      method: String(raw?.method || 'GET'),
+      url: String(raw?.url || ''),
+      headers: (Array.isArray(raw?.headers) ? raw.headers : [])
+        .filter((header) => header && typeof header === 'object')
+        .map((header) => ({ key: String(header.key || ''), value: String(header.value || '') })),
+    };
+  }
+
+  function normalizeSectionRequests(rawSection) {
+    if (rawSection.kind !== 'api') return [];
+    const requests = (Array.isArray(rawSection.requests) ? rawSection.requests : [])
+      .filter((request) => request && typeof request === 'object')
+      .map(normalizeApiRequest);
+    if (requests.length) return requests;
+    if (rawSection.api && typeof rawSection.api === 'object') return [normalizeApiRequest(rawSection.api)];
+    return [normalizeApiRequest({})];
+  }
+
   const SEED_VERSION = 2;
 
   const SEED = {
@@ -80,6 +124,7 @@ https://api.example.com/health`,
             headingSize: 'lg',
             meta: 'Drag to reorder',
             badge: { text: 'EXAMPLE', tone: 'status' },
+            tags: [{ text: 'quickstart', color: 'success', icon: 'bolt' }],
             rows: [
               { id: 'row-dev', type: 'command', command: 'npm run dev' },
               { id: 'row-qa', type: 'check', text: 'Run the smoke tests and attach a failing report', done: false },
@@ -99,8 +144,8 @@ https://api.example.com/health`,
               { id: 'link-design', type: 'link', label: 'Design file', url: 'https://example.com/design' },
               { id: 'link-tracker', type: 'link', label: 'Issue tracker', url: 'https://github.com/example/project/issues' },
               { id: 'link-status', type: 'link', label: 'Status page', url: 'https://status.example.com' },
-              { id: 'link-deploy', type: 'link', label: 'Deployment guide', url: 'https://example.com/guides/deploy' },
-              { id: 'link-runbook', type: 'link', label: 'Runbook', url: 'https://example.com/runbooks/on-call' },
+              { id: 'link-deploy', type: 'link', label: 'Deployment guide', url: 'https://example.com/guides/deploy', tags: [{ text: 'deploy', color: 'tertiary', icon: 'output' }] },
+              { id: 'link-runbook', type: 'link', label: 'Runbook', url: 'https://example.com/runbooks/on-call', tags: [{ text: 'on-call', color: 'danger', icon: 'refresh' }] },
             ],
           },
           {
@@ -111,6 +156,7 @@ https://api.example.com/health`,
             icon: 'person',
             headingSize: 'sm',
             meta: '4 accounts',
+            tags: [{ text: 'demo', color: 'primary', icon: 'person' }],
             rows: [
               {
                 id: 'cred-demo',
@@ -194,7 +240,10 @@ https://api.example.com/health`,
                 type: 'snippet',
                 title: 'Check Service Health',
                 lang: 'bash',
-                tags: ['curl', 'api'],
+                tags: [
+                  { text: 'curl', color: 'tertiary', icon: 'bolt' },
+                  { text: 'api', color: 'primary', icon: 'api' },
+                ],
                 code: "curl -X GET https://api.example.com/health \\\n  -H 'Authorization: Bearer $TOKEN'",
               },
               {
@@ -202,7 +251,10 @@ https://api.example.com/health`,
                 type: 'snippet',
                 title: 'Find Failed Jobs',
                 lang: 'sql',
-                tags: ['sql', 'jobs'],
+                tags: [
+                  { text: 'sql', color: 'secondary', icon: 'code' },
+                  { text: 'jobs', color: 'neutral', icon: 'refresh' },
+                ],
                 code: "SELECT id, name, status FROM jobs\nWHERE status = 'FAILED';",
               },
               {
@@ -210,7 +262,10 @@ https://api.example.com/health`,
                 type: 'snippet',
                 title: 'Auth Header Helper',
                 lang: 'typescript',
-                tags: ['typescript', 'auth'],
+                tags: [
+                  { text: 'typescript', color: 'primary', icon: 'code' },
+                  { text: 'auth', color: 'warning', icon: 'key' },
+                ],
                 code: 'export const authHeader = (token: string) => ({\n  Authorization: `Bearer ${token}`\n});',
               },
             ],
@@ -223,7 +278,21 @@ https://api.example.com/health`,
             icon: 'api',
             headingSize: 'sm',
             meta: '',
+            tags: [{ text: 'health', color: 'secondary', icon: 'check_circle' }],
             rows: [],
+            activeRequestId: 'api-health',
+            requests: [
+              {
+                id: 'api-health',
+                name: 'Health check',
+                method: 'GET',
+                url: 'https://api.example.com/health',
+                headers: [
+                  { key: 'Authorization', value: 'Bearer $API_TOKEN' },
+                  { key: 'Content-Type', value: 'application/json' },
+                ],
+              },
+            ],
             api: {
               method: 'GET',
               url: 'https://api.example.com/health',
@@ -308,6 +377,35 @@ https://api.example.com/health`,
     note: 'description',
   };
 
+  // Only icons bundled with the offline Material Symbols subset are offered.
+  const SECTION_ICON_CHOICES = [
+    'description',
+    'tag',
+    'link',
+    'person',
+    'terminal',
+    'code',
+    'api',
+    'key',
+    'folder',
+    'shield',
+    'library_books',
+    'storefront',
+    'admin_panel_settings',
+    'support_agent',
+    'receipt_long',
+    'output',
+    'settings',
+  ];
+
+  const AVAILABLE_SECTION_ICONS = new Set(SECTION_ICON_CHOICES);
+
+  function normalizeSectionIcon(rawSection) {
+    const kind = SECTION_ICON[rawSection.kind] ? rawSection.kind : 'note';
+    const icon = String(rawSection.icon || '');
+    return AVAILABLE_SECTION_ICONS.has(icon) ? icon : SECTION_ICON[kind];
+  }
+
   function createDefaultWorkspace() {
     return clone(SEED);
   }
@@ -337,7 +435,7 @@ https://api.example.com/health`,
             break;
         }
       }
-      if (section.kind === 'api') counts.api += 1;
+      if (section.kind === 'api') counts.api += (section.requests || []).length || 1;
     }
     counts.all = counts.credential + counts.link + counts.command + counts.env + counts.snippet + counts.api;
     return counts;
@@ -345,7 +443,7 @@ https://api.example.com/health`,
 
   function sectionTokenCount(section) {
     if (!section) return 0;
-    if (section.kind === 'api') return 1;
+    if (section.kind === 'api') return (section.requests || []).length || 1;
     return (section.rows || []).filter((row) => row.type !== 'check').length;
   }
 
@@ -361,6 +459,8 @@ https://api.example.com/health`,
         return `${count} snippet${count === 1 ? '' : 's'}`;
       case 'command':
         return count === 1 ? '1 command' : `${count} commands`;
+      case 'api':
+        return count === 1 ? '1 request' : `${count} requests`;
       default:
         return `${count} note${count === 1 ? '' : 's'}`;
     }
@@ -409,6 +509,7 @@ https://api.example.com/health`,
         headingSize: sections.length === 0 ? 'lg' : 'md',
         meta: '',
         badge: null,
+        tags: [],
         rows: [],
       };
       sections.push(current);
@@ -581,17 +682,22 @@ https://api.example.com/health`,
             kind: SECTION_ICON[section.kind] ? section.kind : 'note',
             title: String(section.title || 'Section'),
             outlineLabel: String(section.outlineLabel || ''),
-            icon: String(section.icon || SECTION_ICON[section.kind] || 'description'),
+            icon: normalizeSectionIcon(section),
             headingSize: ['lg', 'md', 'sm'].includes(section.headingSize) ? section.headingSize : 'sm',
             meta: String(section.meta || ''),
             badge:
               section.badge && section.badge.text
                 ? { text: String(section.badge.text), tone: String(section.badge.tone || 'status') }
                 : null,
+            tags: normalizeTags(section.tags),
             controls: ['env', 'snippets', 'api'].includes(section.controls) ? section.controls : null,
             rows: (Array.isArray(section.rows) ? section.rows : [])
               .filter((row) => row && typeof row === 'object')
-              .map((row) => ({ ...row, id: typeof row.id === 'string' ? row.id : uid('row') })),
+              .map((row) => ({
+                ...row,
+                id: typeof row.id === 'string' ? row.id : uid('row'),
+                tags: normalizeTags(row.tags),
+              })),
             api:
               section.api && typeof section.api === 'object'
                 ? {
@@ -602,6 +708,8 @@ https://api.example.com/health`,
                       .map((header) => ({ key: String(header.key || ''), value: String(header.value || '') })),
                   }
                 : null,
+            requests: normalizeSectionRequests(section),
+            activeRequestId: typeof section.activeRequestId === 'string' ? section.activeRequestId : '',
           }));
         if (!tab.sections.length) {
           tab.sections = [
@@ -613,8 +721,11 @@ https://api.example.com/health`,
               headingSize: 'lg',
               meta: '',
               badge: null,
+              tags: [],
               controls: null,
               rows: [],
+              requests: [],
+              activeRequestId: '',
             },
           ];
         }
@@ -659,14 +770,23 @@ https://api.example.com/health`,
       ? tab.title.replace(/(\.[a-z0-9]+)$/i, '-copy$1')
       : `${tab.title} copy`;
     if (copy.type === 'smart') {
-      copy.sections = (copy.sections || []).map((section) => ({
-        ...section,
-        id: uid('sec'),
-        rows: (section.rows || []).map((row) => ({ ...row, id: uid('row') })),
-        api: section.api
-          ? { ...section.api, headers: (section.api.headers || []).map((header) => ({ ...header })) }
-          : null,
-      }));
+      copy.sections = (copy.sections || []).map((section) => {
+        const requests = (section.requests || []).map((request) => ({
+          ...request,
+          id: uid('api'),
+          headers: (request.headers || []).map((header) => ({ ...header })),
+        }));
+        return {
+          ...section,
+          id: uid('sec'),
+          rows: (section.rows || []).map((row) => ({ ...row, id: uid('row') })),
+          api: section.api
+            ? { ...section.api, headers: (section.api.headers || []).map((header) => ({ ...header })) }
+            : null,
+          requests,
+          activeRequestId: requests[0]?.id || '',
+        };
+      });
     } else if (copy.type === 'doc') {
       copy.rows = (copy.rows || []).map((row) => ({ ...row, id: uid('row') }));
     } else if (copy.type === 'library') {
@@ -680,13 +800,18 @@ https://api.example.com/health`,
     for (const section of tab.sections || []) {
       if (section.kind === 'api') {
         lines.push(`## ${section.title}`);
-        if (section.api) {
-          lines.push(`${section.api.method} ${section.api.url}`);
-          for (const header of section.api.headers || []) {
+        const requests = (section.requests || []).length
+          ? section.requests
+          : section.api
+            ? [section.api]
+            : [];
+        for (const request of requests) {
+          lines.push(`${request.method || 'GET'} ${request.url || ''}`);
+          for (const header of request.headers || []) {
             if (header.key) lines.push(`- ${header.key}: ${header.value}`);
           }
+          lines.push('');
         }
-        lines.push('');
         continue;
       }
       lines.push(`## ${section.title}`);
@@ -750,6 +875,9 @@ https://api.example.com/health`,
     uid,
     clone,
     stripExtension,
+    normalizeTags,
+    TAG_COLORS,
+    SECTION_ICON_CHOICES,
     createDefaultWorkspace,
     normalizeWorkspace,
     parseRawNote,

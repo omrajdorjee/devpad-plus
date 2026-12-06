@@ -26,15 +26,129 @@
   const ICON = (name, size = 14, extra = '') =>
     `<span class="material-symbols-outlined text-[${size}px] ${extra}" aria-hidden="true">${esc(name)}</span>`;
 
+  /* ------------------------------------------------------------------ */
+  /* Tags                                                               */
+  /* ------------------------------------------------------------------ */
+
+  const TAG_COLOR_CLASSES = {
+    neutral: 'bg-surface-container-high text-on-surface-variant border-outline-variant',
+    primary: 'bg-primary-container text-on-primary-container border-primary/30',
+    secondary: 'bg-secondary-container text-on-secondary-container border-secondary/30',
+    tertiary: 'bg-tertiary-container text-on-tertiary-container border-tertiary/30',
+    success: 'bg-[#DDF3E4] text-[#0B5B24] border-[#A8DCB8]',
+    warning: 'bg-[#FFF1D6] text-[#6B4A00] border-[#F0D48F]',
+    danger: 'bg-error-container text-on-error-container border-error/30',
+  };
+
+  const TAG_COLOR_OPTIONS = [
+    { key: 'neutral', label: 'Neutral' },
+    { key: 'primary', label: 'Blue' },
+    { key: 'secondary', label: 'Teal' },
+    { key: 'tertiary', label: 'Orange' },
+    { key: 'success', label: 'Green' },
+    { key: 'warning', label: 'Amber' },
+    { key: 'danger', label: 'Red' },
+  ];
+
+  const TAG_SWATCH_CLASSES = {
+    neutral: 'bg-surface-container-high border-outline',
+    primary: 'bg-primary border-primary',
+    secondary: 'bg-secondary border-secondary',
+    tertiary: 'bg-tertiary border-tertiary',
+    success: 'bg-[#1B7F3B] border-[#1B7F3B]',
+    warning: 'bg-[#B26A00] border-[#B26A00]',
+    danger: 'bg-error border-error',
+  };
+
+  const TAG_ICON_OPTIONS = [
+    { key: '', label: 'No icon' },
+    { key: 'tag', label: 'Tag' },
+    { key: 'bolt', label: 'Bolt' },
+    { key: 'key', label: 'Key' },
+    { key: 'link', label: 'Link' },
+    { key: 'check_circle', label: 'Check' },
+    { key: 'warning', label: 'Warning' },
+    { key: 'person', label: 'Person' },
+    { key: 'code', label: 'Code' },
+    { key: 'terminal', label: 'Terminal' },
+    { key: 'shield', label: 'Secure' },
+    { key: 'admin_panel_settings', label: 'Admin' },
+    { key: 'storefront', label: 'Store' },
+    { key: 'support_agent', label: 'Support' },
+    { key: 'api', label: 'API' },
+    { key: 'description', label: 'Note' },
+    { key: 'receipt_long', label: 'Receipt' },
+    { key: 'library_books', label: 'Library' },
+    { key: 'folder_open', label: 'Folder' },
+    { key: 'output', label: 'Output' },
+    { key: 'download', label: 'Download' },
+    { key: 'refresh', label: 'Refresh' },
+    { key: 'settings', label: 'Settings' },
+  ];
+
+  const TAG_ICON_KEYS = new Set(TAG_ICON_OPTIONS.map((option) => option.key).filter(Boolean));
+
+  const SECTION_ICON_OPTIONS = D.SECTION_ICON_CHOICES || [];
+
+  const SECTION_BEHAVIOURS = [
+    { kind: 'note', label: 'Notes', icon: 'description' },
+    { kind: 'command', label: 'Commands', icon: 'terminal' },
+    { kind: 'link', label: 'Links', icon: 'link' },
+    { kind: 'credential', label: 'Credentials', icon: 'person' },
+    { kind: 'env', label: 'Environment & SSH', icon: 'key' },
+    { kind: 'snippet', label: 'Code snippets', icon: 'code' },
+    { kind: 'api', label: 'API tester', icon: 'api' },
+  ];
+
+  const ROW_TYPE_BY_SECTION = {
+    link: 'link',
+    credential: 'credential',
+    env: 'env',
+    snippet: 'snippet',
+    command: 'command',
+    note: 'note',
+  };
+
+  const TAG_COLOR_KEYS = new Set(Object.keys(TAG_COLOR_CLASSES));
+
+  function tagColorClasses(color) {
+    return TAG_COLOR_CLASSES[TAG_COLOR_KEYS.has(color) ? color : 'neutral'];
+  }
+
+  function normalizeTags(tags) {
+    return D.normalizeTags(tags).map((tag) => ({
+      ...tag,
+      icon: TAG_ICON_KEYS.has(tag.icon) ? tag.icon : '',
+    }));
+  }
+
+  function renderTag(tag) {
+    return `<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm border ${tagColorClasses(
+      tag.color
+    )} font-label text-label-sm whitespace-nowrap">${tag.icon ? ICON(tag.icon, 12) : ''}<span>${esc(
+      tag.text
+    )}</span></span>`;
+  }
+
+  function renderTags(tags) {
+    return normalizeTags(tags).map(renderTag).join('');
+  }
+
+  function tagTextList(tags) {
+    return normalizeTags(tags)
+      .map((tag) => tag.text)
+      .join('|');
+  }
+
   const state = {
     workspace: null,
     ui: {
       filter: 'all',
       search: '',
       envFilter: 'all',
-      snippetTag: 'all',
+      snippetTags: {},
       libLang: 'all',
-      envFormOpen: false,
+      envFormSectionId: null,
     },
     apiRuntime: new Map(),
     scrollTop: 0,
@@ -42,6 +156,8 @@
     toastTimer: null,
     saveTimer: null,
     draggedSectionId: null,
+    draggedTabId: null,
+    edit: null,
     appInfo: null,
     confirmAction: null,
     tabMenuTabId: null,
@@ -291,7 +407,8 @@
           'bg-surface-container text-on-surface-variant border-t border-x border-transparent hover:bg-surface-container-high hover:text-on-surface';
         return `<button role="tab" id="tab-${esc(entry.id)}" aria-selected="${isActive}" aria-controls="editor-content" tabindex="${
           isActive ? 0 : -1
-        }" data-action="select-tab" data-tab-id="${esc(entry.id)}"
+        }" data-action="select-tab" data-tab-id="${esc(entry.id)}" draggable="true"
+          title="Drag to reorder · right-click for actions"
           class="group inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm ${
             isActive ? activeClasses : idleClasses
           } rounded-t font-label text-label-lg transition-colors duration-state-change ease-state-change shrink-0">
@@ -320,6 +437,8 @@
     const isRaw = state.workspace.view === 'raw' && tab.type === 'smart';
     $('#toggle-raw-label').textContent = isRaw ? 'Smart editor' : 'Raw notepad';
     $('#toggle-raw-icon').textContent = isRaw ? 'data_object' : 'code';
+
+    bindTabDragAndDrop();
   }
 
   function outlineItems(tab) {
@@ -462,8 +581,18 @@
               .join('')}
           </div>
         </div>
-        <div class="flex items-center gap-gutter-sm font-mono text-mono-sm text-on-surface-variant">
-          <span>UTF-8</span><span>·</span><span>${isRaw ? 'Raw notepad' : 'Markdown + Secrets'}</span>
+        <div class="flex flex-wrap items-center gap-gutter-md">
+          ${
+            isRaw
+              ? ''
+              : `<button type="button" data-action="new-section"
+                  class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+                  ${ICON('add', 14)}<span>New section</span>
+                </button>`
+          }
+          <div class="flex items-center gap-gutter-sm font-mono text-mono-sm text-on-surface-variant">
+            <span>UTF-8</span><span>·</span><span>${isRaw ? 'Raw notepad' : 'Markdown + Secrets'}</span>
+          </div>
         </div>
       </div>`;
   }
@@ -503,69 +632,148 @@
     return `<button type="button" data-action="delete-row" data-row-id="${esc(rowId)}" aria-label="Delete ${esc(
       label
     )}" title="Delete ${esc(label)}"
-      class="inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-error-container hover:text-on-error-container opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+      class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-error-container hover:text-on-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
       ${ICON('delete', 14)}
     </button>`;
+  }
+
+  function rowUtilityButtons(row, label) {
+    return `<div class="row-actions flex items-center gap-gutter-xs shrink-0">
+      <button type="button" aria-label="Drag to move ${esc(
+        label
+      )}" title="Drag to move item"
+        class="row-action-btn row-drag-handle inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-primary cursor-grab active:cursor-grabbing">
+        ${ICON('drag_indicator', 15)}
+      </button>
+      <button type="button" data-action="edit-row" data-row-id="${esc(row.id)}" aria-label="Edit ${esc(
+        label
+      )}" title="Edit item"
+        class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+        ${ICON('edit', 14)}
+      </button>
+      <button type="button" data-action="duplicate-row" data-row-id="${esc(row.id)}" aria-label="Duplicate ${esc(
+        label
+      )}" title="Duplicate item"
+        class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+        ${ICON('content_copy', 14)}
+      </button>
+      ${rowDeleteButton(row.id, label)}
+    </div>`;
   }
 
   function sectionDeleteButton(section) {
     return `<button type="button" data-action="delete-section" data-section-id="${esc(
       section.id
     )}" aria-label="Delete ${esc(section.title)} section" title="Delete section"
-      class="inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-error-container hover:text-on-error-container opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+      class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-error-container hover:text-on-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
       ${ICON('delete', 14)}
     </button>`;
   }
 
-  function lineCell(line, padding = 'py-2') {
-    return `<div class="line-num ${padding} pr-gutter-sm text-right font-mono text-mono-sm text-on-surface-variant bg-surface-container-low/60 border-r border-outline-variant select-none tabular-nums">${line}</div>`;
+  function sectionUtilityButtons(section) {
+    const canAddItem = section.kind !== 'api' && section.controls !== 'env';
+    return `<div class="flex items-center gap-gutter-xs shrink-0">
+      ${
+        canAddItem
+          ? `<button type="button" data-action="add-row" data-section-id="${esc(
+              section.id
+            )}" aria-label="Add item to ${esc(section.title)}" title="Add item"
+              class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+              ${ICON('add', 14)}
+            </button>`
+          : ''
+      }
+      <button type="button" data-action="section-settings" data-section-id="${esc(
+        section.id
+      )}" aria-label="Settings for ${esc(section.title)} section" title="Section settings"
+        class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+        ${ICON('settings', 14)}
+      </button>
+      <button type="button" data-action="edit-section" data-section-id="${esc(
+        section.id
+      )}" aria-label="Edit ${esc(section.title)} section" title="Edit title & tags"
+        class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+        ${ICON('edit', 14)}
+      </button>
+      <button type="button" data-action="duplicate-section" data-section-id="${esc(
+        section.id
+      )}" aria-label="Duplicate ${esc(section.title)} section" title="Duplicate section"
+        class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+        ${ICON('content_copy', 14)}
+      </button>
+      ${sectionDeleteButton(section)}
+    </div>`;
+  }
+
+  function lineCell(line, padding = 'py-2', align = 'items-center') {
+    return `<div class="line-num ${padding} pr-gutter-sm self-stretch flex ${align} justify-end font-mono text-mono-sm text-on-surface-variant bg-surface-container-low/60 border-r border-outline-variant select-none tabular-nums">${line}</div>`;
+  }
+
+  // Keeps the gutter aligned without printing a line number for widget rows.
+  function emptyLineGutter(padding = 'py-2') {
+    return `<div aria-hidden="true" class="${padding} pr-gutter-sm self-stretch bg-surface-container-low/60 border-r border-outline-variant select-none"></div>`;
   }
 
   function renderCommandRow(row, ctx) {
-    return `<div class="group grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-kind="command">
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
+      row.id
+    )}" data-kind="command">
       ${lineCell(ctx.next())}
       <div class="px-gutter-lg py-1.5 flex flex-wrap items-center justify-between gap-gutter-sm">
-        <div class="inline-flex items-center gap-gutter-sm px-gutter-md py-1 rounded bg-surface-container border border-outline-variant">
-          <span class="font-mono text-mono-sm text-primary select-none">$</span>
-          <code class="font-mono text-mono-md text-on-surface">${esc(row.command)}</code>
+        <div class="flex flex-wrap items-center gap-gutter-sm min-w-0">
+          <div class="inline-flex items-center gap-gutter-sm px-gutter-md py-1 rounded bg-surface-container border border-outline-variant">
+            <span class="font-mono text-mono-sm text-primary select-none">$</span>
+            <code class="edit-on-dblclick font-mono text-mono-md text-on-surface">${esc(row.command)}</code>
+          </div>
+          ${renderTags(row.tags)}
         </div>
         <div class="flex items-center gap-gutter-xs">
           ${copyButton(row.command, `command ${row.command}`)}
-          ${rowDeleteButton(row.id, 'command')}
+          ${rowUtilityButtons(row, 'command')}
         </div>
       </div>
     </div>`;
   }
 
   function renderCheckRow(row, ctx) {
-    return `<div class="group grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-kind="note">
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
+      row.id
+    )}" data-kind="note">
       ${lineCell(ctx.next(), 'py-1.5')}
       <div class="px-gutter-lg py-1.5 flex items-center justify-between gap-gutter-sm">
-        <label class="inline-flex items-start gap-gutter-sm cursor-pointer select-none">
-          <input type="checkbox" data-action="qa-toggle" data-row-id="${esc(row.id)}" ${row.done ? 'checked' : ''}
-            class="qa-check mt-0.5 rounded-sm border-outline-variant text-primary focus:ring-primary" />
-          <span class="qa-text font-body text-body-sm text-on-surface-variant text-pretty ${
-            row.done ? 'line-through opacity-60' : ''
-          }">${esc(row.text)}</span>
-        </label>
-        ${rowDeleteButton(row.id, 'checklist item')}
+        <div class="flex flex-wrap items-center gap-gutter-sm min-w-0">
+          <label class="inline-flex items-start gap-gutter-sm cursor-pointer select-none">
+            <input type="checkbox" data-action="qa-toggle" data-row-id="${esc(row.id)}" ${row.done ? 'checked' : ''}
+              class="qa-check mt-0.5 rounded-sm border-outline-variant text-primary focus:ring-primary" />
+            <span class="qa-text edit-on-dblclick font-body text-body-sm text-on-surface-variant text-pretty ${
+              row.done ? 'line-through opacity-60' : ''
+            }">${esc(row.text)}</span>
+          </label>
+          ${renderTags(row.tags)}
+        </div>
+        ${rowUtilityButtons(row, 'checklist item')}
       </div>
     </div>`;
   }
 
   function renderLinkRow(row, ctx) {
     const display = String(row.url).replace(/^https?:\/\//, '');
-    return `<div class="group grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-kind="link">
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
+      row.id
+    )}" data-kind="link">
       ${lineCell(ctx.next())}
       <div class="px-gutter-lg py-1.5 flex flex-wrap items-center justify-between gap-gutter-sm">
-        <div class="flex items-center gap-gutter-sm min-w-0">
-          <span class="font-label text-label-sm text-on-surface-variant w-32 shrink-0 truncate">${esc(row.label)}</span>
+        <div class="flex flex-wrap items-center gap-gutter-sm min-w-0">
+          <span class="edit-on-dblclick font-label text-label-sm text-on-surface-variant w-32 shrink-0 truncate">${esc(
+            row.label
+          )}</span>
           <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded bg-surface-container border border-outline-variant font-mono text-mono-sm text-primary truncate max-w-lg" title="${esc(
             row.url
           )}">
             ${ICON('link', 14, 'shrink-0')}
             <span class="truncate">${esc(display)}</span>
           </span>
+          ${renderTags(row.tags)}
         </div>
         <div class="flex items-center gap-gutter-xs shrink-0">
           <a href="${esc(row.url)}" data-action="open-link" data-url="${esc(row.url)}" target="_blank" rel="noopener noreferrer"
@@ -573,7 +781,7 @@
             ${ICON('open_in_new', 14)}<span>Open</span>
           </a>
           ${copyButton(row.url, `${row.label} URL`, { labelText: 'Copy URL' })}
-          ${rowDeleteButton(row.id, `${row.label} link`)}
+          ${rowUtilityButtons(row, `${row.label} link`)}
         </div>
       </div>
     </div>`;
@@ -600,16 +808,18 @@
         </div>`
       : `<span class="font-label text-label-sm text-on-surface-variant">No password saved</span>`;
 
-    return `<div class="group grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-kind="credential">
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
+      row.id
+    )}" data-kind="credential">
       ${lineCell(ctx.next())}
       <div class="px-gutter-lg py-1.5 flex flex-wrap items-center justify-between gap-gutter-md">
         <div class="flex flex-wrap items-center gap-gutter-sm min-w-0">
-          <span class="font-mono text-mono-md text-on-surface break-all">${esc(row.email)}</span>
+          <span class="edit-on-dblclick font-mono text-mono-md text-on-surface break-all">${esc(row.email)}</span>
           ${badges}
+          ${renderTags(row.tags)}
           ${copyButton(row.email, `email ${row.email}`, { variant: 'xs' })}
-          ${rowDeleteButton(row.id, `account ${row.email}`)}
         </div>
-        <div class="flex items-center gap-gutter-xs">${secret}</div>
+        <div class="flex items-center gap-gutter-xs shrink-0">${secret}${rowUtilityButtons(row, `account ${row.email}`)}</div>
       </div>
     </div>`;
   }
@@ -623,14 +833,17 @@
         )}<span>PROD</span></span>`
       : `<span class="inline-flex items-center px-gutter-sm py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant font-label text-label-sm">STAGING</span>`;
 
-    return `<div class="group grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row env-var-row" data-kind="env" data-env-scope="${esc(
-      row.scope
-    )}" data-env-key="${esc(row.key)}" data-env-val="${esc(row.value)}">
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row env-var-row" data-row-id="${esc(
+      row.id
+    )}" data-kind="env" data-env-scope="${esc(row.scope)}" data-env-key="${esc(row.key)}" data-env-val="${esc(
+      row.value
+    )}">
       ${lineCell(ctx.next())}
       <div class="px-gutter-lg py-1.5 flex flex-wrap items-center justify-between gap-gutter-md">
         <div class="flex flex-wrap items-center gap-gutter-sm">
-          <span class="font-mono text-mono-sm font-medium text-on-surface">${esc(row.key)}</span>
+          <span class="edit-on-dblclick font-mono text-mono-sm font-medium text-on-surface">${esc(row.key)}</span>
           ${badge}
+          ${renderTags(row.tags)}
         </div>
         <div class="flex items-center gap-gutter-xs secret-row">
           <code class="secret-value font-mono text-mono-sm px-gutter-sm py-0.5 rounded bg-surface-container border border-outline-variant text-on-surface"
@@ -641,25 +854,28 @@
             ${ICON('visibility', 15)}
           </button>
           ${copyButton(row.value, row.key, { variant: 'xs' })}
-          ${rowDeleteButton(row.id, row.key)}
+          ${rowUtilityButtons(row, row.key)}
         </div>
       </div>
     </div>`;
   }
 
   function renderSshRow(row, ctx) {
-    return `<div class="group grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-kind="env" data-env-scope="${esc(
-      row.scope || 'STAGING'
-    )}">
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
+      row.id
+    )}" data-kind="env" data-env-scope="${esc(row.scope || 'STAGING')}">
       ${lineCell(ctx.next())}
       <div class="px-gutter-lg py-1.5 flex flex-wrap items-center justify-between gap-gutter-sm">
-        <div class="inline-flex items-center gap-gutter-sm px-gutter-md py-1 rounded bg-surface-container border border-outline-variant">
-          <span class="font-mono text-mono-sm text-primary select-none">$</span>
-          <code class="font-mono text-mono-sm text-on-surface break-all">${esc(row.command)}</code>
+        <div class="flex flex-wrap items-center gap-gutter-sm min-w-0">
+          <div class="inline-flex items-center gap-gutter-sm px-gutter-md py-1 rounded bg-surface-container border border-outline-variant">
+            <span class="font-mono text-mono-sm text-primary select-none">$</span>
+            <code class="edit-on-dblclick font-mono text-mono-sm text-on-surface break-all">${esc(row.command)}</code>
+          </div>
+          ${renderTags(row.tags)}
         </div>
         <div class="flex items-center gap-gutter-xs">
           ${copyButton(row.command, 'SSH command', { labelText: 'Copy SSH' })}
-          ${rowDeleteButton(row.id, 'SSH connection')}
+          ${rowUtilityButtons(row, 'SSH connection')}
         </div>
       </div>
     </div>`;
@@ -672,23 +888,30 @@
   }
 
   function renderSnippetRow(row, ctx) {
-    const tags = (row.tags || []).map((tag) => `<span class="px-gutter-sm py-0.5 rounded-sm bg-surface-container text-on-surface-variant font-mono text-mono-sm">#${esc(tag)}</span>`).join('');
-    return `<div class="group grid grid-cols-[44px_1fr] items-start hover:bg-surface-container-low/40 searchable-row snippet-card" data-kind="snippet" data-tags="${esc(
-      (row.tags || []).join(' ')
-    )}">
-      ${lineCell(ctx.next(), 'py-3')}
+    const codeLines = String(row.code ?? '').replace(/\r\n?/g, '\n').split('\n');
+    const titleLine = ctx.next();
+    const codeNumbers = codeLines.map(() => ctx.next());
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-start hover:bg-surface-container-low/40 searchable-row snippet-card" data-row-id="${esc(
+      row.id
+    )}" data-kind="snippet" data-tags="${esc(tagTextList(row.tags))}">
+      <div class="self-stretch py-2.5 pr-gutter-sm flex flex-col gap-gutter-sm bg-surface-container-low/60 border-r border-outline-variant select-none font-mono text-mono-sm text-on-surface-variant tabular-nums">
+        <div class="line-num h-7 flex items-center justify-end">${titleLine}</div>
+        <div class="pt-[13px] flex flex-col leading-relaxed text-right">
+          ${codeNumbers.map((line) => `<div class="line-num">${line}</div>`).join('')}
+        </div>
+      </div>
       <div class="px-gutter-lg py-2.5 flex flex-col gap-gutter-sm">
         <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
           <div class="flex flex-wrap items-center gap-gutter-sm">
-            <span class="font-title text-title-sm text-on-surface">${esc(row.title)}</span>
+            <span class="edit-on-dblclick font-title text-title-sm text-on-surface">${esc(row.title)}</span>
             <span class="px-gutter-sm py-0.5 rounded-sm ${langBadgeTone(
               row.lang
             )} font-mono text-mono-sm">${esc(row.lang)}</span>
-            ${tags}
+            ${renderTags(row.tags)}
           </div>
           <div class="flex items-center gap-gutter-xs">
             ${copyButton(row.code, `${row.title} snippet`)}
-            ${rowDeleteButton(row.id, `${row.title} snippet`)}
+            ${rowUtilityButtons(row, `${row.title} snippet`)}
           </div>
         </div>
         <pre class="snippet-code p-gutter-md rounded bg-surface-container-low border border-outline-variant font-mono text-mono-sm overflow-x-auto leading-relaxed">${highlightCode(
@@ -709,36 +932,117 @@
     };
   }
 
-  function apiRuntimeFor(section) {
-    return state.apiRuntime.get(section.id) || defaultApiRuntime();
+  function apiRuntimeFor(request) {
+    return state.apiRuntime.get(request?.id) || defaultApiRuntime();
+  }
+
+  function apiRequests(section) {
+    if (!section) return [];
+    if (!Array.isArray(section.requests)) section.requests = [];
+    if (!section.requests.length) {
+      const base = section.api || {};
+      section.requests.push({
+        id: D.uid('api'),
+        name: '',
+        method: String(base.method || 'GET'),
+        url: String(base.url || ''),
+        headers: (Array.isArray(base.headers) ? base.headers : []).map((header) => ({
+          key: String(header.key || ''),
+          value: String(header.value || ''),
+        })),
+      });
+    }
+    return section.requests;
+  }
+
+  function activeApiRequest(section) {
+    const requests = apiRequests(section);
+    return requests.find((request) => request.id === section.activeRequestId) || requests[0];
+  }
+
+  function apiRequestLabel(request) {
+    if (!request) return 'Untitled request';
+    if (request.name) return request.name;
+    const url = String(request.url || '').trim();
+    if (!url) return 'Untitled request';
+    try {
+      const parsed = new URL(url);
+      return `${parsed.hostname}${parsed.pathname === '/' ? '' : parsed.pathname}`;
+    } catch {
+      return url;
+    }
   }
 
   function renderApiSection(section, ctx, isFirstHeadingSection) {
-    const api = section.api || { method: 'GET', url: '', headers: [] };
-    const runtime = apiRuntimeFor(section);
+    const requests = apiRequests(section);
+    const request = activeApiRequest(section);
+    const runtime = apiRuntimeFor(request);
     const statusTone =
       runtime.tone === 'error'
         ? 'bg-error-container text-on-error-container'
         : 'bg-secondary-container text-on-secondary-container';
+    const inputId = `${esc(section.id)}-${esc(request.id)}`;
+
+    const requestChips = requests
+      .map((entry) => {
+        const isActive = entry.id === request.id;
+        return `<div class="inline-flex items-center rounded-sm border overflow-hidden ${
+          isActive
+            ? 'bg-primary text-on-primary border-primary'
+            : 'bg-surface-container text-on-surface-variant border-outline-variant hover:bg-surface-container-high'
+        }">
+          <button type="button" data-action="api-select" data-section-id="${esc(section.id)}" data-request-id="${esc(
+            entry.id
+          )}" aria-pressed="${isActive}" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 font-label text-label-sm">
+            <span class="font-mono text-mono-sm ${isActive ? 'font-medium' : 'text-primary'}">${esc(
+              entry.method || 'GET'
+            )}</span>
+            <span class="truncate max-w-[220px]">${esc(apiRequestLabel(entry))}</span>
+          </button>
+          ${
+            requests.length > 1
+              ? `<button type="button" data-action="api-remove" data-section-id="${esc(section.id)}" data-request-id="${esc(
+                  entry.id
+                )}" aria-label="Remove ${esc(apiRequestLabel(entry))}" title="Remove API"
+                  class="inline-flex items-center justify-center w-6 h-6 border-l ${
+                    isActive ? 'border-on-primary/30 hover:bg-on-primary/15' : 'border-outline-variant hover:bg-surface-container-highest'
+                  }">${ICON('close', 12)}</button>`
+              : ''
+          }
+        </div>`;
+      })
+      .join('');
 
     return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change" data-section-id="${esc(
       section.id
     )}" data-kind="api">
       ${renderSectionHeader(section, ctx.next(), isFirstHeadingSection)}
-      <div class="grid grid-cols-[44px_1fr] items-start searchable-row" data-kind="api">
-        ${lineCell(ctx.next(), 'py-3')}
+      <div class="grid grid-cols-[44px_1fr] items-center bg-surface-container-low/40 border-y border-outline-variant/60">
+        ${emptyLineGutter('py-1.5')}
+        <div class="px-gutter-lg py-1.5 flex flex-wrap items-center gap-gutter-xs">
+          ${requestChips}
+          <button type="button" data-action="api-add" data-section-id="${esc(
+            section.id
+          )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-1 rounded font-label text-label-sm hover:bg-surface-container-high">
+            ${ICON('add', 13)}<span>Add API</span>
+          </button>
+        </div>
+      </div>
+      <div class="grid grid-cols-[44px_1fr] items-start searchable-row" data-kind="api" data-api-request-panel="${esc(
+        request.id
+      )}">
+        ${lineCell(ctx.next(), 'pt-[18px]', 'items-start')}
         <div class="px-gutter-lg py-3 flex flex-col gap-gutter-md">
           <div class="flex flex-wrap items-center gap-gutter-sm">
-            <label for="api-method-${esc(section.id)}" class="sr-only">HTTP Method</label>
-            <select id="api-method-${esc(
-              section.id
-            )}" data-api-method class="px-gutter-md py-1.5 rounded bg-surface-container border border-outline-variant font-mono text-mono-sm font-medium text-primary focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+            <label for="api-method-${inputId}" class="sr-only">HTTP Method</label>
+            <select id="api-method-${inputId}" data-api-method class="px-gutter-md py-1.5 rounded bg-surface-container border border-outline-variant font-mono text-mono-sm font-medium text-primary focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
               ${['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
-                .map((verb) => `<option value="${verb}" ${api.method === verb ? 'selected' : ''}>${verb}</option>`)
+                .map((verb) => `<option value="${verb}" ${request.method === verb ? 'selected' : ''}>${verb}</option>`)
                 .join('')}
             </select>
-            <label for="api-url-${esc(section.id)}" class="sr-only">Request URL</label>
-            <input id="api-url-${esc(section.id)}" data-api-url type="url" spellcheck="false" value="${esc(api.url)}"
+            <label for="api-url-${inputId}" class="sr-only">Request URL</label>
+            <input id="api-url-${inputId}" data-api-url type="url" spellcheck="false" value="${esc(request.url)}"
+              placeholder="https://api.example.com/resource"
               class="flex-1 min-w-[260px] px-gutter-md py-1.5 rounded bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
             <button type="button" data-action="api-send" data-section-id="${esc(section.id)}"
               class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-1.5 rounded font-label text-label-lg hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
@@ -758,8 +1062,8 @@
               </div>
               <div class="flex flex-col gap-gutter-xs">
                 ${
-                  api.headers.length
-                    ? api.headers
+                  request.headers.length
+                    ? request.headers
                         .map(
                           (header, index) => `<div class="api-header-row flex items-center gap-gutter-xs min-w-0">
                       <input type="text" value="${esc(header.key)}" placeholder="X-Custom-Header" aria-label="Header key"
@@ -804,6 +1108,7 @@
           </div>
         </div>
       </div>
+      ${renderRowsFor(section, ctx)}
     </section>`;
   }
 
@@ -814,11 +1119,17 @@
     const titleMarkup =
       section.headingSize === 'lg'
         ? `<span class="font-mono text-mono-sm text-on-surface-variant">##</span>
-           <h1 class="font-headline text-headline-md text-on-surface">${esc(section.title)}</h1>`
+           <h1 class="section-title edit-on-dblclick font-headline text-headline-md text-on-surface" title="Double-click to edit title">${esc(
+             section.title
+           )}</h1>`
         : section.headingSize === 'md'
           ? `<span class="font-mono text-mono-sm text-on-surface-variant">##</span>
-             <h2 class="font-headline text-title-md text-on-surface">${esc(section.title)}</h2>`
-          : `<h2 class="font-title text-title-sm text-on-surface">${esc(section.title)}</h2>`;
+             <h2 class="section-title edit-on-dblclick font-headline text-title-md text-on-surface" title="Double-click to edit title">${esc(
+               section.title
+             )}</h2>`
+          : `<h2 class="section-title edit-on-dblclick font-title text-title-sm text-on-surface" title="Double-click to edit title">${esc(
+              section.title
+            )}</h2>`;
 
     const envControls =
       section.controls === 'env'
@@ -841,16 +1152,27 @@
           </div>`
         : '';
 
+    const snippetTagMap = new Map();
+    for (const row of section.rows || []) {
+      for (const tag of normalizeTags(row.tags)) {
+        const key = tag.text.toLowerCase();
+        if (!snippetTagMap.has(key)) snippetTagMap.set(key, tag.text);
+      }
+    }
+    const snippetTags = Array.from(snippetTagMap.values());
+
     const snippetControls =
       section.controls === 'snippets'
         ? `<div class="flex flex-wrap items-center gap-gutter-xs" role="group" aria-label="Filter snippets by tag">
             ${[
               { key: 'all', label: `All (${section.rows.length})`, mono: false },
-              ...['curl', 'sql', 'typescript', 'api', 'auth'].map((tag) => ({ key: tag, label: `#${tag}`, mono: true })),
+              ...snippetTags.map((tag) => ({ key: tag, label: `#${tag}`, mono: true })),
             ]
               .map((tag) => {
-                const active = state.ui.snippetTag === tag.key;
-                return `<button type="button" data-action="snippet-tag" data-snippet-tag="${tag.key}"
+                const active = (state.ui.snippetTags[section.id] || 'all') === tag.key;
+                return `<button type="button" data-action="snippet-tag" data-section-id="${esc(
+                  section.id
+                )}" data-snippet-tag="${tag.key}"
                   class="snippet-tag-btn px-gutter-sm py-0.5 rounded-sm font-label text-label-sm ${
                     tag.mono ? 'font-mono text-mono-sm' : ''
                   } ${
@@ -866,7 +1188,9 @@
     const rightSide =
       section.controls === 'env'
         ? `<div class="flex items-center gap-gutter-xs">
-            <button type="button" data-action="env-add-toggle" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
+            <button type="button" data-action="env-add-toggle" data-section-id="${esc(
+              section.id
+            )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
               ${ICON('add', 13)}<span>Add variable</span>
             </button>
             <button type="button" data-action="env-export" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-on-primary-container">
@@ -874,17 +1198,24 @@
             </button>
           </div>`
         : section.controls === 'api'
-          ? `<button type="button" data-action="api-copy-curl" data-section-id="${esc(
-              section.id
-            )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
-              ${ICON('content_copy', 13)}<span>Copy cURL</span>
-            </button>`
+          ? `<div class="flex items-center gap-gutter-xs">
+              <button type="button" data-action="api-add" data-section-id="${esc(
+                section.id
+              )}" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-on-primary-container">
+                ${ICON('add', 13)}<span>Add API</span>
+              </button>
+              <button type="button" data-action="api-copy-curl" data-section-id="${esc(
+                section.id
+              )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
+                ${ICON('content_copy', 13)}<span>Copy cURL</span>
+              </button>
+            </div>`
           : `<span class="font-label text-label-sm text-on-surface-variant">${esc(section.meta || '')}</span>`;
 
-    const formOpen = section.controls === 'env' && state.ui.envFormOpen;
+    const formOpen = section.controls === 'env' && state.ui.envFormSectionId === section.id;
 
     return `<div class="group grid grid-cols-[44px_1fr] items-center ${bg} hover:bg-surface-container-low/50">
-      ${lineCell(line, 'py-1.5')}
+      ${line == null ? emptyLineGutter('py-1.5') : lineCell(line, 'py-1.5')}
       <div class="px-gutter-lg py-1.5 flex flex-wrap items-center justify-between gap-gutter-sm">
         <div class="flex flex-wrap items-center gap-gutter-sm">
           <button type="button" class="drag-handle inline-flex items-center justify-center text-on-surface-variant hover:text-primary cursor-grab active:cursor-grabbing rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Drag to reorder ${esc(
@@ -894,37 +1225,77 @@
           </button>
           ${titleMarkup}
           ${badge}
+          ${renderTags(section.tags)}
           ${envControls}
         </div>
         <div class="flex flex-wrap items-center gap-gutter-xs">
           ${snippetControls}
           ${rightSide}
-          ${sectionDeleteButton(section)}
+          ${sectionUtilityButtons(section)}
         </div>
       </div>
     </div>
     ${
       formOpen
         ? `<div class="grid grid-cols-[44px_1fr] items-center bg-surface-container-low/60 border-b border-outline-variant">
-            <div class="py-2 pr-gutter-sm text-right font-mono text-mono-sm text-on-surface-variant border-r border-outline-variant select-none">+</div>
+            <div class="py-2 pr-gutter-sm self-stretch flex items-center justify-end font-mono text-mono-sm text-on-surface-variant border-r border-outline-variant select-none">+</div>
             <div class="px-gutter-lg py-2 flex flex-wrap items-center gap-gutter-sm">
-              <label for="new-env-key" class="sr-only">Variable key</label>
-              <input id="new-env-key" type="text" placeholder="API_KEY" spellcheck="false"
+              <label for="new-env-key-${esc(section.id)}" class="sr-only">Variable key</label>
+              <input id="new-env-key-${esc(section.id)}" data-env-new-key type="text" placeholder="API_KEY" spellcheck="false"
                 class="w-40 px-gutter-sm py-1 rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
               <span class="font-mono text-mono-sm text-on-surface-variant">=</span>
-              <label for="new-env-val" class="sr-only">Variable value</label>
-              <input id="new-env-val" type="text" placeholder="sk_test_..." spellcheck="false"
+              <label for="new-env-val-${esc(section.id)}" class="sr-only">Variable value</label>
+              <input id="new-env-val-${esc(section.id)}" data-env-new-val type="text" placeholder="sk_test_..." spellcheck="false"
                 class="flex-1 min-w-[180px] px-gutter-sm py-1 rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
-              <label for="new-env-scope" class="sr-only">Environment</label>
-              <select id="new-env-scope" class="px-gutter-sm py-1 rounded bg-surface-container-lowest border border-outline-variant font-label text-label-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+              <label for="new-env-scope-${esc(section.id)}" class="sr-only">Environment</label>
+              <select id="new-env-scope-${esc(section.id)}" data-env-new-scope class="px-gutter-sm py-1 rounded bg-surface-container-lowest border border-outline-variant font-label text-label-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
                 <option value="STAGING">STAGING</option>
                 <option value="PROD">PROD</option>
               </select>
-              <button type="button" data-action="env-save" class="px-gutter-md py-1 rounded bg-primary text-on-primary font-label text-label-sm hover:bg-on-primary-container">Save</button>
+              <button type="button" data-action="env-save" data-section-id="${esc(section.id)}" class="px-gutter-md py-1 rounded bg-primary text-on-primary font-label text-label-sm hover:bg-on-primary-container">Save</button>
             </div>
           </div>`
         : ''
     }`;
+  }
+
+  function renderRow(row, ctx) {
+    switch (row.type) {
+      case 'command':
+        return renderCommandRow(row, ctx);
+      case 'check':
+        return renderCheckRow(row, ctx);
+      case 'link':
+        return renderLinkRow(row, ctx);
+      case 'credential':
+        return renderCredentialRow(row, ctx);
+      case 'env':
+        return renderEnvRow(row, ctx);
+      case 'ssh':
+        return renderSshRow(row, ctx);
+      case 'snippet':
+        return renderSnippetRow(row, ctx);
+      default:
+        return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
+          row.id
+        )}" data-kind="note">
+          ${lineCell(ctx.next(), 'py-1.5')}
+          <div class="px-gutter-lg py-1.5 flex flex-wrap items-center justify-between gap-gutter-sm">
+            <div class="flex flex-wrap items-center gap-gutter-sm min-w-0">
+              <span class="edit-on-dblclick font-body text-body-sm text-on-surface-variant">${esc(row.text || '')}</span>
+              ${renderTags(row.tags)}
+            </div>
+            <div class="flex items-center gap-gutter-xs">
+              ${copyButton(row.text || '', 'note', { variant: 'xs' })}
+              ${rowUtilityButtons(row, 'note')}
+            </div>
+          </div>
+        </div>`;
+    }
+  }
+
+  function renderRowsFor(section, ctx) {
+    return (section.rows || []).map((row) => renderRow(row, ctx)).join('');
   }
 
   function renderSection(section, index, ctx) {
@@ -932,44 +1303,12 @@
 
     // Reserve the header's line number before rows consume the counter.
     const header = renderSectionHeader(section, ctx.next(), index === 0);
-    const rows = section.rows || [];
-    const body = rows
-      .map((row) => {
-        switch (row.type) {
-          case 'command':
-            return renderCommandRow(row, ctx);
-          case 'check':
-            return renderCheckRow(row, ctx);
-          case 'link':
-            return renderLinkRow(row, ctx);
-          case 'credential':
-            return renderCredentialRow(row, ctx);
-          case 'env':
-            return renderEnvRow(row, ctx);
-          case 'ssh':
-            return renderSshRow(row, ctx);
-          case 'snippet':
-            return renderSnippetRow(row, ctx);
-          default:
-            return `<div class="group grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-kind="note">
-              ${lineCell(ctx.next(), 'py-1.5')}
-              <div class="px-gutter-lg py-1.5 flex items-center justify-between gap-gutter-sm">
-                <span class="font-body text-body-sm text-on-surface-variant">${esc(row.text || '')}</span>
-                <div class="flex items-center gap-gutter-xs">
-                  ${copyButton(row.text || '', 'note', { variant: 'xs' })}
-                  ${rowDeleteButton(row.id, 'note')}
-                </div>
-              </div>
-            </div>`;
-        }
-      })
-      .join('');
 
     return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change" data-section-id="${esc(
       section.id
     )}" data-kind="${esc(section.kind)}">
       ${header}
-      ${body}
+      ${renderRowsFor(section, ctx)}
     </section>`;
   }
 
@@ -1382,8 +1721,10 @@
         if (visible && row.dataset.envScope && state.ui.envFilter !== 'all') {
           visible = row.dataset.envScope === state.ui.envFilter;
         }
-        if (visible && row.classList.contains('snippet-card') && state.ui.snippetTag !== 'all') {
-          visible = (row.dataset.tags || '').split(/\s+/).includes(state.ui.snippetTag);
+        if (visible && row.classList.contains('snippet-card')) {
+          const sectionId = row.closest('.smart-block')?.dataset.sectionId;
+          const activeTag = state.ui.snippetTags[sectionId] || 'all';
+          if (activeTag !== 'all') visible = (row.dataset.tags || '').split('|').includes(activeTag);
         }
         row.classList.toggle('row-hidden', !visible);
         if (visible) visibleRows += 1;
@@ -1416,7 +1757,7 @@
         Boolean(query) ||
         kind !== 'all' ||
         state.ui.envFilter !== 'all' ||
-        state.ui.snippetTag !== 'all' ||
+        Object.values(state.ui.snippetTags).some((tag) => tag && tag !== 'all') ||
         state.ui.libLang !== 'all';
       noResults.classList.toggle('hidden', !filtered || anyVisible);
     }
@@ -1432,6 +1773,179 @@
       $$('.line-num', section).forEach((cell) => {
         cell.textContent = String(n);
         n += 1;
+      });
+    });
+  }
+
+  function clearRowDropIndicators() {
+    $$('#editor-content .row-item').forEach((row) => row.classList.remove('drop-before', 'drop-after'));
+    $$('#editor-content .smart-block').forEach((section) => section.classList.remove('drop-target'));
+  }
+
+  function clearTabDropIndicators() {
+    $$('#tab-list [data-tab-id]').forEach((tabEl) => {
+      tabEl.classList.remove('tab-drag-before', 'tab-drag-after');
+    });
+  }
+
+  function moveRow(rowId, targetSectionId, targetRowId, after) {
+    const tab = activeTab();
+    if (tab.type !== 'smart') return null;
+    const sourceSection = tab.sections.find((section) => (section.rows || []).some((row) => row.id === rowId));
+    if (!sourceSection) return null;
+    const sourceIndex = sourceSection.rows.findIndex((row) => row.id === rowId);
+    if (sourceIndex === -1) return null;
+
+    const targetSection = tab.sections.find((section) => section.id === targetSectionId) || sourceSection;
+    const [row] = sourceSection.rows.splice(sourceIndex, 1);
+    if (!Array.isArray(targetSection.rows)) targetSection.rows = [];
+    let insertAt = targetSection.rows.length;
+    if (targetRowId) {
+      const targetIndex = targetSection.rows.findIndex((entry) => entry.id === targetRowId);
+      if (targetIndex !== -1) insertAt = after ? targetIndex + 1 : targetIndex;
+    }
+    targetSection.rows.splice(insertAt, 0, row);
+    refreshSectionMeta(sourceSection);
+    if (targetSection !== sourceSection) refreshSectionMeta(targetSection);
+    return { row, section: targetSection };
+  }
+
+  function bindRowDragAndDrop() {
+    $$('#editor-content .row-item').forEach((rowEl) => {
+      const handle = $('.row-drag-handle', rowEl);
+      if (!handle) return;
+
+      handle.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        startRowPointerDrag(rowEl, event);
+      });
+    });
+  }
+
+  function startRowPointerDrag(rowEl, startEvent) {
+    const sourceId = rowEl.dataset.rowId;
+    if (!sourceId) return;
+
+    rowEl.classList.add('row-dragging');
+    document.body.classList.add('row-drag-active');
+    let lastTargetRow = null;
+    let lastSection = null;
+
+    const updateTarget = (clientX, clientY) => {
+      const el = document.elementFromPoint(clientX, clientY);
+      lastTargetRow = el?.closest('.row-item') || null;
+      lastSection = el?.closest('.smart-block') || null;
+      clearRowDropIndicators();
+
+      if (lastTargetRow && lastTargetRow !== rowEl) {
+        const rect = lastTargetRow.getBoundingClientRect();
+        lastTargetRow.classList.add(clientY > rect.top + rect.height / 2 ? 'drop-after' : 'drop-before');
+        lastSection = lastTargetRow.closest('.smart-block');
+      } else if (lastSection) {
+        lastSection.classList.add('drop-target');
+      }
+    };
+
+    const autoScroll = (clientY) => {
+      const scroll = $('#editor-scroll');
+      if (!scroll) return;
+      const rect = scroll.getBoundingClientRect();
+      if (clientY < rect.top + 40) scroll.scrollTop -= 14;
+      else if (clientY > rect.bottom - 40) scroll.scrollTop += 14;
+    };
+
+    const onMove = (event) => {
+      if (event.clientX === startEvent.clientX && event.clientY === startEvent.clientY) return;
+      updateTarget(event.clientX, event.clientY);
+      autoScroll(event.clientY);
+    };
+
+    const finish = (event, cancelled) => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onCancel);
+      rowEl.classList.remove('row-dragging');
+      document.body.classList.remove('row-drag-active');
+
+      const targetRow = cancelled ? null : lastTargetRow;
+      const sectionEl = cancelled ? null : lastSection;
+      const isSelf = targetRow === rowEl;
+      const isAfter = Boolean(targetRow && !isSelf && targetRow.classList.contains('drop-after'));
+      const targetRowId = targetRow && !isSelf ? targetRow.dataset.rowId : null;
+      const targetSectionId = isSelf ? null : sectionEl?.dataset.sectionId || null;
+      clearRowDropIndicators();
+
+      if (cancelled || (!targetRowId && !targetSectionId)) return;
+      const result = moveRow(sourceId, targetSectionId, targetRowId, isAfter);
+      if (!result) return;
+      markDirty();
+      render();
+      showToast(`Moved item to ${result.section.title}`);
+    };
+
+    const onUp = (event) => finish(event, false);
+    const onCancel = (event) => finish(event, true);
+
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onCancel);
+  }
+
+  function bindTabDragAndDrop() {
+    const list = $('#tab-list');
+    if (!list) return;
+
+    $$('[data-action="select-tab"]', list).forEach((tabEl) => {
+      tabEl.addEventListener('dragstart', (event) => {
+        state.draggedTabId = tabEl.dataset.tabId;
+        tabEl.classList.add('tab-dragging');
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', tabEl.dataset.tabId);
+        }
+      });
+
+      tabEl.addEventListener('dragover', (event) => {
+        if (!state.draggedTabId || state.draggedTabId === tabEl.dataset.tabId) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        const rect = tabEl.getBoundingClientRect();
+        const isAfter = event.clientX > rect.left + rect.width / 2;
+        clearTabDropIndicators();
+        tabEl.classList.add(isAfter ? 'tab-drag-after' : 'tab-drag-before');
+      });
+
+      tabEl.addEventListener('dragleave', () => tabEl.classList.remove('tab-drag-before', 'tab-drag-after'));
+
+      tabEl.addEventListener('drop', (event) => {
+        event.preventDefault();
+        const sourceId = state.draggedTabId;
+        const targetId = tabEl.dataset.tabId;
+        const rect = tabEl.getBoundingClientRect();
+        const isAfter = event.clientX > rect.left + rect.width / 2;
+        clearTabDropIndicators();
+        state.draggedTabId = null;
+        if (!sourceId || sourceId === targetId) return;
+
+        const tabs = state.workspace.tabs;
+        const fromIndex = tabs.findIndex((entry) => entry.id === sourceId);
+        if (fromIndex === -1) return;
+        const [moved] = tabs.splice(fromIndex, 1);
+        let insertAt = tabs.findIndex((entry) => entry.id === targetId);
+        if (insertAt === -1) insertAt = tabs.length;
+        if (isAfter) insertAt += 1;
+        tabs.splice(insertAt, 0, moved);
+
+        markDirty();
+        render();
+        showToast(`Moved tab: ${moved.title}`);
+      });
+
+      tabEl.addEventListener('dragend', () => {
+        tabEl.classList.remove('tab-dragging');
+        state.draggedTabId = null;
+        clearTabDropIndicators();
       });
     });
   }
@@ -1468,6 +1982,7 @@
       section.addEventListener('drop', (event) => {
         event.preventDefault();
         section.classList.remove('border-t-2', 'border-t-primary', 'border-b-2', 'border-b-primary');
+
         const sourceId = state.draggedSectionId;
         const targetId = section.dataset.sectionId;
         if (!sourceId || sourceId === targetId) return;
@@ -1501,6 +2016,8 @@
         state.draggedSectionId = null;
       });
     });
+
+    bindRowDragAndDrop();
   }
 
   /* ------------------------------------------------------------------ */
@@ -1513,8 +2030,8 @@
     return tab.sections.find((section) => section.id === sectionId) || null;
   }
 
-  function buildCurl(section) {
-    const api = section.api || {};
+  function buildCurl(request) {
+    const api = request || {};
     const parts = [`curl -X ${api.method || 'GET'} "${api.url || ''}"`];
     for (const header of api.headers || []) {
       const key = String(header.key || '').trim();
@@ -1523,29 +2040,43 @@
     return parts.join(' \\\n  ');
   }
 
+  /** Pulls the values from the visible request panel into its request object. */
   function readApiInputs(section) {
     const sectionEl = document.getElementById(`sec-${section.id}`);
-    if (!sectionEl) return;
-    const method = $('[data-api-method]', sectionEl);
-    const url = $('[data-api-url]', sectionEl);
-    if (method) section.api.method = method.value;
-    if (url) section.api.url = url.value;
-    $$('[data-api-header-index]', sectionEl).forEach((input) => {
+    if (!sectionEl) return activeApiRequest(section);
+    const panel = $('[data-api-request-panel]', sectionEl);
+    if (!panel) return activeApiRequest(section);
+    const request =
+      apiRequests(section).find((entry) => entry.id === panel.dataset.apiRequestPanel) || activeApiRequest(section);
+    const method = $('[data-api-method]', panel);
+    const url = $('[data-api-url]', panel);
+    if (method) request.method = method.value;
+    if (url) request.url = url.value;
+    if (!Array.isArray(request.headers)) request.headers = [];
+    $$('[data-api-header-index]', panel).forEach((input) => {
       const index = Number(input.dataset.apiHeaderIndex);
       const field = input.dataset.apiHeaderField;
-      if (section.api.headers[index] && (field === 'key' || field === 'value')) {
-        section.api.headers[index][field] = input.value;
+      if (request.headers[index] && (field === 'key' || field === 'value')) {
+        request.headers[index][field] = input.value;
       }
     });
+    return request;
   }
 
   function updateApiDom(section) {
-    const runtime = apiRuntimeFor(section);
+    const request = activeApiRequest(section);
+    const runtime = apiRuntimeFor(request);
     const sectionEl = document.getElementById(`sec-${section.id}`);
     if (!sectionEl) return;
-    const status = $('[data-api-status]', sectionEl);
-    const latency = $('[data-api-latency]', sectionEl);
-    const body = $('[data-api-body]', sectionEl);
+    const panel = $('[data-api-request-panel]', sectionEl);
+    if (!panel) return;
+    const status = $('[data-api-status]', panel);
+    const latency = $('[data-api-latency]', panel);
+    const body = $('[data-api-body]', panel);
+    const chipLabel = Array.from(sectionEl.querySelectorAll('[data-action="api-select"]')).find(
+      (chip) => chip.dataset.requestId === request.id
+    )?.querySelector('span:last-child');
+    if (chipLabel) chipLabel.textContent = apiRequestLabel(request);
     if (status) {
       status.textContent = runtime.statusText;
       status.className = `inline-flex items-center px-gutter-sm py-0.5 rounded-sm ${
@@ -1590,16 +2121,17 @@
   }
 
   async function sendApiRequest(section) {
-    readApiInputs(section);
+    const request = readApiInputs(section) || activeApiRequest(section);
     const sectionEl = document.getElementById(`sec-${section.id}`);
-    const status = sectionEl ? $('[data-api-status]', sectionEl) : null;
+    const panel = sectionEl ? $('[data-api-request-panel]', sectionEl) : null;
+    const status = panel ? $('[data-api-status]', panel) : null;
     if (status) {
       status.textContent = 'Sending…';
       status.className = 'inline-flex items-center px-gutter-sm py-0.5 rounded-sm bg-surface-container-high text-on-surface-variant font-mono text-mono-sm';
     }
 
     const headers = {};
-    for (const header of section.api.headers || []) {
+    for (const header of request.headers || []) {
       const key = String(header.key || '').trim();
       if (key) headers[key] = String(header.value || '');
     }
@@ -1607,28 +2139,73 @@
     let result;
     if (desktop?.request) {
       result = await desktop.request({
-        method: section.api.method,
-        url: section.api.url,
+        method: request.method,
+        url: request.url,
         headers,
       });
     } else {
       await new Promise((resolve) => setTimeout(resolve, 350));
       result = {
         ok: true,
-        status: section.api.method === 'POST' ? 201 : 200,
-        statusText: section.api.method === 'POST' ? 'Created' : 'OK',
+        status: request.method === 'POST' ? 201 : 200,
+        statusText: request.method === 'POST' ? 'Created' : 'OK',
         headers: {},
-        body: JSON.stringify({ method: section.api.method, status: 'ok', version: '1.2.3' }, null, 2),
+        body: JSON.stringify({ method: request.method, status: 'ok', version: '1.2.3' }, null, 2),
         sizeBytes: 1229,
         timeMs: 90 + Math.floor(Math.random() * 120),
       };
     }
 
     const runtime = runtimeFromResult(result);
-    state.apiRuntime.set(section.id, runtime);
+    state.apiRuntime.set(request.id, runtime);
     updateApiDom(section);
     markDirty();
-    showToast(`${section.api.method} ${section.api.url} → ${runtime.statusText}`);
+    showToast(`${request.method} ${request.url} → ${runtime.statusText}`);
+  }
+
+  function addApiRequest(sectionId) {
+    const section = findSection(sectionId);
+    if (!section) return;
+    readApiInputs(section);
+    const requests = apiRequests(section);
+    const request = { id: D.uid('api'), name: '', method: 'GET', url: '', headers: [] };
+    requests.push(request);
+    section.activeRequestId = request.id;
+    state.pendingFocus = '[data-api-url]';
+    markDirty();
+    render();
+    showToast('API request added');
+  }
+
+  function selectApiRequest(sectionId, requestId) {
+    const section = findSection(sectionId);
+    if (!section) return;
+    readApiInputs(section);
+    if (!apiRequests(section).some((request) => request.id === requestId)) return;
+    section.activeRequestId = requestId;
+    markDirty();
+    render();
+  }
+
+  function removeApiRequest(sectionId, requestId) {
+    const section = findSection(sectionId);
+    if (!section) return;
+    const requests = apiRequests(section);
+    if (requests.length <= 1) {
+      showToast('Keep at least one API request');
+      return;
+    }
+    readApiInputs(section);
+    const index = requests.findIndex((request) => request.id === requestId);
+    if (index === -1) return;
+    requests.splice(index, 1);
+    state.apiRuntime.delete(requestId);
+    if (section.activeRequestId === requestId) {
+      section.activeRequestId = requests[Math.max(0, index - 1)].id;
+    }
+    markDirty();
+    render();
+    showToast('API request removed');
   }
 
   /* ------------------------------------------------------------------ */
@@ -1695,8 +2272,11 @@
           headingSize: 'lg',
           meta: '',
           badge: null,
+          tags: [],
           controls: null,
           rows: [],
+          requests: [],
+          activeRequestId: '',
         },
       ],
     };
@@ -2030,6 +2610,805 @@
     }
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Inline editing (items & section titles) with colour-coded tags     */
+  /* ------------------------------------------------------------------ */
+
+  const SNIPPET_LANGS = ['bash', 'sql', 'typescript', 'javascript', 'python', 'json', 'yaml', 'html', 'css', 'text'];
+
+  function refreshSectionMeta(section) {
+    if (!section) return;
+    if (section.controls === 'env' || section.kind === 'env') {
+      section.meta = D.metaForKind('env', D.sectionTokenCount(section));
+      return;
+    }
+    if (['credential', 'link', 'snippet', 'command', 'note'].includes(section.kind)) {
+      section.meta = D.metaForKind(section.kind, D.sectionTokenCount(section));
+    }
+  }
+
+  function textField(key, label, value, options = {}) {
+    return { key, label, type: 'text', value: value ?? '', ...options };
+  }
+
+  function selectField(key, label, value, options) {
+    return { key, label, type: 'select', value: value ?? '', options };
+  }
+
+  const SCOPE_OPTIONS = [
+    { value: 'STAGING', label: 'STAGING' },
+    { value: 'PROD', label: 'PROD' },
+  ];
+
+  function rowEditFields(row) {
+    switch (row.type) {
+      case 'command':
+        return [textField('command', 'Command', row.command, { mono: true, wide: true })];
+      case 'check':
+        return [
+          textField('text', 'Checklist text', row.text, { wide: true }),
+          { key: 'done', label: 'Completed', type: 'checkbox', value: Boolean(row.done) },
+        ];
+      case 'link':
+        return [textField('label', 'Label', row.label), textField('url', 'URL', row.url, { mono: true })];
+      case 'credential':
+        return [
+          textField('email', 'Email', row.email, { mono: true }),
+          textField('password', 'Password', row.password, { mono: true }),
+        ];
+      case 'env':
+        return [
+          textField('key', 'Key', row.key, { mono: true }),
+          textField('value', 'Value', row.value, { mono: true }),
+          selectField('scope', 'Environment', row.scope || 'STAGING', SCOPE_OPTIONS),
+        ];
+      case 'ssh':
+        return [
+          textField('command', 'SSH command', row.command, { mono: true, wide: true }),
+          selectField('scope', 'Environment', row.scope || 'STAGING', SCOPE_OPTIONS),
+        ];
+      case 'snippet':
+        return [
+          textField('title', 'Title', row.title),
+          selectField(
+            'lang',
+            'Language',
+            row.lang || 'text',
+            SNIPPET_LANGS.includes(row.lang)
+              ? SNIPPET_LANGS.map((lang) => ({ value: lang, label: lang }))
+              : [
+                  ...SNIPPET_LANGS.map((lang) => ({ value: lang, label: lang })),
+                  { value: row.lang || 'text', label: row.lang || 'text' },
+                ]
+          ),
+          { key: 'code', label: 'Code', type: 'textarea', value: row.code, mono: true },
+        ];
+      default:
+        return [{ key: 'text', label: 'Text', type: 'textarea', value: row.text || '', wide: true }];
+    }
+  }
+
+  function sectionEditFields(section) {
+    return [
+      { ...textField('title', 'Section title', section.title, { wide: true }), group: 'Identity' },
+      {
+        key: 'kind',
+        label: 'Section behaviour',
+        type: 'choice',
+        value: section.kind || 'note',
+        options: SECTION_BEHAVIOURS.map((behaviour) => ({
+          value: behaviour.kind,
+          label: behaviour.label,
+          icon: behaviour.icon,
+        })),
+        hint: 'The behaviour decides which controls and actions appear in this section.',
+        group: 'Identity',
+      },
+      {
+        key: 'icon',
+        label: 'Section icon',
+        type: 'icon',
+        value: section.icon || 'description',
+        group: 'Appearance',
+      },
+      {
+        ...selectField('headingSize', 'Heading size', section.headingSize || 'sm', [
+          { value: 'lg', label: 'Large' },
+          { value: 'md', label: 'Medium' },
+          { value: 'sm', label: 'Small' },
+        ]),
+        group: 'Appearance',
+      },
+      { ...textField('outlineLabel', 'Outline label (optional)', section.outlineLabel || ''), group: 'Appearance' },
+    ];
+  }
+
+  function defaultIconForKind(kind) {
+    return D.SECTION_ICON[kind] || 'description';
+  }
+
+  function controlsForKind(kind) {
+    if (kind === 'env') return 'env';
+    if (kind === 'snippet') return 'snippets';
+    if (kind === 'api') return 'api';
+    return null;
+  }
+
+  function applySectionBehaviour(section, kind) {
+    const previousKind = section.kind;
+    const previousDefaultIcon = defaultIconForKind(previousKind);
+    section.kind = kind;
+    section.controls = controlsForKind(kind);
+    if (!section.icon || section.icon === previousDefaultIcon) section.icon = defaultIconForKind(kind);
+    if (kind === 'api') apiRequests(section);
+    section.meta = D.metaForKind(kind, D.sectionTokenCount(section));
+  }
+
+  function newRowTemplate(type) {
+    switch (type) {
+      case 'link':
+        return { type: 'link', label: '', url: '' };
+      case 'credential':
+        return { type: 'credential', email: '', password: '', badges: [] };
+      case 'env':
+        return { type: 'env', key: '', value: '', scope: 'STAGING' };
+      case 'snippet':
+        return { type: 'snippet', title: '', lang: 'bash', tags: [], code: '' };
+      case 'command':
+        return { type: 'command', command: '' };
+      default:
+        return { type: 'note', text: '' };
+    }
+  }
+
+  const REQUIRED_ROW_FIELD = {
+    command: 'command',
+    check: 'text',
+    link: 'url',
+    credential: 'email',
+    env: 'key',
+    ssh: 'command',
+    snippet: 'title',
+    note: 'text',
+  };
+
+  const EDIT_FIELD_GROUPS = {
+    Identity: { icon: 'person', label: 'Identity' },
+    Appearance: { icon: 'settings', label: 'Appearance' },
+    Details: { icon: 'description', label: 'Details' },
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* Icon picker (renders real Material icons inside the dropdown)      */
+  /* ------------------------------------------------------------------ */
+
+  function iconPickerAttrs(attributes) {
+    return Object.entries(attributes || {})
+      .map(([key, value]) => `${key}="${esc(value)}"`)
+      .join(' ');
+  }
+
+  function renderIconPicker(picker, { inputAttributes, options, value }) {
+    picker.__iconOptions = options;
+    picker.__iconInputAttributes = inputAttributes;
+    picker.dataset.iconValue = value || '';
+    const selected = options.find((option) => option.value === value) || options[0];
+
+    picker.innerHTML = `
+      <input type="hidden" ${iconPickerAttrs(inputAttributes)} value="${esc(value ?? '')}" />
+      <button type="button" data-action="icon-picker-toggle" data-icon-picker-toggle aria-haspopup="listbox" aria-expanded="false"
+        class="icon-picker-trigger">
+        ${ICON(selected?.icon || 'remove', 16, selected?.icon ? '' : 'text-on-surface-variant')}
+        <span data-icon-picker-label class="truncate">${esc(selected?.label || 'No icon')}</span>
+        ${ICON('expand_more', 16, 'ml-auto text-on-surface-variant')}
+      </button>
+      <div data-icon-picker-menu role="listbox" aria-label="Choose an icon" class="hidden icon-picker-menu">
+        ${options
+          .map((option) => {
+            const active = option.value === value;
+            return `<button type="button" role="option" data-action="icon-picker-choose" data-value="${esc(
+              option.value
+            )}" aria-selected="${active}" title="${esc(option.label)}"
+              class="icon-picker-option ${active ? 'is-selected' : ''}">
+              ${ICON(option.icon || 'remove', 16, option.icon ? '' : 'text-on-surface-variant')}
+              <span class="truncate">${esc(option.label)}</span>
+              ${active ? ICON('check', 14, 'ml-auto') : ''}
+            </button>`;
+          })
+          .join('')}
+      </div>`;
+  }
+
+  function refreshIconPicker(picker, value) {
+    if (!picker || !picker.__iconOptions) return;
+    renderIconPicker(picker, {
+      inputAttributes: picker.__iconInputAttributes,
+      options: picker.__iconOptions,
+      value,
+    });
+  }
+
+  function initializeSectionIconPicker() {
+    const picker = $('#edit-fields [data-picker="section-icon"]');
+    if (!picker) return;
+    renderIconPicker(picker, {
+      inputAttributes: { 'data-edit-field': 'icon' },
+      options: SECTION_ICON_OPTIONS.map((icon) => ({
+        value: icon,
+        label: icon.replace(/_/g, ' '),
+        icon,
+      })),
+      value: picker.dataset.iconValue || 'description',
+    });
+  }
+
+  function closeIconPickerMenus() {
+    let closed = false;
+    $$('.icon-picker').forEach((picker) => {
+      const menu = picker.querySelector('[data-icon-picker-menu]');
+      const trigger = picker.querySelector('[data-icon-picker-toggle]');
+      if (menu && !menu.classList.contains('hidden')) {
+        menu.classList.add('hidden');
+        closed = true;
+      }
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    });
+    return closed;
+  }
+
+  function openIconPickerMenu(picker) {
+    closeIconPickerMenus();
+    const trigger = picker.querySelector('[data-icon-picker-toggle]');
+    const menu = picker.querySelector('[data-icon-picker-menu]');
+    if (!trigger || !menu) return;
+
+    menu.classList.remove('hidden');
+    trigger.setAttribute('aria-expanded', 'true');
+    positionIconPickerMenu(picker);
+    const selected = menu.querySelector('.icon-picker-option.is-selected');
+    if (selected) {
+      menu.scrollTop = Math.max(0, selected.offsetTop - menu.clientHeight / 2 + selected.offsetHeight / 2);
+    }
+  }
+
+  function positionIconPickerMenu(picker) {
+    const trigger = picker.querySelector('[data-icon-picker-toggle]');
+    const menu = picker.querySelector('[data-icon-picker-menu]');
+    if (!trigger || !menu || menu.classList.contains('hidden')) return;
+
+    const rect = trigger.getBoundingClientRect();
+    const width = Math.max(picker.dataset.picker === 'section-icon' ? 320 : 280, rect.width);
+    menu.style.width = `${width}px`;
+    menu.style.maxHeight = '260px';
+    const height = Math.min(menu.scrollHeight, 260);
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top = spaceBelow >= height + 8 ? rect.bottom + 4 : Math.max(8, rect.top - height - 4);
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  }
+
+  function editFieldClasses(field) {
+    return `w-full px-gutter-md py-2 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary ${
+      field.mono ? 'font-mono text-mono-sm' : 'font-body text-body-sm'
+    }`;
+  }
+
+  function renderEditField(field) {
+    const spansTwo =
+      field.wide || field.type === 'textarea' || field.type === 'choice' || field.type === 'checkbox'
+        ? 'md:col-span-2'
+        : '';
+
+    if (field.type === 'checkbox') {
+      return `<label class="${spansTwo} flex items-center gap-gutter-sm rounded-md border border-outline-variant bg-surface-container-lowest px-gutter-md py-2 cursor-pointer select-none">
+        <input type="checkbox" data-edit-field="${esc(field.key)}" ${field.value ? 'checked' : ''}
+          class="rounded-sm border-outline-variant text-primary focus:ring-primary" />
+        <span class="font-label text-label-lg text-on-surface">${esc(field.label)}</span>
+      </label>`;
+    }
+
+    if (field.type === 'choice') {
+      return `<div class="${spansTwo} flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-on-surface-variant">${esc(field.label)}</span>
+        <input type="hidden" data-edit-field="${esc(field.key)}" value="${esc(field.value)}" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-xs" role="group" aria-label="${esc(field.label)}">
+          ${field.options
+            .map((option) => {
+              const active = String(option.value) === String(field.value);
+              return `<button type="button" data-action="edit-choice" data-choice-field="${esc(
+                field.key
+              )}" data-choice-value="${esc(option.value)}" aria-pressed="${active}"
+                class="edit-choice ${active ? 'is-active' : ''}">
+                ${ICON(option.icon || 'label', 18)}<span class="truncate">${esc(option.label)}</span>
+              </button>`;
+            })
+            .join('')}
+        </div>
+        ${
+          field.hint
+            ? `<span class="font-body text-label-sm text-on-surface-variant">${esc(field.hint)}</span>`
+            : ''
+        }
+      </div>`;
+    }
+
+    if (field.type === 'icon') {
+      return `<div class="${spansTwo} flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-on-surface-variant">${esc(field.label)}</span>
+        <div class="icon-picker" data-picker="section-icon" data-icon-value="${esc(field.value)}"></div>
+      </div>`;
+    }
+
+    const inputClasses = editFieldClasses(field);
+
+    if (field.type === 'select') {
+      return `<label class="${spansTwo} flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-on-surface-variant">${esc(field.label)}</span>
+        <span class="flex items-center gap-gutter-sm">
+          <select data-edit-field="${esc(field.key)}" class="${inputClasses}">
+            ${field.options
+              .map(
+                (option) =>
+                  `<option value="${esc(option.value)}" ${
+                    String(option.value) === String(field.value) ? 'selected' : ''
+                  }>${esc(option.label)}</option>`
+              )
+              .join('')}
+          </select>
+        </span>
+        ${
+          field.hint
+            ? `<span class="font-body text-label-sm text-on-surface-variant">${esc(field.hint)}</span>`
+            : ''
+        }
+      </label>`;
+    }
+
+    if (field.type === 'textarea') {
+      return `<label class="${spansTwo} flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-on-surface-variant">${esc(field.label)}</span>
+        <textarea data-edit-field="${esc(field.key)}" rows="5" spellcheck="false"
+          class="${inputClasses} resize-y">${esc(field.value)}</textarea>
+      </label>`;
+    }
+
+    return `<label class="${spansTwo} flex flex-col gap-gutter-xs">
+      <span class="font-label text-label-sm text-on-surface-variant">${esc(field.label)}</span>
+      <input type="text" data-edit-field="${esc(field.key)}" value="${esc(field.value)}" spellcheck="false"
+        class="${inputClasses}" />
+    </label>`;
+  }
+
+  function renderEditFields(fields) {
+    const groups = [];
+    for (const field of fields) {
+      const name = field.group || 'Details';
+      let group = groups.find((entry) => entry.name === name);
+      if (!group) {
+        group = { name, fields: [] };
+        groups.push(group);
+      }
+      group.fields.push(field);
+    }
+
+    $('#edit-fields').innerHTML = groups
+      .map((group) => {
+        const meta = EDIT_FIELD_GROUPS[group.name] || { icon: 'tune', label: group.name };
+        return `<section class="rounded-lg border border-outline-variant bg-surface-container-low p-gutter-md flex flex-col gap-gutter-md">
+          <div class="flex items-center gap-gutter-sm">
+            ${ICON(meta.icon, 16, 'text-primary')}
+            <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">${esc(
+              meta.label
+            )}</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+            ${group.fields.map(renderEditField).join('')}
+          </div>
+        </section>`;
+      })
+      .join('');
+
+    initializeSectionIconPicker();
+  }
+
+  function ensureTagPickers() {
+    const colorInput = $('#edit-tag-color');
+    const swatches = $('#edit-tag-colors');
+    const tagPicker = $('#edit-tag-icon-picker');
+    if (!colorInput || !swatches || !tagPicker) return;
+
+    if (colorInput.dataset.ready !== 'true') {
+      swatches.innerHTML = TAG_COLOR_OPTIONS.map((option) => {
+        const classes = TAG_SWATCH_CLASSES[option.key] || TAG_SWATCH_CLASSES.neutral;
+        return `<button type="button" data-action="edit-tag-color" data-color="${option.key}"
+          aria-label="${esc(option.label)} colour" aria-pressed="false" title="${esc(option.label)}"
+          class="tag-swatch border ${classes}"></button>`;
+      }).join('');
+      colorInput.dataset.ready = 'true';
+    }
+
+    if (tagPicker.dataset.ready !== 'true') {
+      renderIconPicker(tagPicker, {
+        inputAttributes: { id: 'edit-tag-icon' },
+        options: TAG_ICON_OPTIONS.map((option) => ({
+          value: option.key,
+          label: option.label,
+          icon: option.key,
+        })),
+        value: '',
+      });
+      tagPicker.dataset.ready = 'true';
+    }
+
+    updateTagColorSwatches();
+    updateTagIconPreview();
+  }
+
+  function updateTagColorSwatches() {
+    const value = $('#edit-tag-color')?.value || 'neutral';
+    $$('#edit-tag-colors [data-action="edit-tag-color"]').forEach((button) => {
+      const active = button.dataset.color === value;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    updateTagComposerPreview();
+  }
+
+  function updateTagIconPreview() {
+    const picker = $('#edit-tag-icon-picker');
+    if (picker) refreshIconPicker(picker, $('#edit-tag-icon')?.value || '');
+    updateTagComposerPreview();
+  }
+
+  function updateTagComposerPreview() {
+    const host = $('#edit-tag-preview');
+    if (!host) return;
+    const text = ($('#edit-tag-text')?.value || '').trim() || 'tag-name';
+    const color = $('#edit-tag-color')?.value || 'neutral';
+    const icon = $('#edit-tag-icon')?.value || '';
+    host.innerHTML = `<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm border ${tagColorClasses(
+      color
+    )} font-label text-label-sm">${icon ? ICON(icon, 12) : ''}<span>${esc(text)}</span></span>`;
+  }
+
+  function updateEditIconPreview() {
+    const picker = $('#edit-fields [data-picker="section-icon"]');
+    if (!picker) return;
+    const input = picker.querySelector('input[type="hidden"]');
+    refreshIconPicker(picker, input?.value || picker.dataset.iconValue || 'description');
+  }
+
+  function renderEditTags() {
+    const tags = state.edit?.tags || [];
+    const host = $('#edit-tags');
+    host.innerHTML = tags.length
+      ? tags
+          .map(
+            (tag, index) => `<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm border ${tagColorClasses(
+              tag.color
+            )} font-label text-label-sm">
+              ${tag.icon ? ICON(tag.icon, 12) : ''}<span>${esc(tag.text)}</span>
+              <button type="button" data-action="edit-tag-remove" data-index="${index}" aria-label="Remove ${esc(
+                tag.text
+              )} tag"
+                class="inline-flex items-center justify-center w-4 h-4 rounded-sm hover:bg-on-surface/10">${ICON(
+                  'close',
+                  11
+                )}</button>
+            </span>`
+          )
+          .join('')
+      : '<span class="font-body text-body-sm text-on-surface-variant">No tags yet — add one below.</span>';
+  }
+
+  function setEditHeader(icon, title, subtitle, saveLabel) {
+    $('#edit-modal-icon').textContent = icon;
+    $('#edit-modal-title').textContent = title;
+    $('#edit-modal-subtitle').textContent = subtitle;
+    setEditSaveLabel(saveLabel);
+  }
+
+  function setEditSaveLabel(label) {
+    const button = $('#edit-modal [data-action="save-edit"] span:last-child');
+    if (button) button.textContent = label;
+  }
+
+  function showEditModal() {
+    ensureTagPickers();
+    const tagText = $('#edit-tag-text');
+    if (tagText) tagText.value = '';
+    const tagColor = $('#edit-tag-color');
+    if (tagColor) tagColor.value = 'neutral';
+    const tagIcon = $('#edit-tag-icon');
+    if (tagIcon) tagIcon.value = '';
+    updateTagColorSwatches();
+    updateTagIconPreview();
+    updateTagComposerPreview();
+    const modal = $('#edit-modal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    const firstInput = $('#edit-fields [data-edit-field]');
+    if (firstInput) {
+      firstInput.focus({ preventScroll: true });
+      if (firstInput.select) firstInput.select();
+    }
+  }
+
+  function openEditRow(rowId) {
+    const tab = activeTab();
+    if (tab.type !== 'smart') return;
+    const section = tab.sections.find((entry) => (entry.rows || []).some((row) => row.id === rowId));
+    if (!section) return;
+    const row = section.rows.find((entry) => entry.id === rowId);
+    if (!row) return;
+
+    state.edit = { type: 'row', sectionId: section.id, rowId, tags: normalizeTags(row.tags) };
+    setEditHeader('edit', 'Edit item', `${section.title} · ${row.type}`, 'Save changes');
+    renderEditFields(rowEditFields(row));
+    renderEditTags();
+    $('#edit-tag-text').value = '';
+    showEditModal();
+  }
+
+  function openEditSection(sectionId, mode = 'edit') {
+    const tab = activeTab();
+    if (tab.type !== 'smart') return;
+    const section = tab.sections.find((entry) => entry.id === sectionId);
+    if (!section) return;
+
+    state.edit = { type: 'section', sectionId, tags: normalizeTags(section.tags) };
+    setEditHeader(
+      mode === 'settings' ? 'settings' : 'edit',
+      mode === 'settings' ? 'Section settings' : 'Edit section',
+      mode === 'settings'
+        ? 'Behaviour, icon, layout and tags'
+        : 'Title, behaviour, icon, layout and tags',
+      'Save changes'
+    );
+    renderEditFields(sectionEditFields(section));
+    updateEditIconPreview();
+    renderEditTags();
+    $('#edit-tag-text').value = '';
+    showEditModal();
+  }
+
+  function openNewSection() {
+    const tab = activeTab();
+    if (tab.type !== 'smart') return;
+
+    state.edit = { type: 'section-new', tags: [] };
+    setEditHeader('add', 'New section', 'Choose a title, behaviour and tags', 'Create section');
+    renderEditFields(
+      sectionEditFields({ title: 'New section', kind: 'note', icon: 'description', headingSize: 'sm', outlineLabel: '' })
+    );
+    updateEditIconPreview();
+    renderEditTags();
+    $('#edit-tag-text').value = '';
+    showEditModal();
+  }
+
+  function openNewRow(sectionId) {
+    const tab = activeTab();
+    if (tab.type !== 'smart') return;
+    const section = tab.sections.find((entry) => entry.id === sectionId);
+    if (!section) return;
+    const rowType = ROW_TYPE_BY_SECTION[section.kind] || 'note';
+    const template = newRowTemplate(rowType);
+
+    state.edit = { type: 'row-new', sectionId, rowType, tags: [] };
+    setEditHeader('add', 'New item', `${section.title} · ${rowType}`, 'Add item');
+    renderEditFields(rowEditFields(template));
+    renderEditTags();
+    $('#edit-tag-text').value = '';
+    showEditModal();
+  }
+
+  function closeEditModal() {
+    closeIconPickerMenus();
+    const modal = $('#edit-modal');
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+    state.edit = null;
+  }
+
+  function addEditTag() {
+    if (!state.edit) return;
+    const input = $('#edit-tag-text');
+    const text = (input.value || '').trim();
+    if (!text) {
+      showToast('Enter a tag name first');
+      input.focus();
+      return;
+    }
+    if (state.edit.tags.some((tag) => tag.text.toLowerCase() === text.toLowerCase())) {
+      showToast('That tag is already on this item');
+      input.select();
+      return;
+    }
+    state.edit.tags.push({
+      text,
+      color: $('#edit-tag-color')?.value || 'neutral',
+      icon: $('#edit-tag-icon')?.value || '',
+    });
+    input.value = '';
+    input.focus();
+    renderEditTags();
+    updateTagComposerPreview();
+  }
+
+  function removeEditTag(index) {
+    if (!state.edit) return;
+    state.edit.tags.splice(Number(index), 1);
+    renderEditTags();
+  }
+
+  function saveEdit() {
+    const edit = state.edit;
+    if (!edit) return;
+    const tab = activeTab();
+    if (tab.type !== 'smart') return;
+
+    // If the tag name field still has text, treat it as an intent to add the tag.
+    if (($('#edit-tag-text')?.value || '').trim()) addEditTag();
+
+    const values = {};
+    $$('#edit-fields [data-edit-field]').forEach((input) => {
+      values[input.dataset.editField] =
+        input.type === 'checkbox' ? input.checked : String(input.value || '').trim();
+    });
+    const requestedKind = SECTION_BEHAVIOURS.some((behaviour) => behaviour.kind === values.kind)
+      ? values.kind
+      : null;
+
+    if (edit.type === 'section-new') {
+      if (!values.title) {
+        showToast('Section title cannot be empty');
+        return;
+      }
+      const kind = requestedKind || 'note';
+      const section = {
+        id: D.uid('sec'),
+        kind,
+        title: values.title,
+        outlineLabel: values.outlineLabel || '',
+        icon: values.icon || defaultIconForKind(kind),
+        headingSize: values.headingSize || 'sm',
+        meta: D.metaForKind(kind, 0),
+        badge: null,
+        tags: normalizeTags(edit.tags),
+        controls: controlsForKind(kind),
+        rows: [],
+        requests: [],
+        activeRequestId: '',
+        api: null,
+      };
+      if (kind === 'api') {
+        section.api = { method: 'GET', url: '', headers: [] };
+        apiRequests(section);
+      }
+      tab.sections.push(section);
+      state.workspace.view = 'smart';
+      closeEditModal();
+      markDirty();
+      render();
+      const sectionEl = document.getElementById(`sec-${section.id}`);
+      if (sectionEl) sectionEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      showToast(`Added section: ${section.title}`);
+      return;
+    }
+
+    if (edit.type === 'row-new') {
+      const requiredKey = REQUIRED_ROW_FIELD[edit.rowType];
+      if (requiredKey && !values[requiredKey]) {
+        showToast('Fill in the main field before saving');
+        return;
+      }
+      const section = tab.sections.find((entry) => entry.id === edit.sectionId);
+      if (!section) return;
+      if (!Array.isArray(section.rows)) section.rows = [];
+      section.rows.push({ id: D.uid('row'), type: edit.rowType, tags: normalizeTags(edit.tags), ...values });
+      refreshSectionMeta(section);
+      closeEditModal();
+      markDirty();
+      render();
+      showToast('Item added');
+      return;
+    }
+
+    const section = tab.sections.find((entry) => entry.id === edit.sectionId);
+    if (!section) return;
+
+    if (edit.type === 'section') {
+      if (!values.title) {
+        showToast('Section title cannot be empty');
+        return;
+      }
+      const previousTitle = section.title;
+      const previousIcon = section.icon || '';
+      const previousKind = section.kind;
+      const nextKind = requestedKind || section.kind;
+      const iconChangedInDialog = Boolean(values.icon) && values.icon !== previousIcon;
+
+      if (nextKind !== previousKind) applySectionBehaviour(section, nextKind);
+
+      section.title = values.title;
+      section.headingSize = values.headingSize || section.headingSize || 'sm';
+      if (iconChangedInDialog) section.icon = values.icon;
+      else if (!section.icon) section.icon = defaultIconForKind(section.kind);
+
+      const outlineLabel = values.outlineLabel || '';
+      section.outlineLabel =
+        outlineLabel && outlineLabel.toLowerCase() === previousTitle.toLowerCase() ? values.title : outlineLabel;
+      section.tags = normalizeTags(edit.tags);
+    } else {
+      const row = (section.rows || []).find((entry) => entry.id === edit.rowId);
+      if (!row) {
+        closeEditModal();
+        return;
+      }
+      Object.assign(row, values);
+      row.tags = normalizeTags(edit.tags);
+    }
+
+    refreshSectionMeta(section);
+    closeEditModal();
+    markDirty();
+    render();
+    showToast(edit.type === 'section' ? 'Section updated' : 'Item updated');
+  }
+
+  function duplicateRow(rowId) {
+    const tab = activeTab();
+    if (tab.type !== 'smart') return;
+    const section = tab.sections.find((entry) => (entry.rows || []).some((row) => row.id === rowId));
+    if (!section) return;
+    const index = section.rows.findIndex((row) => row.id === rowId);
+    if (index === -1) return;
+    const copy = D.clone(section.rows[index]);
+    copy.id = D.uid('row');
+    copy.tags = normalizeTags(copy.tags);
+    section.rows.splice(index + 1, 0, copy);
+    refreshSectionMeta(section);
+    markDirty();
+    render();
+    showToast('Item duplicated');
+  }
+
+  function duplicateSectionById(sectionId) {
+    const tab = activeTab();
+    if (tab.type !== 'smart') return;
+    const index = tab.sections.findIndex((entry) => entry.id === sectionId);
+    if (index === -1) return;
+    const source = tab.sections[index];
+    const copy = D.clone(source);
+    copy.id = D.uid('sec');
+    copy.title = `${source.title} copy`;
+    copy.tags = normalizeTags(copy.tags);
+    copy.rows = (copy.rows || []).map((row) => ({
+      ...row,
+      id: D.uid('row'),
+      tags: normalizeTags(row.tags),
+    }));
+    if (copy.api) {
+      copy.api = { ...copy.api, headers: (copy.api.headers || []).map((header) => ({ ...header })) };
+    }
+    if (Array.isArray(copy.requests)) {
+      copy.requests = copy.requests.map((request) => ({
+        ...request,
+        id: D.uid('api'),
+        headers: (request.headers || []).map((header) => ({ ...header })),
+      }));
+      copy.activeRequestId = copy.requests[0]?.id || '';
+    }
+    tab.sections.splice(index + 1, 0, copy);
+    markDirty();
+    render();
+    showToast(`Duplicated section: ${source.title}`);
+  }
+
   function deleteRow(rowId) {
     const tab = activeTab();
     if (tab.type !== 'smart') return;
@@ -2040,9 +3419,7 @@
 
     withConfirm('Delete item?', `Remove “${rowLabel(row)}” from ${section.title}?`, () => {
       section.rows = section.rows.filter((entry) => entry.id !== rowId);
-      if (['credential', 'link', 'env', 'snippet'].includes(section.kind)) {
-        section.meta = D.metaForKind(section.kind, D.sectionTokenCount(section));
-      }
+      refreshSectionMeta(section);
       markDirty();
       render();
       showToast('Item deleted');
@@ -2140,9 +3517,9 @@
     state.workspace.activeTabId = tabId;
     state.ui.filter = 'all';
     state.ui.envFilter = 'all';
-    state.ui.snippetTag = 'all';
+    state.ui.snippetTags = {};
     state.ui.libLang = 'all';
-    state.ui.envFormOpen = false;
+    state.ui.envFormSectionId = null;
     state.scrollTop = 0;
     markDirty();
     render({ resetScroll: true });
@@ -2191,11 +3568,20 @@
     modal.classList.remove('flex');
   }
 
-  function addEnvVariable() {
-    const keyInput = $('#new-env-key');
-    const valueInput = $('#new-env-val');
-    const scopeInput = $('#new-env-scope');
+  function addEnvVariable(sectionId) {
+    const tab = activeTab();
+    if (tab.type !== 'smart') return;
+    const target =
+      tab.sections.find((section) => section.id === sectionId && section.controls === 'env') ||
+      tab.sections.find((section) => section.controls === 'env' || section.kind === 'env');
+    if (!target) return;
+
+    const sectionEl = document.getElementById(`sec-${target.id}`);
+    const keyInput = sectionEl ? sectionEl.querySelector('[data-env-new-key]') : null;
+    const valueInput = sectionEl ? sectionEl.querySelector('[data-env-new-val]') : null;
+    const scopeInput = sectionEl ? sectionEl.querySelector('[data-env-new-scope]') : null;
     if (!keyInput || !valueInput) return;
+
     const key = (keyInput.value || '').trim().toUpperCase();
     const value = (valueInput.value || '').trim();
     const scope = scopeInput?.value === 'PROD' ? 'PROD' : 'STAGING';
@@ -2204,29 +3590,12 @@
       return;
     }
 
-    const tab = activeTab();
-    let target = tab.sections.find((section) => section.controls === 'env' || section.kind === 'env');
-    if (!target) {
-      target = {
-        id: D.uid('sec'),
-        kind: 'env',
-        title: 'Environment Variables Manager',
-        icon: 'terminal',
-        headingSize: 'sm',
-        meta: '',
-        badge: null,
-        controls: 'env',
-        rows: [],
-      };
-      tab.sections.push(target);
-    }
-
     target.rows.push({ id: D.uid('row'), type: 'env', key, value, scope });
     target.meta = D.metaForKind('env', target.rows.length);
-    state.ui.envFormOpen = false;
+    state.ui.envFormSectionId = null;
     markDirty();
     render();
-    showToast(`Added variable ${key}`);
+    showToast(`Added variable ${key} to ${target.title}`);
   }
 
   function rebuildRawView() {
@@ -2312,6 +3681,93 @@
       case 'delete-section':
         deleteSectionById(target.dataset.sectionId);
         break;
+      case 'edit-row':
+        openEditRow(target.dataset.rowId);
+        break;
+      case 'edit-section':
+        openEditSection(target.dataset.sectionId);
+        break;
+      case 'section-settings':
+        openEditSection(target.dataset.sectionId, 'settings');
+        break;
+      case 'new-section':
+        openNewSection();
+        break;
+      case 'add-row':
+        openNewRow(target.dataset.sectionId);
+        break;
+      case 'duplicate-row':
+        duplicateRow(target.dataset.rowId);
+        break;
+      case 'duplicate-section':
+        duplicateSectionById(target.dataset.sectionId);
+        break;
+      case 'close-edit':
+        closeEditModal();
+        break;
+      case 'save-edit':
+        saveEdit();
+        break;
+      case 'edit-tag-add':
+        addEditTag();
+        break;
+      case 'edit-tag-remove':
+        removeEditTag(target.dataset.index);
+        break;
+      case 'edit-tag-color':
+        $('#edit-tag-color').value = target.dataset.color || 'neutral';
+        updateTagColorSwatches();
+        break;
+      case 'icon-picker-toggle': {
+        const picker = target.closest('.icon-picker');
+        if (!picker) break;
+        const menu = picker.querySelector('[data-icon-picker-menu]');
+        if (menu && !menu.classList.contains('hidden')) {
+          closeIconPickerMenus();
+          break;
+        }
+        openIconPickerMenu(picker);
+        break;
+      }
+      case 'icon-picker-choose': {
+        const picker = target.closest('.icon-picker');
+        if (!picker) break;
+        const input = picker.querySelector('input[type="hidden"]');
+        const value = target.dataset.value || '';
+        if (input) input.value = value;
+        refreshIconPicker(picker, value);
+        closeIconPickerMenus();
+        if (picker.dataset.picker === 'tag-icon') updateTagComposerPreview();
+        break;
+      }
+      case 'edit-choice': {
+        const key = target.dataset.choiceField;
+        const input = $(`#edit-fields input[data-edit-field="${key}"]`);
+        if (!input) break;
+        const previousChoice = input.value;
+        const nextChoice = target.dataset.choiceValue;
+        input.value = nextChoice;
+        $$(`#edit-fields [data-choice-field="${key}"]`).forEach((button) => {
+          const active = button.dataset.choiceValue === nextChoice;
+          button.classList.toggle('is-active', active);
+          button.setAttribute('aria-pressed', String(active));
+        });
+        if (key === 'kind') {
+          const iconSelect = $('#edit-fields [data-edit-field="icon"]');
+          const storedKind =
+            state.edit?.type === 'section' ? findSection(state.edit.sectionId)?.kind || 'note' : 'note';
+          if (
+            iconSelect &&
+            (!iconSelect.value ||
+              iconSelect.value === defaultIconForKind(previousChoice) ||
+              iconSelect.value === defaultIconForKind(storedKind))
+          ) {
+            iconSelect.value = defaultIconForKind(nextChoice);
+            updateEditIconPreview();
+          }
+        }
+        break;
+      }
       case 'open-settings':
         openSettings();
         break;
@@ -2454,21 +3910,26 @@
         state.ui.envFilter = target.dataset.envFilter || 'all';
         render();
         break;
-      case 'snippet-tag':
-        state.ui.snippetTag = target.dataset.snippetTag || 'all';
+      case 'snippet-tag': {
+        const sectionId = target.dataset.sectionId;
+        state.ui.snippetTags[sectionId] = target.dataset.snippetTag || 'all';
         render();
         break;
+      }
       case 'lib-lang':
         state.ui.libLang = target.dataset.libLang || 'all';
         render();
         break;
-      case 'env-add-toggle':
-        state.ui.envFormOpen = !state.ui.envFormOpen;
+      case 'env-add-toggle': {
+        const sectionId = target.dataset.sectionId;
+        const isOpen = state.ui.envFormSectionId === sectionId;
+        state.ui.envFormSectionId = isOpen ? null : sectionId;
+        if (!isOpen) state.pendingFocus = '[data-env-new-key]';
         render();
-        if (state.ui.envFormOpen) state.pendingFocus = '#new-env-key';
         break;
+      }
       case 'env-save':
-        addEnvVariable();
+        addEnvVariable(target.dataset.sectionId);
         break;
       case 'env-export':
         openEnvExportModal();
@@ -2512,11 +3973,23 @@
         if (section) sendApiRequest(section);
         break;
       }
+      case 'api-add':
+        addApiRequest(target.dataset.sectionId);
+        break;
+      case 'api-select':
+        selectApiRequest(target.dataset.sectionId, target.dataset.requestId);
+        break;
+      case 'api-remove':
+        removeApiRequest(target.dataset.sectionId, target.dataset.requestId);
+        break;
       case 'api-add-header': {
         const section = findSection(target.dataset.sectionId);
         if (!section) break;
-        section.api.headers.push({ key: '', value: '' });
-        state.pendingFocus = `[data-api-header-index="${section.api.headers.length - 1}"][data-api-header-field="key"]`;
+        const request = activeApiRequest(section);
+        if (!Array.isArray(request.headers)) request.headers = [];
+        readApiInputs(section);
+        request.headers.push({ key: '', value: '' });
+        state.pendingFocus = `[data-api-header-index="${request.headers.length - 1}"][data-api-header-field="key"]`;
         markDirty();
         render();
         break;
@@ -2524,7 +3997,9 @@
       case 'api-del-header': {
         const section = findSection(target.dataset.sectionId);
         if (!section) break;
-        section.api.headers.splice(Number(target.dataset.index), 1);
+        const request = activeApiRequest(section);
+        readApiInputs(section);
+        request.headers.splice(Number(target.dataset.index), 1);
         markDirty();
         render();
         break;
@@ -2532,14 +4007,15 @@
       case 'api-copy-curl': {
         const section = findSection(target.dataset.sectionId);
         if (!section) break;
-        readApiInputs(section);
-        copyText(buildCurl(section), 'API cURL command');
+        const request = readApiInputs(section) || activeApiRequest(section);
+        copyText(buildCurl(request), 'API cURL command');
         break;
       }
       case 'api-copy-json': {
         const section = findSection(target.dataset.sectionId);
         if (!section) break;
-        const runtime = state.apiRuntime.get(section.id);
+        const request = activeApiRequest(section);
+        const runtime = state.apiRuntime.get(request.id);
         let text = runtime?.rawBody;
         if (!text) {
           const sectionEl = document.getElementById(`sec-${section.id}`);
@@ -2599,6 +4075,11 @@
   function onInput(event) {
     const target = event.target;
 
+    if (target.id === 'edit-tag-text') {
+      updateTagComposerPreview();
+      return;
+    }
+
     if (target.id === 'global-search') {
       state.ui.search = target.value;
       if (state.workspace.view === 'raw') {
@@ -2626,10 +4107,13 @@
     if (target.matches('[data-api-header-index]')) {
       const section = findSection(target.closest('.smart-block')?.dataset.sectionId);
       if (!section) return;
+      const panel = target.closest('[data-api-request-panel]');
+      const request =
+        apiRequests(section).find((entry) => entry.id === panel?.dataset.apiRequestPanel) || activeApiRequest(section);
       const index = Number(target.dataset.apiHeaderIndex);
       const field = target.dataset.apiHeaderField;
-      if (section.api.headers[index] && (field === 'key' || field === 'value')) {
-        section.api.headers[index][field] = target.value;
+      if (request.headers[index] && (field === 'key' || field === 'value')) {
+        request.headers[index][field] = target.value;
         markDirty();
       }
       return;
@@ -2652,11 +4136,20 @@
     }
 
     if (event.key === 'Escape') {
+      if (closeIconPickerMenus()) return;
       closeNewNoteModal();
       closeEnvExportModal();
       closeTabMenu();
       closeRenameModal();
+      closeEditModal();
       closeConfirm();
+      return;
+    }
+
+    const editModal = $('#edit-modal');
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && editModal && !editModal.classList.contains('hidden')) {
+      event.preventDefault();
+      saveEdit();
       return;
     }
 
@@ -2667,9 +4160,14 @@
       return;
     }
 
-    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && $('#new-env-val') === document.activeElement) {
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      event.key === 'Enter' &&
+      document.activeElement?.matches('[data-env-new-val]')
+    ) {
       event.preventDefault();
-      addEnvVariable();
+      const sectionId = document.activeElement.closest('.smart-block')?.dataset.sectionId;
+      addEnvVariable(sectionId);
       return;
     }
 
@@ -2753,6 +4251,30 @@
       if (event.target === confirmModal) closeConfirm();
     });
 
+    const editModal = $('#edit-modal');
+    editModal.addEventListener('mousedown', (event) => {
+      if (event.target === editModal) closeEditModal();
+    });
+    $('#edit-tag-text').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        addEditTag();
+      }
+    });
+
+    document.addEventListener('dblclick', (event) => {
+      if (event.target.closest('button, a, input, select, textarea')) return;
+      const editable = event.target.closest('.edit-on-dblclick');
+      if (!editable) return;
+      const rowEl = editable.closest('.row-item');
+      if (rowEl) {
+        openEditRow(rowEl.dataset.rowId);
+        return;
+      }
+      const sectionEl = editable.closest('.smart-block');
+      if (sectionEl) openEditSection(sectionEl.dataset.sectionId);
+    });
+
     document.addEventListener('contextmenu', (event) => {
       const tab = event.target.closest('#tab-list [data-tab-id]');
       if (!tab) return;
@@ -2762,7 +4284,15 @@
 
     document.addEventListener('mousedown', (event) => {
       if (!event.target.closest('#tab-menu')) closeTabMenu();
+      if (!event.target.closest('.icon-picker')) closeIconPickerMenus();
     });
+
+    const editModalBody = $('#edit-modal-body');
+    if (editModalBody) {
+      editModalBody.addEventListener('scroll', () => {
+        $$('.icon-picker').forEach((picker) => positionIconPickerMenu(picker));
+      });
+    }
 
     const editorScroll = $('#editor-scroll');
     editorScroll.addEventListener('scroll', () => {

@@ -40,11 +40,24 @@ _Settings page — save folder, behaviour toggles, update status and version inf
 ### Workspace
 
 - **Tabbed notes** with a project outline, workspace file list and status bar.
+- **Drag tabs** in the header to arrange their order; drag sections or individual items (including
+  moving items between sections) to reorganise a note.
 - **Tab actions** on right-click: Close, Close others, Close to the right, Duplicate, Rename,
   Export note and Delete note (with confirmation). A hover ✕ is available on every tab.
 - **New smart note** — paste raw Notepad++ text and it is parsed into sections and rows.
 - **Raw notepad mode** — edit the underlying text; “Rebuild smart view” re-parses it.
-- **Drag to reorder** sections; the outline follows the new order.
+- **Inline editing** — every item has edit and duplicate buttons (or double-click its text), so
+  commands, links, credentials, env vars, snippets and notes can be changed without leaving the
+  smart editor. Section titles, icons and heading sizes are editable the same way.
+- **New section** — create a section from the subtoolbar, choose its behaviour (notes, commands,
+  links, credentials, env & SSH, code snippets or API tester) and add items with the section's
+  `+` button.
+- **Section settings** — the gear on every section header changes its behaviour, icon, heading
+  size and tags; switching behaviour swaps in the matching UI (env manager, snippet filters, API
+  tester, …) while keeping the existing rows.
+- **Colour + icon tags** — attach tags with a colour and a Material icon to items and sections to
+  scan them faster; tags are searchable and snippets can be filtered by tag. Section-icon and
+  tag-icon pickers render the actual icons in the dropdown, with a live tag preview.
 
 ### Smart tokens
 
@@ -55,8 +68,11 @@ _Settings page — save folder, behaviour toggles, update status and version inf
 | Commands / SSH | Copy the command, delete with confirm |
 | Environment variables | Add, filter STAGING/PROD, reveal, copy, export `.env`, delete |
 | Code snippets | Tag filters, syntax highlighting, copy, delete |
-| API tester | Choose method, edit headers, send requests, inspect status/latency/size/JSON |
+| API tester | Add multiple API requests per section, switch request chips, edit headers, send requests, inspect each request's status/latency/size/JSON, copy cURL/JSON |
 | Notes / checklist | Check off QA items, copy text, delete |
+
+All tokens can be edited inline, duplicated and dragged into another section; each can carry
+colour-coded tags with an icon.
 
 - **Search** (`Ctrl+K`) filters rows live; chips filter by token type and environment.
 - **Copy** uses the native clipboard and shows a toast; password values stay masked until revealed.
@@ -130,8 +146,8 @@ Other scripts:
 - `Ctrl+K` focuses the global search; matching rows stay visible and empty sections hide.
 - Filter chips: All, Credentials, Links, Commands, Env & SSH, Snippets, API.
 - Env rows can be filtered by STAGING/PROD; snippets by tag; the library by language.
-- Hover a row or section header for its trash button. Delete prompts unless you turn
-  “Confirm before deleting” off in Settings.
+- Every row exposes edit, duplicate, drag and delete actions; section headers add settings and
+  duplicate. Delete prompts unless you turn “Confirm before deleting” off in Settings.
 
 ### Environment variables and exports
 
@@ -141,13 +157,27 @@ Other scripts:
   it through a native dialog using Settings → Default save folder.
 - **Export note** (tab menu or `Ctrl+Shift+S`) saves Markdown/text for the current tab.
 
+### Sections, items and tags
+
+- **New section** in the subtoolbar creates a section and lets you pick its behaviour, icon and
+  tags. Use the section's `+` button to add an item (or `+ Add variable` / `+ Add API` for the
+  env manager and API tester).
+- **Section settings** (gear on the section header) changes the behaviour preset — notes,
+  commands, links, credentials, env & SSH, code snippets or API tester — plus icon, heading size
+  and tags. The matching controls appear immediately and existing rows are kept.
+- **Edit** (pencil) opens a type-aware inline editor, **Duplicate** clones the item/section, and
+  the drag handle moves items within or between sections.
+
 ### API tester
 
+- Each API section can hold several requests; use **+ Add API** to create one and the request
+  chips to switch. Every request keeps its own method, URL, headers and last response.
 - Enter method, URL and headers, then **Send**. Requests execute in the Electron main process, so
   there is no browser CORS restriction.
 - Responses show status, latency, size and pretty-printed JSON (Copy JSON is available).
 - Requests time out after 20 s and response bodies are capped at 1 MB.
-- **Copy cURL** builds a ready-to-run command from the current form.
+- **Copy cURL** builds a ready-to-run command from the active request; the ✕ on a request chip
+  removes it (at least one request is always kept).
 
 ### Settings (`Ctrl+,`)
 

@@ -185,59 +185,89 @@
       aria-modal="true"
       aria-labelledby="smart-paste-title"
     >
-      <div class="modal-enter w-full max-w-lg bg-surface-container-lowest border border-outline-variant rounded-lg shadow-xl p-gutter-xl flex flex-col gap-gutter-md">
-        <div class="flex items-center justify-between">
-          <h2 id="smart-paste-title" class="font-headline text-headline-md text-on-surface">New Smart Note</h2>
+      <div
+        class="modal-enter w-full max-w-xl max-h-[92vh] overflow-hidden bg-surface-container-lowest border border-outline-variant rounded-xl shadow-2xl flex flex-col"
+      >
+        <div
+          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-outline-variant bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
+        >
+          <span
+            class="material-symbols-outlined w-11 h-11 rounded-lg bg-primary text-on-primary text-[22px] shadow-sm inline-flex items-center justify-center shrink-0"
+            aria-hidden="true"
+            >description</span
+          >
+          <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+            <h2 id="smart-paste-title" class="font-headline text-headline-md text-on-surface">New smart note</h2>
+            <p class="font-body text-body-sm text-on-surface-variant">
+              Paste raw notes and DevPad++ parses links, credentials, commands and env vars.
+            </p>
+          </div>
           <button
             type="button"
             data-action="close-new-note"
             aria-label="Close modal"
-            class="inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container"
+            class="inline-flex items-center justify-center w-8 h-8 rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
           </button>
         </div>
-        <div class="flex flex-col gap-gutter-xs">
-          <label for="new-tab-title" class="font-label text-label-sm text-on-surface-variant">Tab filename</label>
-          <input
-            id="new-tab-title"
-            type="text"
-            value="qa-sprint-14.md"
-            autocomplete="off"
-            spellcheck="false"
-            class="w-full px-gutter-md py-gutter-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
-          />
-        </div>
-        <div class="flex flex-col gap-gutter-xs">
-          <label for="smart-paste-input" class="font-label text-label-sm text-on-surface-variant"
-            >Paste raw Notepad++ notes (URLs, commands, emails, passwords)</label
-          >
-          <textarea
-            id="smart-paste-input"
-            rows="6"
-            spellcheck="false"
-            class="w-full p-gutter-md rounded bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary resize-y"
-          >make migrate
+
+        <div class="flex-1 min-h-0 overflow-y-auto px-gutter-xl py-gutter-lg flex flex-col gap-gutter-md">
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Tab filename</span>
+            <input
+              id="new-tab-title"
+              type="text"
+              value="qa-sprint-14.md"
+              autocomplete="off"
+              spellcheck="false"
+              class="w-full px-gutter-md py-2 rounded-md bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+            />
+          </label>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider"
+              >Raw Notepad++ content</span
+            >
+            <span class="font-body text-label-sm text-on-surface-variant"
+              >URLs, commands, emails + passwords, KEY=value pairs and ## headings become sections.</span
+            >
+            <textarea
+              id="smart-paste-input"
+              rows="7"
+              spellcheck="false"
+              class="w-full p-gutter-md rounded-md bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary resize-y"
+            >make migrate
 https://api.example.com/admin
 qa@example.com
 Password - Password123!</textarea
-          >
+            >
+          </label>
         </div>
-        <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
-          <button
-            type="button"
-            data-action="close-new-note"
-            class="px-gutter-md py-gutter-sm rounded bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            data-action="create-note"
-            class="px-gutter-md py-gutter-sm rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container"
-          >
-            Parse &amp; Create Tab
-          </button>
+
+        <div
+          class="flex flex-wrap items-center justify-between gap-gutter-md px-gutter-xl py-gutter-md border-t border-outline-variant bg-surface-container-low shrink-0"
+        >
+          <span class="inline-flex items-center gap-gutter-xs font-body text-label-sm text-on-surface-variant">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">info</span>
+            <span>Ctrl+Enter creates the tab</span>
+          </span>
+          <div class="flex items-center gap-gutter-sm">
+            <button
+              type="button"
+              data-action="close-new-note"
+              class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-action="create-note"
+              class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-md bg-primary text-on-primary font-label text-label-lg shadow-sm hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
+            >
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+              <span>Parse &amp; create tab</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -250,35 +280,53 @@ Password - Password123!</textarea
       aria-modal="true"
       aria-labelledby="env-export-title"
     >
-      <div class="modal-enter w-full max-w-lg bg-surface-container-lowest border border-outline-variant rounded-lg shadow-xl p-gutter-xl flex flex-col gap-gutter-md">
-        <div class="flex items-center justify-between">
-          <h2 id="env-export-title" class="font-headline text-headline-md text-on-surface">Export .env</h2>
+      <div
+        class="modal-enter w-full max-w-lg overflow-hidden bg-surface-container-lowest border border-outline-variant rounded-xl shadow-2xl flex flex-col"
+      >
+        <div
+          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-outline-variant bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
+        >
+          <span
+            class="material-symbols-outlined w-11 h-11 rounded-lg bg-primary text-on-primary text-[22px] shadow-sm inline-flex items-center justify-center shrink-0"
+            aria-hidden="true"
+            >output</span
+          >
+          <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+            <h2 id="env-export-title" class="font-headline text-headline-md text-on-surface">Export .env</h2>
+            <p class="font-body text-body-sm text-on-surface-variant">
+              Generated from the active environment filter. Copy it or save it to disk.
+            </p>
+          </div>
           <button
             type="button"
             data-action="close-env-export"
             aria-label="Close .env export"
-            class="inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container"
+            class="inline-flex items-center justify-center w-8 h-8 rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
           </button>
         </div>
-        <div class="flex flex-col gap-gutter-xs">
-          <label for="env-export-preview" class="font-label text-label-sm text-on-surface-variant"
-            >Generated .env output (filtered by active environment)</label
-          >
-          <textarea
-            id="env-export-preview"
-            rows="6"
-            readonly
-            spellcheck="false"
-            class="w-full p-gutter-md rounded bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary resize-y"
-          ></textarea>
+        <div class="px-gutter-xl py-gutter-lg">
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider"
+              >Generated .env output</span
+            >
+            <textarea
+              id="env-export-preview"
+              rows="7"
+              readonly
+              spellcheck="false"
+              class="w-full p-gutter-md rounded-md bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary resize-y"
+            ></textarea>
+          </label>
         </div>
-        <div class="flex flex-wrap items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <div
+          class="flex flex-wrap items-center justify-end gap-gutter-sm px-gutter-xl py-gutter-md border-t border-outline-variant bg-surface-container-low shrink-0"
+        >
           <button
             type="button"
             data-action="env-save-file"
-            class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
+            class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
           >
             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>
             <span>Save file…</span>
@@ -286,7 +334,7 @@ Password - Password123!</textarea
           <button
             type="button"
             data-action="env-copy-export"
-            class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container"
+            class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-md bg-primary text-on-primary font-label text-label-lg shadow-sm hover:bg-on-primary-container"
           >
             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">content_copy</span>
             <span>Copy .env</span>
@@ -311,43 +359,172 @@ Password - Password123!</textarea
       aria-modal="true"
       aria-labelledby="rename-title"
     >
-      <div class="modal-enter w-full max-w-md bg-surface-container-lowest border border-outline-variant rounded-lg shadow-xl p-gutter-xl flex flex-col gap-gutter-md">
-        <div class="flex items-center justify-between">
-          <h2 id="rename-title" class="font-headline text-headline-md text-on-surface">Rename note</h2>
+      <div
+        class="modal-enter w-full max-w-md overflow-hidden bg-surface-container-lowest border border-outline-variant rounded-xl shadow-2xl flex flex-col"
+      >
+        <div
+          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-outline-variant bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
+        >
+          <span
+            class="material-symbols-outlined w-11 h-11 rounded-lg bg-primary text-on-primary text-[22px] shadow-sm inline-flex items-center justify-center shrink-0"
+            aria-hidden="true"
+            >edit</span
+          >
+          <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+            <h2 id="rename-title" class="font-headline text-headline-md text-on-surface">Rename note</h2>
+            <p class="font-body text-body-sm text-on-surface-variant">Update the filename shown in the tab and workspace.</p>
+          </div>
           <button
             type="button"
             data-action="close-rename"
             aria-label="Close rename dialog"
-            class="inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container"
+            class="inline-flex items-center justify-center w-8 h-8 rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
           </button>
         </div>
-        <div class="flex flex-col gap-gutter-xs">
-          <label for="rename-input" class="font-label text-label-sm text-on-surface-variant">Note name</label>
-          <input
-            id="rename-input"
-            type="text"
-            autocomplete="off"
-            spellcheck="false"
-            class="w-full px-gutter-md py-gutter-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
-          />
+        <div class="px-gutter-xl py-gutter-lg">
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Note name</span>
+            <input
+              id="rename-input"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              class="w-full px-gutter-md py-2 rounded-md bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+            />
+          </label>
         </div>
-        <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <div
+          class="flex items-center justify-end gap-gutter-sm px-gutter-xl py-gutter-md border-t border-outline-variant bg-surface-container-low shrink-0"
+        >
           <button
             type="button"
             data-action="close-rename"
-            class="px-gutter-md py-gutter-sm rounded bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
+            class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
           >
             Cancel
           </button>
           <button
             type="button"
             data-action="save-rename"
-            class="px-gutter-md py-gutter-sm rounded bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container"
+            class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-md bg-primary text-on-primary font-label text-label-lg shadow-sm hover:bg-on-primary-container"
           >
-            Save
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span>
+            <span>Save name</span>
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Edit item / section modal -->
+    <div
+      id="edit-modal"
+      class="fixed inset-0 z-[68] hidden items-center justify-center modal-backdrop p-gutter-lg"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-modal-title"
+    >
+      <div
+        class="modal-enter w-full max-w-4xl max-h-[92vh] overflow-hidden bg-surface-container-lowest border border-outline-variant rounded-xl shadow-2xl flex flex-col"
+      >
+        <div
+          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-outline-variant bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
+        >
+          <span
+            id="edit-modal-icon"
+            class="material-symbols-outlined w-11 h-11 rounded-lg bg-primary text-on-primary text-[22px] shadow-sm inline-flex items-center justify-center shrink-0"
+            aria-hidden="true"
+            >edit</span
+          >
+          <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+            <h2 id="edit-modal-title" class="font-headline text-headline-md text-on-surface">Edit item</h2>
+            <p id="edit-modal-subtitle" class="font-body text-body-sm text-on-surface-variant"></p>
+          </div>
+          <button
+            type="button"
+            data-action="close-edit"
+            aria-label="Close edit dialog"
+            class="inline-flex items-center justify-center w-8 h-8 rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto px-gutter-xl py-gutter-lg grid grid-cols-1 lg:grid-cols-[minmax(0,_1fr)_320px] gap-gutter-lg items-start" id="edit-modal-body">
+          <div id="edit-fields" class="flex flex-col gap-gutter-md"></div>
+
+          <section class="rounded-lg border border-outline-variant bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm lg:sticky lg:top-0">
+            <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-[17px] text-primary" aria-hidden="true">tag</span>
+                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Tags</span>
+              </div>
+              <span class="font-body text-label-sm text-on-surface-variant">Colour + icon labels for faster scanning</span>
+            </div>
+            <div id="edit-tags" class="flex flex-wrap items-center gap-gutter-xs min-h-[26px]"></div>
+            <div class="rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-sm flex flex-col gap-gutter-sm">
+              <div class="flex flex-wrap items-center gap-gutter-xs">
+                <label for="edit-tag-text" class="sr-only">Tag name</label>
+                <input
+                  id="edit-tag-text"
+                  type="text"
+                  placeholder="Tag name, e.g. billing"
+                  autocomplete="off"
+                  spellcheck="false"
+                  class="flex-1 min-w-[170px] px-gutter-md py-1.5 rounded-md bg-surface-container-low border border-outline-variant font-body text-body-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+                />
+                <button
+                  type="button"
+                  data-action="edit-tag-add"
+                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-md py-1.5 rounded-md font-label text-label-sm hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">add</span><span>Add tag</span>
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-gutter-lg">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="font-label text-label-sm text-on-surface-variant">Colour</span>
+                  <input id="edit-tag-color" type="hidden" value="neutral" />
+                  <div id="edit-tag-colors" role="group" aria-label="Tag colour" class="flex items-center gap-1.5"></div>
+                </div>
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="font-label text-label-sm text-on-surface-variant">Icon</span>
+                  <div id="edit-tag-icon-picker" class="icon-picker" data-picker="tag-icon"></div>
+                </div>
+              </div>
+              <div class="flex items-center gap-gutter-sm pt-gutter-xs border-t border-outline-variant/70">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Preview</span>
+                <span id="edit-tag-preview" class="flex flex-wrap items-center gap-gutter-xs"></span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div
+          class="flex flex-wrap items-center justify-between gap-gutter-md px-gutter-xl py-gutter-md border-t border-outline-variant bg-surface-container-low shrink-0"
+        >
+          <span class="inline-flex items-center gap-gutter-xs font-body text-label-sm text-on-surface-variant">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">info</span>
+            <span>Ctrl+Enter saves</span>
+          </span>
+          <div class="flex items-center gap-gutter-sm">
+            <button
+              type="button"
+              data-action="close-edit"
+              class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-action="save-edit"
+              class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-md bg-primary text-on-primary font-label text-label-lg shadow-sm hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
+            >
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>
+              <span>Save changes</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -360,28 +537,28 @@ Password - Password123!</textarea
       aria-modal="true"
       aria-labelledby="confirm-title"
     >
-      <div class="modal-enter w-full max-w-md bg-surface-container-lowest border border-outline-variant rounded-lg shadow-xl p-gutter-xl flex flex-col gap-gutter-md">
+      <div class="modal-enter w-full max-w-md bg-surface-container-lowest border border-outline-variant rounded-xl shadow-2xl p-gutter-xl flex flex-col gap-gutter-md">
         <div class="flex items-start gap-gutter-md">
-          <span class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-error-container text-on-error-container shrink-0" aria-hidden="true">
-            <span class="material-symbols-outlined text-[20px]">delete</span>
+          <span class="inline-flex items-center justify-center w-11 h-11 rounded-lg bg-error-container text-on-error-container shrink-0" aria-hidden="true">
+            <span class="material-symbols-outlined text-[22px]">delete</span>
           </span>
           <div class="flex flex-col gap-gutter-xs">
             <h2 id="confirm-title" class="font-headline text-headline-md text-on-surface">Delete item?</h2>
             <p id="confirm-message" class="font-body text-body-sm text-on-surface-variant">This action cannot be undone.</p>
           </div>
         </div>
-        <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <div class="flex items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
           <button
             type="button"
             data-action="confirm-cancel"
-            class="px-gutter-md py-gutter-sm rounded bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
+            class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
           >
             Cancel
           </button>
           <button
             type="button"
             data-action="confirm-accept"
-            class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-error text-on-error font-label text-label-lg hover:bg-on-error-container"
+            class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-md bg-error text-on-error font-label text-label-lg shadow-sm hover:bg-on-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error"
           >
             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">delete</span>
             <span id="confirm-accept-label">Delete</span>
