@@ -5,16 +5,22 @@
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build--distribute)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-**DevPad++** is an open-source desktop smart-notes workspace for developer projects. It keeps
-credentials, links, shell commands, environment variables, code snippets and an HTTP client in
-one Notepad++-style window — with multiple workspaces and projects, project `.env` files,
-selectable themes, masked secrets, one-click copy, search, filters, tab actions, a configurable
+**DevPad++** is an open-source desktop smart-notes workspace for developer projects. It turns a
+**single note into the complete hub for a project**: credentials, API requests, environment
+variables, shell commands, links, code snippets and checklists live together as sections in one
+Notepad++-style window — instead of being scattered across a password manager, an API client, a
+`.env` editor and a scratch pad.
+
+Each section renders purpose-built controls (masked passwords with reveal/copy, an HTTP request
+console, an env-var manager with `.env` export, syntax-highlighted snippets, …) while the whole
+project stays in one portable Markdown note. DevPad++ also adds multiple workspaces and projects,
+project `.env` files, per-section colours and tags, 11 themes, search and filters, a configurable
 save folder and auto-updates.
 
 It started as a high-fidelity port of the DevPad++ HTML design and now ships with a fully generic
 example workspace (`example.md`) that you can replace with your own notes.
 
-[![Download for Windows](https://img.shields.io/badge/Download_v1.0.4-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.4/devpad-plus-setup-1.0.4.exe)
+[![Download for Windows](https://img.shields.io/badge/Download_v1.1.0-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.1.0/devpad-plus-setup-1.1.0.exe)
 [![All releases](https://img.shields.io/badge/All_releases-GitHub-444444?style=for-the-badge&logo=github&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases)
 
 ![DevPad++ workspace in the Amber Sand theme](docs/screenshot.png)
@@ -34,6 +40,41 @@ then save back in place._
 
 ---
 
+## One note for your whole project
+
+DevPad++ is built around a simple idea: **one note can be the complete workspace for a project**.
+Instead of switching between a password manager, a Postman collection, a `.env` editor, a snippet
+library and a scratch pad, keep **one DevPad++ note per project** and add a section for each kind
+of detail. Every section renders its own controls while the project stays in a single file.
+
+| What the project needs | Section type | What the section gives you |
+| --- | --- | --- |
+| Accounts & logins | **Credentials** | Emails, masked passwords with reveal, role/status badges (ADMIN, Verified, …), one-click copy |
+| API endpoints | **API tester** | Several requests per section, method + URL, headers, JSON/Text/Form body, send & inspect responses, paste cURL to import, copy cURL/JSON |
+| Environment variables | **Environment & SSH** | `KEY=value` rows scoped STAGING/PROD with reveal, copy and `.env` export — or link the project's real `.env` file |
+| Runbooks & shell commands | **Commands** | Optional label, shell/tool tag (`bash`, `powershell`, `npm`, …) and multi-line commands |
+| Docs & dashboards | **Links** | Labelled URLs with **Open** and **Copy URL** |
+| Reusable code | **Code snippets** | Language badge, syntax highlighting, tag filters and copy |
+| Notes / QA steps | **Notes** | Plain notes and checklists with tickable items |
+
+Everything is just sections in the one note:
+
+- **Shape the note however you like** — reorder sections, drag items within or between sections,
+  collapse any section to its raw Markdown with its own **Raw** toggle and rebuild it with
+  **Apply**.
+- **Make it scannable** — each section has an accent colour, icon, heading size and optional
+  colour + icon tags; tags are searchable and filter snippets.
+- **Search everything at once** — `Ctrl+K` and the filter chips scan credentials, links, commands,
+  env vars, snippets and API requests across all sections.
+- **Single portable file** — notes are plain Markdown with hidden `<!-- devpad:… -->` metadata
+  comments, so the whole project can be exported as one readable file and GUI-only fields (tags,
+  API requests and bodies, colours, icons) survive raw editing and rebuilds.
+- **One note per project** — each project in the sidebar keeps its own note tabs and optional
+  `.env` file path; a starter note is created automatically when you add a project, and
+  **New note** opens another tab in the same project directly in the raw editor.
+
+---
+
 ## Download
 
 **Windows 10/11 (x64) — no Node.js, npm, Git or build tools required.**
@@ -47,9 +88,9 @@ then save back in place._
    - The portable build runs directly from the `.exe` with no installation.
 4. Uninstall the installer build from **Windows Settings → Apps** whenever you want.
 
-Direct installer for the current **v1.0.4** release:
+Direct installer for the current **v1.1.0** release:
 
-<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.4/devpad-plus-setup-1.0.4.exe>
+<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.1.0/devpad-plus-setup-1.1.0.exe>
 
 Direct asset URLs always include the tag:
 `releases/download/v<version>/devpad-plus-setup-<version>.exe`.
@@ -71,6 +112,7 @@ verification and signing details.
 
 ## Table of contents
 
+- [One note for your whole project](#one-note-for-your-whole-project)
 - [Download](#download)
 - [Features](#features)
 - [Tech stack](#tech-stack)
@@ -89,6 +131,9 @@ verification and signing details.
 
 ### Highlights
 
+- **One file per project** — credentials, API requests, environment variables, commands, links,
+  snippets and notes are sections of a single note instead of separate tools. See
+  [One note for your whole project](#one-note-for-your-whole-project).
 - **Theme engine** — 11 built-in light/dark palettes, a four-colour custom theme builder, live
   preview and JSON import/export. The screenshots above use **Amber Sand**. See
   [docs/THEMES.md](docs/THEMES.md).
@@ -104,9 +149,15 @@ verification and signing details.
 - **Workspaces → projects → notes** — each project keeps its own note tabs, active tab and `.env`
   path. Create, rename and delete any level from the sidebar.
 - **Configurable sections and tags** — turn any section into notes, commands, links, credentials,
-  env & SSH, snippets or an API tester. Attach colour + icon tags to scan faster.
-- **Multi-request API tester** — keep several requests per section, switch between them, send
-  requests, inspect status/latency/size/JSON and copy cURL.
+  env & SSH, snippets or an API tester. Give each section its own accent colour, icon, heading
+  size and colour + icon tags.
+- **Multi-request API tester** — keep several requests per section, switch between them, set
+  JSON/Text/Form request bodies, paste cURL into the URL box to import method/URL/headers/body,
+  send requests, inspect status/latency/size/JSON and copy cURL.
+- **Raw editor with editor shortcuts** — every note and every section can flip between GUI
+  widgets and raw Markdown; the raw editor paints hidden metadata as muted comments, can be
+  resized by dragging its bottom edge, and implements VS Code-style line commands (see
+  [Raw editor and keyboard shortcuts](#raw-editor-and-keyboard-shortcuts)).
 - **One-click Windows install** — download the NSIS installer or portable `.exe`; Node.js, npm and
   Git are only needed for development.
 
@@ -121,15 +172,17 @@ verification and signing details.
   moving items between sections) to reorganise a note.
 - **Tab actions** on right-click: Close, Close others, Close to the right, Duplicate, Rename,
   Export note and Delete note (with confirmation). A hover ✕ is available on every tab.
-- **New smart note** — paste raw Notepad++ text and it is parsed into sections and rows (the note
-  button beside **New note**).
+- **New note** — opens a blank tab directly in the raw editor (like a regular notepad). The note
+  button beside it opens the paste-and-parse dialog for **New smart note**, which turns raw
+  Notepad++ text into sections and rows.
 - **Raw notepad mode** — edit the underlying Markdown; “Rebuild smart view” re-parses it. GUI edits are
   mirrored into hidden `<!-- devpad:section … -->` / `<!-- devpad:row … -->` metadata comments, so
-  tags, icons, section behaviour, row IDs and API requests survive the raw round-trip. Metadata is
-  shown as a muted comment and can be hidden with the **Metadata** toggle (edits are merged back);
-  raw editors can be resized by dragging their bottom edge. Raw/GUI mode is remembered per note
-  and per section (even after restarting the app), and each section also has its own **Raw** toggle
-  with an **Apply** action to rebuild just that section.
+  tags, icons, section behaviour, row IDs, section colours and API requests survive the raw
+  round-trip. Metadata is shown as a muted comment and can be hidden with the **Metadata** toggle
+  (edits are merged back); raw editors can be resized by dragging their bottom edge. Raw/GUI mode
+  is remembered per note and per section (even after restarting the app), and each section also
+  has its own **Raw** toggle with an **Apply** action to rebuild just that section. See
+  [Raw editor and keyboard shortcuts](#raw-editor-and-keyboard-shortcuts).
 - **Auto-format** — the toolbar formats pasted notes into typed sections (Overview, Links,
   Credentials, Environment variables, Commands, Code snippets, API requests, Checklist). The
   result appears as a preview with **Save formatted** / **Undo**, so you can reject it before it
@@ -142,13 +195,14 @@ verification and signing details.
   [Auto-format and local Ollama](#auto-format-and-local-ollama).
 - **Inline editing** — every item has edit and duplicate buttons (or double-click its text), so
   commands, links, credentials, env vars, snippets and notes can be changed without leaving the
-  smart editor. Section titles, icons and heading sizes are editable the same way.
+  smart editor. Section titles, icons, heading sizes and accent colours are editable the same way.
 - **New section** — create a section from the subtoolbar, choose its behaviour (notes, commands,
   links, credentials, env & SSH, code snippets or API tester) and add items with the section's
   `+` button.
 - **Section settings** — the gear on every section header changes its behaviour, icon, heading
   size, accent colour and tags; switching behaviour swaps in the matching UI (env manager, snippet
-  filters, API tester, …) while keeping the existing rows.
+  filters, API tester, …) while keeping the existing rows. The **Duplicate** button clones a
+  section as a new one next to it.
 - **Project environment manager** — point a project at a real `.env` file, then read, search,
   edit, add, comment/uncomment, select, copy and save variables in a dedicated `.env` tab. Comments,
   blank lines, `export` prefixes, quotes, inline comments and CRLF/LF endings are preserved. The
@@ -165,11 +219,11 @@ verification and signing details.
 
 | Token | What you can do |
 | --- | --- |
-| Credentials | Copy email/password, reveal masked password, open the portal link |
+| Credentials | Copy email/password, reveal masked password, show role/status badges (ADMIN, Verified, …), open the portal link |
 | Links | Open the URL in your browser, copy it, delete with confirm |
-| Commands / SSH | Copy the command, tag it with a shell/tool label (`bash`, `powershell`, `npm`, …), keep multi-line commands, delete with confirm |
+| Commands / SSH | Add an optional label and shell/tool tag (`bash`, `powershell`, `npm`, `docker`, `git`, …), keep multi-line commands with per-line numbers, copy, delete with confirm |
 | Environment variables | In-note env rows: add, filter STAGING/PROD, reveal, copy, export `.env`, delete |
-| Code snippets | Tag filters, syntax highlighting, copy, delete |
+| Code snippets | Tag filters, language badge, syntax highlighting, copy, delete |
 | API tester | Add multiple API requests per section, switch request chips, edit headers and a JSON/Text/Form request body (GET/HEAD requests have no body), paste a cURL command into the URL box to import method/URL/headers/body, send requests, inspect each request's status/latency/size/JSON, copy cURL/JSON |
 | Notes / checklist | Check off QA items, copy text, delete |
 
@@ -289,25 +343,95 @@ Other scripts:
 
 ### Sections, items and tags
 
-- **New section** in the subtoolbar creates a section and lets you pick its behaviour, icon and
-  tags. Use the section's `+` button to add an item (or `+ Add variable` / `+ Add API` for the
-  env manager and API tester).
+- **New section** in the subtoolbar creates a section and lets you pick its behaviour, icon,
+  heading size and accent colour, plus tags. Use the section's `+` button to add an item (or
+  `+ Add variable` / `+ Add API` for the env manager and API tester).
 - **Section settings** (gear on the section header) changes the behaviour preset — notes,
-  commands, links, credentials, env & SSH, code snippets or API tester — plus icon, heading size
-  and tags. The matching controls appear immediately and existing rows are kept.
-- **Edit** (pencil) opens a type-aware inline editor, **Duplicate** clones the item/section, and
-  the drag handle moves items within or between sections.
+  commands, links, credentials, env & SSH, code snippets or API tester — plus icon, heading size,
+  accent colour and tags. The matching controls appear immediately and existing rows are kept.
+- **Raw / GUI toggle** on every section header switches just that section between its widgets and
+  its editable Markdown (with **Apply** to rebuild it). See
+  [Raw editor and keyboard shortcuts](#raw-editor-and-keyboard-shortcuts).
+- **Edit** (pencil) opens a type-aware inline editor, **Duplicate** clones the item or section,
+  and the drag handle moves items within or between sections. Command items accept an optional
+  **Label** (shown as a badge) and a **Tag** such as `bash`, `powershell`, `npm`, `docker` or
+  `git`, with suggestions in the field; multi-line commands are supported.
+- **Section colours** — choose Neutral, Primary, Secondary, Tertiary, Green, Amber or Red in the
+  section dialog to tint the header accent bar, colour chip and the outline entry.
+
+### Raw editor and keyboard shortcuts
+
+The raw editor is the plain-Markdown view of a note or a single section: a transparent textarea
+sits over a painted layer that dims hidden `<!-- devpad:… -->` metadata like comments and keeps
+the line numbers in sync while you type. It is available at two levels:
+
+- **Whole note** — the **Raw notepad** button in the subtoolbar (or `Ctrl+E`) toggles the entire
+  note; **New note** opens a fresh tab directly in this mode. **Auto-format**, **Rebuild smart
+  view** and **Save** live in its toolbar.
+- **Single section** — the **Raw** button on any section header swaps only that section.
+  **Apply** parses the textarea and rebuilds that section; **GUI** returns to widgets. The choice
+  is stored with the note/section, so it is restored when you reopen the app or switch tabs.
+
+In both editors:
+
+- **Metadata as comments** — `<!-- devpad:section … -->` / `<!-- devpad:row … -->` lines are
+  painted in muted italic gray and always sit on their own line. The **Metadata** toggle hides
+  them; edits made while hidden are merged back into the metadata by line position, so hiding
+  never discards tags, icons, colours or API requests. The preference is remembered.
+- **Resizable panes** — drag the grip along the bottom edge to change the editor height (minimum
+  112 px); double-click the grip to reset it. A single-section raw view fills the editor area.
+- **Apply / Rebuild** — **Apply** rebuilds only the section it belongs to; **Rebuild smart view**
+  re-parses the entire note into sections (with a confirmation prompt).
+- **Shortcuts panel** — the **Shortcuts** button in the toolbar shows the command list below;
+  word wrap toggles with `Alt+Z`.
+
+The raw editor implements VS Code-style editing commands (`Ctrl` on Windows/Linux, `Cmd` on macOS):
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+X` | Cut line (empty selection) |
+| `Ctrl+C` | Copy line (empty selection) |
+| `Alt+↑ / ↓` | Move line up/down |
+| `Shift+Alt+↓ / ↑` | Copy line up/down |
+| `Ctrl+Shift+K` | Delete line |
+| `Ctrl+Enter` | Insert line below (keeps indentation) |
+| `Ctrl+Shift+Enter` | Insert line above (keeps indentation) |
+| `Ctrl+Shift+\` | Jump to matching bracket |
+| `Ctrl+]` / `Ctrl+[` | Indent / outdent line |
+| `Tab` / `Shift+Tab` | Indent / outdent line |
+| `Home` / `End` | Go to beginning / end of line |
+| `Ctrl+Home` / `Ctrl+End` | Go to beginning / end of file |
+| `Ctrl+↑` / `Ctrl+↓` | Scroll line up/down |
+| `Alt+PgUp` / `Alt+PgDn` | Scroll page up/down |
+| `Ctrl+K Ctrl+C` | Add line comment |
+| `Ctrl+K Ctrl+U` | Remove line comment |
+| `Ctrl+/` | Toggle line comment |
+| `Alt+Z` | Toggle word wrap |
+
+The line-comment prefix follows the section's command tag: `#` for shells and PowerShell, `--`
+for SQL, and no comment prefix for JSON/text snippets.
 
 ### API tester
 
-- Each API section can hold several requests; use **+ Add API** to create one and the request
-  chips to switch. Every request keeps its own method, URL, headers and last response.
-- Enter method, URL and headers, then **Send**. Requests execute in the Electron main process, so
-  there is no browser CORS restriction.
-- Responses show status, latency, size and pretty-printed JSON (Copy JSON is available).
+- **Multiple requests per section** — use **+ Add API** to add a request and the request chips to
+  switch; the ✕ on a chip removes it (at least one is kept). Each request keeps its own method,
+  URL, headers, body and last response.
+- **Request fields** — choose the method, URL and headers, then add a body for POST, PUT, PATCH
+  or DELETE. **Body** supports **JSON**, **Text** and **Form** modes with a live JSON validity
+  hint; a matching `Content-Type` is inferred when you have not set one. GET and HEAD requests
+  have no body: the body editor is hidden and the panel explains that it is not sent.
+- **Paste a cURL command** into the URL box — like Postman, pasting a `curl …` command imports
+  it: method, URL, headers, body and body type are filled in and the panel re-renders. The parser
+  handles bash/zsh, PowerShell (backtick continuations) and cmd (caret continuations) quoting,
+  `$'…'` ANSI-C strings, `-X`, `-H`, `-d`/`--data`/`--data-raw`/`--data-binary`/
+  `--data-urlencode`, `-u` (Basic auth), `-b` Cookie, `-A` User-Agent, `-e` Referer, `--url`,
+  `-I`, `-G`, and ignores common flags such as `--compressed` or `-L`. Pasting ordinary text is
+  untouched.
+- **Send** — requests execute in the Electron main process (no browser CORS restriction); the
+  response panel shows status, latency, size and pretty-printed JSON. **Copy JSON** copies the
+  response body; **Copy cURL** builds a ready-to-run command from the active request (including
+  `--data-raw` when a body is set).
 - Requests time out after 20 s and response bodies are capped at 1 MB.
-- **Copy cURL** builds a ready-to-run command from the active request; the ✕ on a request chip
-  removes it (at least one request is always kept).
 
 ### Auto-format and local Ollama
 
@@ -338,14 +462,19 @@ Other scripts:
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl+K` | Focus global search |
-| `Ctrl+N` | New smart note |
+| `Ctrl+N` | New note (opens in the raw editor) |
 | `Ctrl+S` | Save workspace |
-| `Ctrl+E` | Toggle raw notepad / smart editor |
+| `Ctrl+E` | Toggle raw notepad / smart editor for the current note |
 | `Ctrl+Shift+E` | Open `.env` export |
 | `Ctrl+Shift+S` | Export the current note |
 | `Ctrl+,` | Open Settings |
 | `Ctrl+W` | Close the app window |
 | `Esc` | Close the open dialog or menu |
+
+Inside the raw editor, VS Code-style editing commands (line move/copy/delete/insert, comments,
+bracket jump, indent, word wrap, …) are available on both the whole-note and per-section raw
+editors — see the full table in
+[Raw editor and keyboard shortcuts](#raw-editor-and-keyboard-shortcuts).
 
 ## Data, privacy and security
 
@@ -435,7 +564,7 @@ are tied to the release tag:
 - Portable: `https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-portable-<version>.exe`
 
 For example:
-`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.0.4/devpad-plus-setup-1.0.4.exe`
+`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.1.0/devpad-plus-setup-1.1.0.exe`
 
 Local builds keep the friendlier `DevPad++-Setup-<version>.exe` and
 `DevPad++-Portable-<version>.exe` names. If you publish by hand, upload the installer under the
