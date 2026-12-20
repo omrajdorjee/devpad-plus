@@ -86,8 +86,17 @@
             type="button"
             class="inline-flex items-center justify-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-gutter-sm rounded font-label text-label-lg hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 transition-colors duration-state-change ease-state-change"
           >
-            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
             <span>New note</span>
+          </button>
+          <button
+            type="button"
+            data-action="open-new-note-dialog"
+            aria-label="New note from pasted text"
+            title="Paste text and parse it into a note"
+            class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">note_add</span>
           </button>
 
           <div
@@ -145,8 +154,8 @@
         <!-- Smart Editor Canvas -->
         <main class="bg-surface-container-lowest flex flex-col min-h-0 min-w-0">
           <div id="subtoolbar"></div>
-          <div id="editor-scroll" class="editor-scroll flex-1 min-h-0 overflow-y-auto">
-            <div id="editor-content" role="tabpanel" tabindex="0" aria-label="Note editor" class="min-h-full focus:outline-none"></div>
+          <div id="editor-scroll" class="editor-scroll flex-1 min-h-0 overflow-y-auto flex flex-col">
+            <div id="editor-content" role="tabpanel" tabindex="0" aria-label="Note editor" class="min-h-full flex-1 focus:outline-none"></div>
           </div>
         </main>
       </div>

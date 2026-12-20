@@ -156,6 +156,83 @@
     display: none !important;
   }
 
+  /* Raw editor: a painted highlight layer sits under a transparent textarea. */
+  .raw-editor {
+    min-height: 112px;
+  }
+
+  .raw-editor-highlight,
+  .raw-editor-input {
+    font-variant-ligatures: none;
+    tab-size: 2;
+    overflow: auto;
+    word-break: break-word;
+  }
+
+  .raw-editor-highlight {
+    scrollbar-gutter: stable;
+  }
+
+  .raw-nowrap,
+  .raw-editor-highlight.raw-nowrap {
+    white-space: pre !important;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+
+  /* Hidden GUI metadata reads like a comment. */
+  .raw-meta-line {
+    color: rgb(var(--color-on-surface-variant) / 0.5);
+    font-style: italic;
+  }
+
+  .raw-editor-input::selection {
+    background: rgb(var(--color-primary) / 0.3);
+    color: transparent;
+  }
+
+  .raw-editor-input::placeholder {
+    color: rgb(var(--color-on-surface-variant));
+  }
+
+  .raw-resize-handle {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    height: 8px;
+    cursor: ns-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+  }
+
+  .raw-resize-handle span {
+    width: 36px;
+    height: 3px;
+    border-radius: 9999px;
+    background: rgb(var(--color-outline-variant));
+    opacity: 0.7;
+    transition: opacity 100ms ease-out, background-color 100ms ease-out;
+  }
+
+  .raw-resize-handle:hover span,
+  .raw-resize-handle:focus-visible span {
+    opacity: 1;
+    background: rgb(var(--color-primary));
+  }
+
+  body.row-resize-active {
+    cursor: ns-resize;
+    user-select: none;
+  }
+
+  .resize-hint {
+    opacity: 0.5;
+  }
+
   /* Row / section action buttons stay subtle until the row is hovered. */
   .row-action-btn {
     opacity: 0.55;

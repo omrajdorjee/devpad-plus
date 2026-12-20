@@ -121,10 +121,15 @@ verification and signing details.
   moving items between sections) to reorganise a note.
 - **Tab actions** on right-click: Close, Close others, Close to the right, Duplicate, Rename,
   Export note and Delete note (with confirmation). A hover ✕ is available on every tab.
-- **New smart note** — paste raw Notepad++ text and it is parsed into sections and rows.
+- **New smart note** — paste raw Notepad++ text and it is parsed into sections and rows (the note
+  button beside **New note**).
 - **Raw notepad mode** — edit the underlying Markdown; “Rebuild smart view” re-parses it. GUI edits are
   mirrored into hidden `<!-- devpad:section … -->` / `<!-- devpad:row … -->` metadata comments, so
-  tags, icons, section behaviour, row IDs and API requests survive the raw round-trip.
+  tags, icons, section behaviour, row IDs and API requests survive the raw round-trip. Metadata is
+  shown as a muted comment and can be hidden with the **Metadata** toggle (edits are merged back);
+  raw editors can be resized by dragging their bottom edge. Raw/GUI mode is remembered per note
+  and per section (even after restarting the app), and each section also has its own **Raw** toggle
+  with an **Apply** action to rebuild just that section.
 - **Auto-format** — the toolbar formats pasted notes into typed sections (Overview, Links,
   Credentials, Environment variables, Commands, Code snippets, API requests, Checklist). The
   result appears as a preview with **Save formatted** / **Undo**, so you can reject it before it
@@ -142,8 +147,8 @@ verification and signing details.
   links, credentials, env & SSH, code snippets or API tester) and add items with the section's
   `+` button.
 - **Section settings** — the gear on every section header changes its behaviour, icon, heading
-  size and tags; switching behaviour swaps in the matching UI (env manager, snippet filters, API
-  tester, …) while keeping the existing rows.
+  size, accent colour and tags; switching behaviour swaps in the matching UI (env manager, snippet
+  filters, API tester, …) while keeping the existing rows.
 - **Project environment manager** — point a project at a real `.env` file, then read, search,
   edit, add, comment/uncomment, select, copy and save variables in a dedicated `.env` tab. Comments,
   blank lines, `export` prefixes, quotes, inline comments and CRLF/LF endings are preserved. The
@@ -162,10 +167,10 @@ verification and signing details.
 | --- | --- |
 | Credentials | Copy email/password, reveal masked password, open the portal link |
 | Links | Open the URL in your browser, copy it, delete with confirm |
-| Commands / SSH | Copy the command, delete with confirm |
+| Commands / SSH | Copy the command, tag it with a shell/tool label (`bash`, `powershell`, `npm`, …), keep multi-line commands, delete with confirm |
 | Environment variables | In-note env rows: add, filter STAGING/PROD, reveal, copy, export `.env`, delete |
 | Code snippets | Tag filters, syntax highlighting, copy, delete |
-| API tester | Add multiple API requests per section, switch request chips, edit headers, send requests, inspect each request's status/latency/size/JSON, copy cURL/JSON |
+| API tester | Add multiple API requests per section, switch request chips, edit headers and a JSON/Text/Form request body (GET/HEAD requests have no body), paste a cURL command into the URL box to import method/URL/headers/body, send requests, inspect each request's status/latency/size/JSON, copy cURL/JSON |
 | Notes / checklist | Check off QA items, copy text, delete |
 
 All tokens can be edited inline, duplicated and dragged into another section; each can carry
@@ -255,9 +260,11 @@ Other scripts:
 
 - **example.md** is the smart editor; `config.env`, `workflows.md`, `commands.txt` and
   `snippets.lib` show the document and snippet-library views.
-- **New note** (`Ctrl+N`) opens a dialog: give it a filename, paste raw text, and DevPad++ creates
-  a tab with parsed sections. Recognised patterns: `## headings`, URLs, labels ending in `:`,
-  emails followed by `Password - …`, `KEY=value`, shell commands and plain notes.
+- **New note** (`Ctrl+N`) opens a blank tab directly in the raw notepad, like a regular text
+  editor; switch each section to the GUI when you want widgets. The paste-and-parse dialog is
+  still available from the note button next to **New note**. Recognised patterns: `## headings`,
+  URLs, labels ending in `:`, emails followed by `Password - …`, `KEY=value`, shell commands and
+  plain notes.
 - **Right-click a tab** for close/duplicate/rename/export/delete. Deleting asks for confirmation
   (configurable in Settings).
 - Closing the last tab opens a fresh blank note.

@@ -112,6 +112,554 @@
 
   const TAG_COLOR_KEYS = new Set(Object.keys(TAG_COLOR_CLASSES));
 
+  // Per-section raw/GUI mode is persisted on each section as `section.view`.
+  function sectionView(section) {
+    return section?.view === 'raw' ? 'raw' : 'gui';
+  }
+
+  // The global raw/GUI mode is per note: remember which notes were last edited
+  // as raw text so switching tabs (or restarting the app) restores it.
+  function rememberRawNote(tabId) {
+    if (!tabId) return;
+    state.rawNotes.add(tabId);
+    const tab = state.workspace?.tabs?.find((entry) => entry.id === tabId);
+    if (tab) tab.view = 'raw';
+  }
+
+  function forgetRawNote(tabId) {
+    if (!tabId) return;
+    state.rawNotes.delete(tabId);
+    const tab = state.workspace?.tabs?.find((entry) => entry.id === tabId);
+    if (tab) tab.view = 'smart';
+  }
+
+  const RAW_META_LINE_RE = /^\s*<!--\s*devpad:(?:section|row|tab)\b[\s\S]*?-->\s*$/;
+  const RAW_META_SPAN_RE = /<!--\s*devpad:(?:section|row|tab)\b[\s\S]*?-->/g;
+
+  function isMetaLine(line) {
+    return RAW_META_LINE_RE.test(line);
+  }
+
+  /**
+   * Guarantees metadata comments sit on their own line: text that follows a
+   * `-->` on the same line starts a new line. Shared with the parser so editing
+   * and parsing repair old or hand-edited notes the same way.
+   */
+  function splitMetaLines(text) {
+    return D.splitMetaLines(text);
+  }
+
+  // Splits raw Markdown into lines, tagging hidden devpad metadata so the editor
+  // can paint it as a comment (or drop it when "hide metadata" is on).
+  function rawLines(text, hideMeta = false) {
+    return splitMetaLines(text)
+      .split('\n')
+      .map((line) => ({ line, meta: isMetaLine(line) }))
+      .filter((entry) => !(hideMeta && entry.meta));
+  }
+
+  function visibleRawText(text, hideMeta = false) {
+    return rawLines(text, hideMeta)
+      .map((entry) => entry.line)
+      .join('\n');
+  }
+
+  function stripRawMeta(text) {
+    return String(text ?? '')
+      .replace(/^\s*<!--\s*devpad:(?:section|row|tab)\b[\s\S]*?-->\s*$\n?/gm, '')
+      .replace(/\n{3,}/g, '\n\n');
+  }
+
+  function metaLineHtml(line) {
+    return `<span class="raw-meta-line">${esc(line)}</span>`;
+  }
+
+  function rawHighlightHtml(lines) {
+    // Every line ends with a newline so metadata never shares a line with content.
+    return lines.map((entry) => `${entry.meta ? metaLineHtml(entry.line) : esc(entry.line)}\n`).join('');
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Raw editor commands (VS Code-style keybindings)                    */
+  /* ------------------------------------------------------------------ */
+
+  const SHORTCUT_GROUPS = [
+    {
+      title: 'Basic editing',
+      items: [
+        ['Ctrl+X', 'Cut line (empty selection)'],
+        ['Ctrl+C', 'Copy line (empty selection)'],
+        ['Alt+↑ / ↓', 'Move line up/down'],
+        ['Shift+Alt+↓ / ↑', 'Copy line up/down'],
+        ['Ctrl+Shift+K', 'Delete line'],
+        ['Ctrl+Enter', 'Insert line below'],
+        ['Ctrl+Shift+Enter', 'Insert line above'],
+        ['Ctrl+Shift+\\', 'Jump to matching bracket'],
+        ['Ctrl+] / [', 'Indent/outdent line'],
+        ['Home / End', 'Go to beginning/end of line'],
+        ['Ctrl+Home', 'Go to beginning of file'],
+        ['Ctrl+End', 'Go to end of file'],
+        ['Ctrl+↑ / ↓', 'Scroll line up/down'],
+        ['Alt+PgUp / PgDn', 'Scroll page up/down'],
+        ['Ctrl+K Ctrl+C', 'Add line comment'],
+        ['Ctrl+K Ctrl+U', 'Remove line comment'],
+        ['Ctrl+/', 'Toggle line comment'],
+        ['Alt+Z', 'Toggle word wrap'],
+      ],
+    },
+  ];
+
+  function lineCommentPrefix(textarea) {
+    const tab = activeTab();
+    const section = textarea.dataset.sectionRaw
+      ? tab?.sections?.find((entry) => entry.id === textarea.dataset.sectionRaw)
+      : null;
+    const tag = String(section?.rows?.find((row) => row.type === 'command')?.lang || '').toLowerCase();
+    if (/sql/.test(tag)) return '-- ';
+    if (/powershell|pwsh/.test(tag)) return '# ';
+    return /json|text|md/.test(tag) ? '' : '# ';
+  }
+
+  // Replaces the current value through execCommand so native undo keeps working.
+  function replaceRawValue(textarea, value, selectionStart, selectionEnd) {
+    textarea.focus();
+    textarea.select();
+    const inserted = document.execCommand('insertText', false, value);
+    if (!inserted) textarea.value = value;
+    if (typeof selectionStart === 'number') {
+      textarea.setSelectionRange(selectionStart, typeof selectionEnd === 'number' ? selectionEnd : selectionStart);
+    }
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function lineOffsets(text) {
+    const offsets = [0];
+    for (let i = 0; i < text.length; i += 1) if (text[i] === '\n') offsets.push(i + 1);
+    return offsets;
+  }
+
+  function lineIndexAt(offsets, pos) {
+    let index = 0;
+    for (let i = 0; i < offsets.length; i += 1) {
+      if (offsets[i] <= pos) index = i;
+      else break;
+    }
+    return index;
+  }
+
+  // Whole-line span of the selection as line indices (a trailing selection
+  // endpoint at column 0 does not pull in the following line).
+  function selectionLines(textarea) {
+    const value = textarea.value;
+    const offsets = lineOffsets(value);
+    const first = lineIndexAt(offsets, textarea.selectionStart);
+    let last = lineIndexAt(offsets, textarea.selectionEnd);
+    if (textarea.selectionEnd > textarea.selectionStart && textarea.selectionEnd === offsets[last] && last > first) {
+      last -= 1;
+    }
+    return { offsets, first, last };
+  }
+
+  // Character span of the selected whole lines, including the trailing newline
+  // when another line follows.
+  function rawLineRange(textarea) {
+    const value = textarea.value;
+    const { offsets, first, last } = selectionLines(textarea);
+    const start = offsets[first];
+    const end = last + 1 < offsets.length ? offsets[last + 1] : value.length;
+    return { start, end, first, last };
+  }
+
+  function selectionWithinLines(textarea, offsets, first) {
+    const lineStart = offsets[first];
+    return { start: textarea.selectionStart - lineStart, end: textarea.selectionEnd - lineStart };
+  }
+
+  function moveRawLines(textarea, direction) {
+    const value = textarea.value;
+    const lines = value.split('\n');
+    const { offsets, first, last } = selectionLines(textarea);
+    const count = last - first + 1;
+    if (direction < 0 && first === 0) return;
+    if (direction > 0 && last >= lines.length - 1) return;
+
+    const rel = selectionWithinLines(textarea, offsets, first);
+    const block = lines.slice(first, last + 1);
+    let target;
+    if (direction < 0) {
+      target = first - 1;
+      lines.splice(target, count + 1, ...block, lines[target]);
+    } else {
+      target = first + 1;
+      lines.splice(first, count + 1, lines[last + 1], ...block);
+    }
+    const next = lines.join('\n');
+    const nextOffsets = lineOffsets(next);
+    const base = nextOffsets[target];
+    const blockLength = block.join('\n').length;
+    const clamp = (offset) => base + Math.min(Math.max(0, offset), blockLength);
+    replaceRawValue(textarea, next, clamp(rel.start), clamp(rel.end));
+  }
+
+  function copyRawLines(textarea, direction) {
+    const value = textarea.value;
+    const lines = value.split('\n');
+    const { offsets, first, last } = selectionLines(textarea);
+    const count = last - first + 1;
+    const rel = selectionWithinLines(textarea, offsets, first);
+    const block = lines.slice(first, last + 1);
+    const target = direction < 0 ? first : last + 1;
+    lines.splice(target, 0, ...block);
+    const next = lines.join('\n');
+    const nextOffsets = lineOffsets(next);
+    const newBase = nextOffsets[direction < 0 ? first : last + 1];
+    const blockLength = block.join('\n').length;
+    const clamp = (offset) => newBase + Math.min(Math.max(0, offset), blockLength);
+    replaceRawValue(textarea, next, clamp(rel.start), clamp(rel.end));
+  }
+
+  function deleteRawLines(textarea) {
+    const value = textarea.value;
+    const lines = value.split('\n');
+    const { first, last } = selectionLines(textarea);
+    lines.splice(first, last - first + 1);
+    const next = lines.join('\n');
+    const nextOffsets = lineOffsets(next);
+    const caretLine = Math.min(first, nextOffsets.length - 1);
+    const caret = nextOffsets[caretLine];
+    replaceRawValue(textarea, next, caret, caret);
+  }
+
+  // Ctrl+Enter / Ctrl+Shift+Enter: insert an indented blank line below or above.
+  function insertRawLine(textarea, below) {
+    const value = textarea.value;
+    const offsets = lineOffsets(value);
+    const line = lineIndexAt(offsets, below ? textarea.selectionEnd : textarea.selectionStart);
+    const lineStart = offsets[line];
+    const lineEnd = line + 1 < offsets.length ? offsets[line + 1] - 1 : value.length;
+    const indent = /^[ \t]*/.exec(value.slice(lineStart, lineEnd))[0];
+    if (below) {
+      const at = lineEnd;
+      const next = `${value.slice(0, at)}\n${indent}${value.slice(at)}`;
+      const caret = at + 1 + indent.length;
+      replaceRawValue(textarea, next, caret, caret);
+    } else {
+      const at = lineStart;
+      const next = `${value.slice(0, at)}${indent}\n${value.slice(at)}`;
+      const caret = at + indent.length;
+      replaceRawValue(textarea, next, caret, caret);
+    }
+  }
+
+  function indentRawLines(textarea, outdent) {
+    const value = textarea.value;
+    const lines = value.split('\n');
+    const { offsets, first, last } = selectionLines(textarea);
+    const step = textarea.dataset.indent === 'tab' ? '\t' : '  ';
+    for (let i = first; i <= last; i += 1) {
+      lines[i] = outdent
+        ? lines[i].replace(/^(\t| {1,2})/, '')
+        : lines[i].length
+          ? step + lines[i]
+          : lines[i];
+    }
+    const next = lines.join('\n');
+    const nextOffsets = lineOffsets(next);
+    let start = nextOffsets[first];
+    let end = last + 1 < nextOffsets.length ? nextOffsets[last + 1] - 1 : next.length;
+    if (textarea.selectionStart === textarea.selectionEnd) {
+      // Keep the caret on the same character column of the edited line.
+      const rel = textarea.selectionStart - offsets[first];
+      const lineStart = nextOffsets[first];
+      const lineEnd = first + 1 < nextOffsets.length ? nextOffsets[first + 1] - 1 : next.length;
+      const caret = lineStart + Math.min(rel, lineEnd - lineStart);
+      start = caret;
+      end = caret;
+    }
+    replaceRawValue(textarea, next, start, end);
+  }
+
+  function toggleRawComment(textarea, force) {
+    const prefix = lineCommentPrefix(textarea);
+    if (!prefix) {
+      showToast('Comments are not supported for this language');
+      return;
+    }
+    const value = textarea.value;
+    const lines = value.split('\n');
+    const { first, last } = selectionLines(textarea);
+    const target =
+      force ||
+      (() => {
+        const selected = lines.slice(first, last + 1);
+        return selected.every((line) => !line.trim() || line.trimStart().startsWith(prefix.trim())) ? 'remove' : 'add';
+      })();
+    for (let i = first; i <= last; i += 1) {
+      const line = lines[i];
+      if (target === 'add') {
+        lines[i] = line.trim() ? prefix + line : line;
+      } else {
+        const index = line.indexOf(prefix.trim());
+        if (index !== -1) {
+          const removeAt = index + prefix.trim().length;
+          lines[i] = (line.slice(0, index) + line.slice(removeAt)).replace(/^ /, '');
+        }
+      }
+    }
+    const next = lines.join('\n');
+    const nextOffsets = lineOffsets(next);
+    const start = nextOffsets[first];
+    const end = last + 1 < nextOffsets.length ? nextOffsets[last + 1] - 1 : next.length;
+    replaceRawValue(textarea, next, start, end);
+  }
+
+  function jumpToMatchingBracket(textarea) {
+    const value = textarea.value;
+    const pairs = { '(': ')', '[': ']', '{': '}' };
+    const reverse = { ')': '(', ']': '[', '}': '{' };
+    const pos = textarea.selectionStart;
+    const ch = value[pos];
+    let target = pairs[ch];
+    let dir = 1;
+    if (!target) {
+      target = reverse[value[pos - 1]];
+      if (!target) return;
+      dir = -1;
+    }
+    const open = dir === 1 ? ch : target;
+    const close = dir === 1 ? target : value[pos - 1];
+    let depth = 0;
+    for (let i = pos; i >= 0 && i < value.length; i += dir) {
+      if (value[i] === open) depth += 1;
+      else if (value[i] === close) {
+        depth -= 1;
+        if (depth === 0) {
+          textarea.setSelectionRange(i, i + 1);
+          return;
+        }
+      }
+    }
+  }
+
+  function scrollRawBy(textarea, delta) {
+    textarea.scrollTop += delta;
+    const layer = textarea.closest('.raw-editor')?.querySelector('.raw-editor-highlight');
+    if (layer) layer.scrollTop = textarea.scrollTop;
+  }
+
+  function scrollRawLines(textarea, direction) {
+    scrollRawBy(textarea, direction * 20 * 3);
+  }
+
+  function toggleRawWordWrap(textarea) {
+    const wrapped = textarea.dataset.wrap !== 'off';
+    textarea.dataset.wrap = wrapped ? 'off' : 'on';
+    textarea.wrap = wrapped ? 'off' : 'soft';
+    textarea.classList.toggle('raw-nowrap', wrapped);
+    const layer = textarea.closest('.raw-editor')?.querySelector('.raw-editor-highlight');
+    if (layer) layer.classList.toggle('raw-nowrap', wrapped);
+    showToast(wrapped ? 'Word wrap off' : 'Word wrap on');
+    textarea.focus();
+  }
+
+  /**
+   * Handles the editor shortcuts. Returns true when the key was consumed.
+   * `chord` carries the Ctrl+K prefix between two keystrokes.
+   */
+  const rawChord = { key: '', at: 0 };
+
+  function handleRawShortcut(event, textarea) {
+    const ctrl = event.ctrlKey || event.metaKey;
+    const { key } = event;
+    const lower = key.toLowerCase();
+    const isModifier = ['Control', 'Shift', 'Alt', 'Meta', 'OS'].includes(key);
+    if (isModifier) return false;
+
+    if (rawChord.key && Date.now() - rawChord.at > 1500) rawChord.key = '';
+    if (rawChord.key === 'k') {
+      rawChord.key = '';
+      if (ctrl && lower === 'c') {
+        toggleRawComment(textarea, 'add');
+        return true;
+      }
+      if (ctrl && lower === 'u') {
+        toggleRawComment(textarea, 'remove');
+        return true;
+      }
+      return true;
+    }
+    if (ctrl && !event.shiftKey && !event.altKey && lower === 'k') {
+      rawChord.key = 'k';
+      rawChord.at = Date.now();
+      return true;
+    }
+
+    if (ctrl && !event.shiftKey && !event.altKey && lower === 'x') {
+      if (textarea.selectionStart === textarea.selectionEnd) {
+        const { start, end } = rawLineRange(textarea);
+        textarea.setSelectionRange(start, end);
+      }
+      return false;
+    }
+    if (ctrl && !event.shiftKey && !event.altKey && lower === 'c') {
+      if (textarea.selectionStart !== textarea.selectionEnd) return false;
+      const caret = textarea.selectionStart;
+      const { start, end } = rawLineRange(textarea);
+      const text = textarea.value.slice(start, end);
+      textarea.setSelectionRange(start, end);
+      writeClipboard(text).then((ok) => {
+        if (ok) showToast('Copied line');
+        textarea.focus();
+        textarea.setSelectionRange(caret, caret);
+      });
+      return true;
+    }
+    if (ctrl && event.shiftKey && lower === 'k') {
+      deleteRawLines(textarea);
+      return true;
+    }
+    if (ctrl && !event.shiftKey && key === 'Enter') {
+      insertRawLine(textarea, true);
+      return true;
+    }
+    if (ctrl && event.shiftKey && key === 'Enter') {
+      insertRawLine(textarea, false);
+      return true;
+    }
+    if (event.altKey && !ctrl && (key === 'ArrowUp' || key === 'ArrowDown')) {
+      if (event.shiftKey) copyRawLines(textarea, key === 'ArrowUp' ? -1 : 1);
+      else moveRawLines(textarea, key === 'ArrowUp' ? -1 : 1);
+      return true;
+    }
+    if (ctrl && !event.altKey && (key === 'ArrowUp' || key === 'ArrowDown')) {
+      scrollRawLines(textarea, key === 'ArrowUp' ? -1 : 1);
+      return true;
+    }
+    if (event.altKey && !ctrl && (key === 'PageUp' || key === 'PageDown')) {
+      scrollRawBy(textarea, (key === 'PageUp' ? -1 : 1) * Math.max(120, textarea.clientHeight - 40));
+      return true;
+    }
+    if (ctrl && !event.shiftKey && (key === ']' || key === '[')) {
+      indentRawLines(textarea, key === '[');
+      return true;
+    }
+    if (ctrl && event.shiftKey && (key === '|' || key === '\\')) {
+      jumpToMatchingBracket(textarea);
+      return true;
+    }
+    if (ctrl && key === 'Home') {
+      textarea.setSelectionRange(0, 0);
+      textarea.scrollTop = 0;
+      return true;
+    }
+    if (ctrl && key === 'End') {
+      const end = textarea.value.length;
+      textarea.setSelectionRange(end, end);
+      textarea.scrollTop = textarea.scrollHeight;
+      return true;
+    }
+    if (key === 'Tab' && !event.altKey) {
+      indentRawLines(textarea, event.shiftKey);
+      return true;
+    }
+    if (ctrl && (key === '/' || key === '_')) {
+      toggleRawComment(textarea);
+      return true;
+    }
+    if (event.altKey && !ctrl && lower === 'z') {
+      toggleRawWordWrap(textarea);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Re-attaches hidden metadata after editing the visible text. Anchors are kept
+   * as "insert before visible line N" positions and shifted by a line diff, so
+   * metadata follows its content when lines are typed, split or removed.
+   */
+  function mergeHiddenMeta(oldText, newVisibleText) {
+    const oldLines = String(oldText ?? '').replace(/\r\n?/g, '\n').split('\n');
+    const oldVisible = [];
+    const anchors = [];
+    for (const line of oldLines) {
+      if (isMetaLine(line)) {
+        const last = anchors[anchors.length - 1];
+        if (last && last.at === oldVisible.length) last.lines.push(line);
+        else anchors.push({ at: oldVisible.length, lines: [line] });
+      } else {
+        oldVisible.push(line);
+      }
+    }
+    if (!anchors.length) return String(newVisibleText ?? '');
+
+    const newLines = String(newVisibleText ?? '').replace(/\r\n?/g, '\n').split('\n');
+    let start = 0;
+    const min = Math.min(oldVisible.length, newLines.length);
+    while (start < min && oldVisible[start] === newLines[start]) start += 1;
+    let oldEnd = oldVisible.length;
+    let newEnd = newLines.length;
+    while (oldEnd > start && newEnd > start && oldVisible[oldEnd - 1] === newLines[newEnd - 1]) {
+      oldEnd -= 1;
+      newEnd -= 1;
+    }
+    const delta = newEnd - oldEnd;
+
+    const grouped = new Map();
+    for (const anchor of anchors) {
+      let at = anchor.at;
+      if (at >= oldEnd) at += delta;
+      else if (at > start) at = start;
+      at = Math.max(0, Math.min(at, newLines.length));
+      if (!grouped.has(at)) grouped.set(at, []);
+      grouped.get(at).push(...anchor.lines);
+    }
+
+    const out = [];
+    for (let index = 0; index < newLines.length; index += 1) {
+      const meta = grouped.get(index);
+      if (meta) out.push(...meta);
+      out.push(newLines[index]);
+    }
+    const trailing = grouped.get(newLines.length);
+    if (trailing) out.push(...trailing);
+    return out.join('\n');
+  }
+
+  function sectionAccentClasses(color) {
+    return TAG_COLOR_CLASSES[TAG_COLOR_KEYS.has(color) ? color : 'neutral'];
+  }
+
+  function sectionAccentBar(color) {
+    const key = TAG_COLOR_KEYS.has(color) ? color : 'neutral';
+    return (
+      {
+        neutral: 'bg-outline-variant',
+        primary: 'bg-primary',
+        secondary: 'bg-secondary',
+        tertiary: 'bg-tertiary',
+        success: 'bg-success',
+        warning: 'bg-warning',
+        danger: 'bg-error',
+      }[key] || 'bg-outline-variant'
+    );
+  }
+
+  function sectionAccentBorder(color) {
+    const key = TAG_COLOR_KEYS.has(color) ? color : 'neutral';
+    return (
+      {
+        neutral: 'border-l-outline-variant',
+        primary: 'border-l-primary',
+        secondary: 'border-l-secondary',
+        tertiary: 'border-l-tertiary',
+        success: 'border-l-success',
+        warning: 'border-l-warning',
+        danger: 'border-l-error',
+      }[key] || 'border-l-outline-variant'
+    );
+  }
+
   function tagColorClasses(color) {
     return TAG_COLOR_CLASSES[TAG_COLOR_KEYS.has(color) ? color : 'neutral'];
   }
@@ -151,6 +699,8 @@
       snippetTags: {},
       libLang: 'all',
       envFormSectionId: null,
+        hideRawMeta: false,
+        shortcutsOpen: false,
     },
     envByProject: new Map(),
     workspaceDialog: null,
@@ -171,6 +721,8 @@
     renameTabId: null,
     formatDraft: null,
     formatting: false,
+    sectionHeights: {},
+    rawNotes: new Set(),
     ollama: { state: 'idle', message: '' },
     update: { state: 'idle', message: '', percent: 0, version: '', packaged: false, portable: false, configured: false },
   };
@@ -500,6 +1052,7 @@
   /* ------------------------------------------------------------------ */
 
   function renderTabsStrip(tab) {
+    const rawMode = tab.type === 'smart' && state.workspace.view === 'raw';
     $('#tab-list').innerHTML = state.workspace.tabs
       .map((entry) => {
         const isActive = entry.id === tab.id;
@@ -518,7 +1071,9 @@
           <span class="truncate max-w-[180px]">${esc(entry.title)}</span>
           ${
             isActive
-              ? `<span role="status" aria-label="Active file" class="inline-block w-2 h-2 rounded-none bg-secondary"></span>`
+              ? `<span role="status" aria-label="${rawMode ? 'Raw editor' : 'GUI editor'}" title="${
+                  rawMode ? 'Raw editor' : 'GUI editor'
+                }" class="inline-block w-2 h-2 rounded-none ${rawMode ? 'bg-tertiary' : 'bg-secondary'}"></span>`
               : ''
           }
           <span role="button" tabindex="-1" aria-label="Close ${esc(
@@ -543,6 +1098,7 @@
         target: `sec-${section.id}`,
         label: section.outlineLabel || section.title,
         icon: section.icon || 'description',
+        color: TAG_COLOR_KEYS.has(section.color) ? section.color : 'neutral',
         count: D.sectionTokenCount(section),
         active: index === 0,
       }));
@@ -706,7 +1262,9 @@
         ${items
           .map(
             (item) => `<a href="#${esc(item.target)}" data-action="jump" data-target="${esc(item.target)}"
-              class="flex items-center justify-between px-gutter-sm py-1.5 rounded text-body-sm ${
+              class="flex items-center justify-between gap-gutter-xs border-l-2 ${sectionAccentBorder(
+                item.color || 'neutral'
+              )} pl-gutter-sm pr-gutter-xs py-1.5 rounded text-body-sm ${
                 item.active
                   ? 'text-on-surface bg-surface-container hover:bg-surface-container-high'
                   : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
@@ -907,7 +1465,7 @@
         label
       )}" title="Duplicate item"
         class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
-        ${ICON('content_copy', 14)}
+        ${ICON('file_copy', 14)}
       </button>
       ${rowDeleteButton(row.id, label)}
     </div>`;
@@ -924,7 +1482,17 @@
 
   function sectionUtilityButtons(section) {
     const canAddItem = section.kind !== 'api' && section.controls !== 'env';
+    const isRaw = sectionView(section) === 'raw';
     return `<div class="flex items-center gap-gutter-xs shrink-0">
+      <button type="button" data-action="toggle-section-view" data-section-id="${esc(section.id)}"
+        aria-pressed="${isRaw}" title="${isRaw ? 'Switch this section back to the GUI editor' : 'Edit this section as raw text'}"
+        class="inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded font-label text-label-sm border transition-colors duration-state-change ${
+          isRaw
+            ? 'bg-primary text-on-primary border-primary'
+            : 'bg-surface-container text-on-surface-variant border-outline-variant hover:bg-surface-container-high hover:text-on-surface'
+        }">
+        ${ICON(isRaw ? 'data_object' : 'code', 14)}<span>${isRaw ? 'GUI' : 'Raw'}</span>
+      </button>
       ${
         canAddItem
           ? `<button type="button" data-action="add-row" data-section-id="${esc(
@@ -949,9 +1517,9 @@
       </button>
       <button type="button" data-action="duplicate-section" data-section-id="${esc(
         section.id
-      )}" aria-label="Duplicate ${esc(section.title)} section" title="Duplicate section"
-        class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
-        ${ICON('content_copy', 14)}
+      )}" aria-label="Duplicate ${esc(section.title)} section" title="Duplicate section (creates a new section)"
+        class="row-action-btn inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded text-on-surface-variant border border-transparent hover:bg-surface-container-high hover:text-on-surface hover:border-outline-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+        ${ICON('file_copy', 14)}<span class="font-label text-label-sm">Duplicate</span>
       </button>
       ${sectionDeleteButton(section)}
     </div>`;
@@ -966,21 +1534,56 @@
     return `<div aria-hidden="true" class="${padding} pr-gutter-sm self-stretch bg-surface-container-low/60 border-r border-outline-variant select-none"></div>`;
   }
 
+  function commandLabel(row) {
+    return String(row.label || '').trim();
+  }
+
+  function commandTag(row) {
+    return String(row.lang || '').trim();
+  }
+
   function renderCommandRow(row, ctx) {
-    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
+    const command = String(row.command || '');
+    const multiLine = command.includes('\n');
+    const label = commandLabel(row);
+    const tag = commandTag(row);
+    const lineNumbers = multiLine
+      ? `<div class="line-num py-2 pr-gutter-sm self-stretch flex flex-col items-end justify-start font-mono text-mono-sm text-on-surface-variant bg-surface-container-low/60 border-r border-outline-variant select-none tabular-nums leading-[20px]">${command
+          .split('\n')
+          .map(() => `<span>${ctx.next()}</span>`)
+          .join('')}</div>`
+      : lineCell(ctx.next(), 'py-2', 'items-start');
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-start hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
       row.id
     )}" data-kind="command">
-      ${lineCell(ctx.next())}
-      <div class="px-gutter-lg py-1.5 flex flex-wrap items-center justify-between gap-gutter-sm">
-        <div class="flex flex-wrap items-center gap-gutter-sm min-w-0">
-          <div class="inline-flex items-center gap-gutter-sm px-gutter-md py-1 rounded bg-surface-container border border-outline-variant">
-            <span class="font-mono text-mono-sm text-primary select-none">$</span>
-            <code class="edit-on-dblclick font-mono text-mono-md text-on-surface">${esc(row.command)}</code>
+      ${lineNumbers}
+      <div class="px-gutter-lg py-1.5 flex flex-wrap items-start justify-between gap-gutter-sm">
+        <div class="flex flex-wrap items-start gap-gutter-sm min-w-0 flex-1">
+          ${
+            label
+              ? `<span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-primary-container text-on-primary-container font-label text-label-sm shrink-0">${ICON(
+                  'tag',
+                  12
+                )}<span>${esc(label)}</span></span>`
+              : ''
+          }
+          <div class="inline-flex items-start gap-gutter-sm px-gutter-md py-1 rounded bg-surface-container border border-outline-variant max-w-full min-w-0">
+            <span class="font-mono text-mono-sm text-primary select-none leading-[20px]">$</span>
+            <code class="edit-on-dblclick font-mono text-mono-md text-on-surface whitespace-pre-wrap break-all">${esc(
+              command
+            )}</code>
           </div>
+          ${
+            tag
+              ? `<span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant font-mono text-mono-sm shrink-0">${esc(
+                  tag
+                )}</span>`
+              : ''
+          }
           ${renderTags(row.tags)}
         </div>
         <div class="flex items-center gap-gutter-xs">
-          ${copyButton(row.command, `command ${row.command}`)}
+          ${copyButton(command, `command ${command.split('\n')[0]}`)}
           ${rowUtilityButtons(row, 'command')}
         </div>
       </div>
@@ -1234,6 +1837,8 @@
         ? 'bg-error-container text-on-error-container'
         : 'bg-secondary-container text-on-secondary-container';
     const inputId = `${esc(section.id)}-${esc(request.id)}`;
+    const method = String(request.method || 'GET').toUpperCase();
+    const allowsBody = D.methodAllowsBody(method);
 
     const requestChips = requests
       .map((entry) => {
@@ -1294,7 +1899,8 @@
             </select>
             <label for="api-url-${inputId}" class="sr-only">Request URL</label>
             <input id="api-url-${inputId}" data-api-url type="url" spellcheck="false" value="${esc(request.url)}"
-              placeholder="https://api.example.com/resource"
+              placeholder="https://api.example.com/resource — or paste a cURL command"
+              title="Paste a cURL command here to fill method, URL, headers and body"
               class="flex-1 min-w-[260px] px-gutter-md py-1.5 rounded bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
             <button type="button" data-action="api-send" data-section-id="${esc(section.id)}"
               class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-1.5 rounded font-label text-label-lg hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
@@ -1336,6 +1942,58 @@
                     : '<span class="font-body text-body-sm text-on-surface-variant">No headers yet.</span>'
                 }
               </div>
+
+              ${
+                allowsBody
+                  ? `<div class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+                <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+                  <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Body</span>
+                  <div class="inline-flex items-center border border-outline-variant overflow-hidden" role="group" aria-label="Request body type">
+                    ${[
+                      { key: 'json', label: 'JSON' },
+                      { key: 'text', label: 'Text' },
+                      { key: 'form', label: 'Form' },
+                    ]
+                      .map((option) => {
+                        const active = (request.bodyType || 'json') === option.key;
+                        return `<button type="button" data-action="api-body-type" data-section-id="${esc(
+                          section.id
+                        )}" data-body-type="${option.key}" aria-pressed="${active}"
+                          class="px-gutter-sm py-0.5 font-label text-label-sm ${
+                            active
+                              ? 'bg-primary text-on-primary'
+                              : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                          }">${option.label}</button>`;
+                      })
+                      .join('')}
+                  </div>
+                </div>
+                <label for="api-body-${inputId}" class="sr-only">Request body</label>
+                <textarea id="api-body-${inputId}" data-api-body-input rows="4" spellcheck="false"
+                  placeholder="${esc(
+                    request.bodyType === 'form'
+                      ? 'key=value&other=value'
+                      : request.bodyType === 'text'
+                        ? 'Plain text body'
+                        : '{\n  "key": "value"\n}'
+                  )}"
+                  class="w-full px-gutter-sm py-1 rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary resize-y">${esc(
+                    request.body || ''
+                  )}</textarea>
+                ${
+                  request.bodyType === 'json' && request.body
+                    ? `<span data-api-body-hint class="font-body text-label-sm ${isValidJson(
+                        request.body
+                      ) ? 'text-on-surface-variant' : 'text-error'}">${
+                        isValidJson(request.body) ? 'Valid JSON' : 'Invalid JSON — sent as-is'
+                      }</span>`
+                    : ''
+                }
+              </div>`
+                  : `<div class="pt-gutter-sm border-t border-outline-variant font-body text-label-sm text-on-surface-variant">Body is not sent for ${esc(
+                      method
+                    )} requests. Switch the method to POST, PUT, PATCH or DELETE to add one.</div>`
+              }
             </div>
 
             <div class="p-gutter-md rounded-md bg-surface-container-low border border-outline-variant flex flex-col gap-gutter-sm">
@@ -1367,6 +2025,8 @@
   function renderSectionHeader(section, line, isFirst) {
     const bg = ['credential', 'env', 'snippet', 'api'].includes(section.kind) ? 'bg-surface-container-low/40' : '';
     const badge = section.badge ? renderBadge(section.badge) : '';
+    const accent = TAG_COLOR_KEYS.has(section.color) ? section.color : 'neutral';
+    const accentBar = sectionAccentBar(accent);
 
     const titleMarkup =
       section.headingSize === 'lg'
@@ -1466,7 +2126,9 @@
 
     const formOpen = section.controls === 'env' && state.ui.envFormSectionId === section.id;
 
-    return `<div class="group grid grid-cols-[44px_1fr] items-center ${bg} hover:bg-surface-container-low/50">
+    return `<div class="group grid grid-cols-[44px_1fr] items-center ${bg} border-l-2 ${sectionAccentBorder(
+      accent
+    )} hover:bg-surface-container-low/50">
       ${line == null ? emptyLineGutter('py-1.5') : lineCell(line, 'py-1.5')}
       <div class="px-gutter-lg py-1.5 flex flex-wrap items-center justify-between gap-gutter-sm">
         <div class="flex flex-wrap items-center gap-gutter-sm">
@@ -1475,6 +2137,7 @@
           )} section" title="Drag to reorder section">
             ${ICON('drag_indicator', 16)}
           </button>
+          <span class="inline-flex items-center self-stretch" aria-hidden="true"><span class="w-1.5 h-4 ${accentBar}"></span></span>
           ${titleMarkup}
           ${badge}
           ${renderTags(section.tags)}
@@ -1550,7 +2213,117 @@
     return (section.rows || []).map((row) => renderRow(row, ctx)).join('');
   }
 
+  function metaToggleButton() {
+    const hidden = state.ui.hideRawMeta;
+    return `<button type="button" data-action="toggle-raw-meta" aria-pressed="${hidden}" title="${
+      hidden ? 'Show the hidden GUI metadata comments' : 'Hide the GUI metadata comments'
+    }"
+      class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded font-label text-label-sm border transition-colors duration-state-change ${
+        hidden
+          ? 'bg-primary text-on-primary border-primary'
+          : 'bg-surface-container text-on-surface border-outline-variant hover:bg-surface-container-high'
+      }">
+      ${ICON(hidden ? 'visibility_off' : 'visibility', 14)}<span>Metadata</span>
+    </button>`;
+  }
+
+  function shortcutsButton() {
+    const open = state.ui.shortcutsOpen;
+    return `<button type="button" data-action="toggle-shortcuts" aria-expanded="${open}" title="Keyboard shortcuts for the raw editor"
+      class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded font-label text-label-sm border transition-colors duration-state-change ${
+        open
+          ? 'bg-primary text-on-primary border-primary'
+          : 'bg-surface-container text-on-surface border-outline-variant hover:bg-surface-container-high'
+      }">
+      ${ICON('keyboard', 14)}<span>Shortcuts</span>
+    </button>`;
+  }
+
+  function shortcutsPanel() {
+    if (!state.ui.shortcutsOpen) return '';
+    return `<div class="rounded border border-outline-variant bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm" role="region" aria-label="Raw editor shortcuts">
+      <div class="flex items-center justify-between gap-gutter-sm">
+        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Raw editor</span>
+        <span class="font-body text-label-sm text-on-surface-variant">Cmd (macOS) works in place of Ctrl</span>
+      </div>
+      ${SHORTCUT_GROUPS.map(
+        (group) => `<div class="flex flex-col gap-gutter-xs">
+          <span class="font-title text-title-sm text-on-surface">${esc(group.title)}</span>
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-gutter-lg gap-y-1">
+            ${group.items
+              .map(
+                ([keys, label]) => `<div class="flex items-center justify-between gap-gutter-sm min-w-0">
+                  <span class="font-body text-body-sm text-on-surface-variant truncate" title="${esc(label)}">${esc(label)}</span>
+                  <kbd class="shrink-0 px-1.5 py-0.5 border border-outline-variant bg-surface-container-high font-mono text-mono-sm text-on-surface rounded-sm whitespace-nowrap">${esc(
+                    keys
+                  )}</kbd>
+                </div>`
+              )
+              .join('')}
+          </div>
+        </div>`
+      ).join('')}
+    </div>`;
+  }
+
+  function renderSectionRaw(section, ctx, index) {
+    const markdown = D.sectionsToMarkdown({ sections: [section] });
+    const hideMeta = state.ui.hideRawMeta;
+    const lines = rawLines(markdown, hideMeta);
+    const height = state.sectionHeights[section.id];
+    const header = renderSectionHeader(section, ctx.next(), index === 0);
+    const lineStart = ctx.line;
+    const numbers = lines.map(() => ctx.next());
+    const value = lines.map((entry) => entry.line).join('\n');
+    const editorStyle = height ? ` style="height:${Number(height)}px;flex:0 0 auto"` : '';
+    return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change flex flex-col flex-1 min-h-[220px]" data-section-id="${esc(
+      section.id
+    )}" data-kind="${esc(section.kind)}">
+      ${header}
+      <div class="grid grid-cols-[44px_1fr] items-start flex-1 bg-surface-container-low/30">
+        <div data-raw-gutter data-line-start="${lineStart}" class="line-num py-2 pr-gutter-sm self-stretch flex flex-col items-end font-mono text-mono-sm text-on-surface-variant border-r border-outline-variant select-none tabular-nums leading-[20px]">${numbers
+          .map((line) => `<span>${line}</span>`)
+          .join('')}</div>
+        <div class="px-gutter-lg py-2 flex flex-col gap-gutter-sm h-full min-h-0">
+          <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+            <span class="font-label text-label-sm text-on-surface-variant">Raw text · edit, then apply to rebuild this section</span>
+            <div class="flex items-center gap-gutter-xs">
+              ${shortcutsButton()}
+              ${metaToggleButton()}
+              <button type="button" data-action="apply-section-raw" data-section-id="${esc(
+                section.id
+              )}" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-on-primary-container">
+                ${ICON('refresh', 14)}<span>Apply</span>
+              </button>
+              <button type="button" data-action="toggle-section-view" data-section-id="${esc(
+                section.id
+              )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+                ${ICON('data_object', 14)}<span>GUI</span>
+              </button>
+            </div>
+          </div>
+          ${shortcutsPanel()}
+          <div class="raw-editor relative flex flex-1 min-h-[112px] resize-y overflow-hidden bg-surface-container-lowest border border-outline-variant rounded focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
+            data-raw-resize data-section-id="${esc(section.id)}"${editorStyle}>
+            <div aria-hidden="true" class="raw-editor-highlight absolute inset-0 overflow-hidden pointer-events-none p-gutter-md font-mono text-mono-sm leading-[20px] whitespace-pre-wrap break-words text-on-surface">${rawHighlightHtml(
+              lines
+            )}</div>
+            <textarea data-section-raw="${esc(section.id)}" spellcheck="false" wrap="soft"
+              class="raw-editor-input relative z-10 w-full h-full p-gutter-md font-mono text-mono-sm leading-[20px] bg-transparent text-transparent caret-on-surface resize-none focus:outline-none">${esc(
+                value
+              )}</textarea>
+            <span class="resize-hint absolute right-1 bottom-1 z-20 pointer-events-none text-on-surface-variant" aria-hidden="true">${ICON(
+              'drag_indicator',
+              14
+            )}</span>
+          </div>
+        </div>
+      </div>
+    </section>`;
+  }
+
   function renderSection(section, index, ctx) {
+    if (sectionView(section) === 'raw') return renderSectionRaw(section, ctx, index);
     if (section.kind === 'api') return renderApiSection(section, ctx, index === 0);
 
     // Reserve the header's line number before rows consume the counter.
@@ -1568,7 +2341,7 @@
     const ctx = { line: 1, next() { return this.line++; } };
     const sections = tab.sections.map((section, index) => renderSection(section, index, ctx)).join('');
     return {
-      html: `<div class="divide-y divide-outline-variant/40">${sections}</div>
+      html: `<div class="divide-y divide-outline-variant/40 flex flex-col min-h-full">${sections}</div>
         <div id="no-results" class="hidden p-gutter-xl text-center font-body text-body-sm text-on-surface-variant">
           No tokens match the current filters.
         </div>`,
@@ -1580,11 +2353,14 @@
   function renderRawView(tab) {
     const draft = state.formatDraft?.tabId === tab.id ? state.formatDraft : null;
     const raw = draft ? draft.text : tab.rawText || '';
-    const lineCount = raw.split(/\r?\n/).length;
+    const hideMeta = state.ui.hideRawMeta;
+    const lines = rawLines(raw, hideMeta);
+    const value = lines.map((entry) => entry.line).join('\n');
+    const lineCount = lines.length;
     const usingOllama = Boolean(state.workspace.settings?.ollamaEnabled);
     return {
-      html: `<div class="p-gutter-lg flex flex-col gap-gutter-md">
-        <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+      html: `<div class="p-gutter-lg flex flex-col gap-gutter-md h-full min-h-0">
+        <div class="flex flex-wrap items-center justify-between gap-gutter-sm shrink-0">
           <span class="font-label text-label-sm ${
             draft ? 'text-primary' : 'text-on-surface-variant'
           }">${
@@ -1593,6 +2369,8 @@
               : 'Raw notepad · edits are saved automatically'
           }</span>
           <div class="flex flex-wrap items-center gap-gutter-xs">
+            ${shortcutsButton()}
+            ${metaToggleButton()}
             <button type="button" data-action="format-raw" ${state.formatting ? 'disabled' : ''}
               class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed">
               ${ICON('format_quote', 14)}<span>${state.formatting ? 'Formatting…' : usingOllama ? 'Format with Ollama' : 'Auto-format'}</span>
@@ -1616,10 +2394,21 @@
           </div>
         </div>
         <label for="raw-editor-textarea" class="sr-only">Raw Notepad++ text</label>
-        <textarea id="raw-editor-textarea" spellcheck="false"
-          class="w-full h-[calc(100vh-260px)] min-h-[320px] p-gutter-md font-mono text-mono-md text-on-surface bg-surface-container-low border border-outline-variant rounded-md focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary resize-none">${esc(
-            raw
-          )}</textarea>
+        ${shortcutsPanel()}
+        <div class="raw-editor relative flex flex-1 min-h-[320px] resize-y overflow-hidden bg-surface-container-low border border-outline-variant rounded-md focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
+          data-raw-resize>
+          <div aria-hidden="true" class="raw-editor-highlight absolute inset-0 overflow-hidden pointer-events-none p-gutter-md font-mono text-mono-md leading-[20px] whitespace-pre-wrap break-words text-on-surface">${rawHighlightHtml(
+            lines
+          )}</div>
+          <textarea id="raw-editor-textarea" spellcheck="false" wrap="soft"
+            class="raw-editor-input relative z-10 w-full h-full p-gutter-md font-mono text-mono-md leading-[20px] bg-transparent text-transparent caret-on-surface resize-none focus:outline-none">${esc(
+              value
+            )}</textarea>
+          <span class="resize-hint absolute right-1 bottom-1 z-20 pointer-events-none text-on-surface-variant" aria-hidden="true">${ICON(
+            'drag_indicator',
+            14
+          )}</span>
+        </div>
       </div>`,
       lineCount,
       charCount: raw.length,
@@ -2972,6 +3761,7 @@
 
     renderStatus(tab, lineCount, tokenCount);
     bindDragAndDrop();
+    bindRawResizers();
     applyVisibility();
     applyEnvFilter();
 
@@ -3361,6 +4151,70 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Resizable raw editors                                              */
+  /* ------------------------------------------------------------------ */
+
+  // A grip at the bottom edge of each raw editor lets the user drag its height.
+  function bindRawResizers() {
+    $$('#editor-content [data-raw-resize]').forEach((host) => {
+      const input = host.querySelector('.raw-editor-input');
+      const layer = host.querySelector('.raw-editor-highlight');
+      if (input && layer && input.dataset.scrollBound !== 'true') {
+        input.dataset.scrollBound = 'true';
+        input.addEventListener('scroll', () => {
+          layer.scrollTop = input.scrollTop;
+          layer.scrollLeft = input.scrollLeft;
+        });
+      }
+      if (host.dataset.resizeBound === 'true') return;
+      host.dataset.resizeBound = 'true';
+      const grip = document.createElement('div');
+      grip.className = 'raw-resize-handle';
+      grip.setAttribute('role', 'separator');
+      grip.setAttribute('aria-orientation', 'horizontal');
+      grip.setAttribute('aria-label', 'Resize raw editor');
+      grip.innerHTML = '<span></span>';
+      host.appendChild(grip);
+
+      grip.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const startY = event.clientY;
+        const startHeight = host.getBoundingClientRect().height;
+        // The pane is flex:1 by default; pin it to an explicit height so the
+        // inline height is honoured while dragging.
+        host.style.flex = '0 0 auto';
+        host.style.height = `${Math.round(startHeight)}px`;
+        grip.setPointerCapture?.(event.pointerId);
+        document.body.classList.add('row-resize-active');
+
+        const onMove = (moveEvent) => {
+          const height = Math.max(112, startHeight + (moveEvent.clientY - startY));
+          host.style.height = `${Math.round(height)}px`;
+        };
+        const onUp = () => {
+          document.removeEventListener('pointermove', onMove);
+          document.removeEventListener('pointerup', onUp);
+          document.body.classList.remove('row-resize-active');
+          if (host.dataset.sectionId) {
+            state.sectionHeights[host.dataset.sectionId] = Math.round(host.getBoundingClientRect().height);
+          }
+        };
+        document.addEventListener('pointermove', onMove);
+        document.addEventListener('pointerup', onUp);
+      });
+
+      grip.addEventListener('dblclick', () => {
+        host.style.height = '';
+        host.style.flex = '';
+        if (host.dataset.sectionId) delete state.sectionHeights[host.dataset.sectionId];
+        state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
+        render();
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------ */
   /* API tester                                                         */
   /* ------------------------------------------------------------------ */
 
@@ -3370,12 +4224,24 @@
     return tab.sections.find((section) => section.id === sectionId) || null;
   }
 
+  function isValidJson(text) {
+    try {
+      JSON.parse(String(text || ''));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function buildCurl(request) {
     const api = request || {};
     const parts = [`curl -X ${api.method || 'GET'} "${api.url || ''}"`];
     for (const header of api.headers || []) {
       const key = String(header.key || '').trim();
       if (key) parts.push(`-H "${key}: ${header.value || ''}"`);
+    }
+    if (api.body && !['GET', 'HEAD'].includes(String(api.method || 'GET').toUpperCase())) {
+      parts.push(`--data-raw '${String(api.body).replace(/'/g, `'\\''`)}'`);
     }
     return parts.join(' \\\n  ');
   }
@@ -3390,8 +4256,10 @@
       apiRequests(section).find((entry) => entry.id === panel.dataset.apiRequestPanel) || activeApiRequest(section);
     const method = $('[data-api-method]', panel);
     const url = $('[data-api-url]', panel);
+    const bodyInput = $('[data-api-body-input]', panel);
     if (method) request.method = method.value;
     if (url) request.url = url.value;
+    if (bodyInput) request.body = bodyInput.value;
     if (!Array.isArray(request.headers)) request.headers = [];
     $$('[data-api-header-index]', panel).forEach((input) => {
       const index = Number(input.dataset.apiHeaderIndex);
@@ -3476,21 +4344,37 @@
       if (key) headers[key] = String(header.value || '');
     }
 
+    const method = String(request.method || 'GET').toUpperCase();
+    const hasBody = Boolean(request.body) && !['GET', 'HEAD'].includes(method);
+    if (hasBody && !Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')) {
+      headers['Content-Type'] =
+        request.bodyType === 'json'
+          ? 'application/json'
+          : request.bodyType === 'form'
+            ? 'application/x-www-form-urlencoded'
+            : 'text/plain';
+    }
+
     let result;
     if (desktop?.request) {
       result = await desktop.request({
-        method: request.method,
+        method,
         url: request.url,
         headers,
+        body: hasBody ? request.body : undefined,
       });
     } else {
       await new Promise((resolve) => setTimeout(resolve, 350));
       result = {
         ok: true,
-        status: request.method === 'POST' ? 201 : 200,
-        statusText: request.method === 'POST' ? 'Created' : 'OK',
+        status: method === 'POST' ? 201 : 200,
+        statusText: method === 'POST' ? 'Created' : 'OK',
         headers: {},
-        body: JSON.stringify({ method: request.method, status: 'ok', version: '1.2.3' }, null, 2),
+        body: JSON.stringify(
+          { method, status: 'ok', version: '1.2.3', ...(hasBody ? { receivedBody: request.body } : {}) },
+          null,
+          2
+        ),
         sizeBytes: 1229,
         timeMs: 90 + Math.floor(Math.random() * 120),
       };
@@ -3508,7 +4392,7 @@
     if (!section) return;
     readApiInputs(section);
     const requests = apiRequests(section);
-    const request = { id: D.uid('api'), name: '', method: 'GET', url: '', headers: [] };
+    const request = { id: D.uid('api'), name: '', method: 'GET', url: '', headers: [], body: '', bodyType: 'json' };
     requests.push(request);
     section.activeRequestId = request.id;
     state.pendingFocus = '[data-api-url]';
@@ -3554,6 +4438,10 @@
 
   function openNewNoteModal() {
     const modal = $('#smart-paste-modal');
+    if (!modal) {
+      createUntitledNoteTab();
+      return;
+    }
     modal.classList.remove('hidden');
     modal.classList.add('flex');
     const title = $('#new-tab-title');
@@ -3565,6 +4453,14 @@
     const modal = $('#smart-paste-modal');
     modal.classList.add('hidden');
     modal.classList.remove('flex');
+  }
+
+  function createUntitledNoteTab() {
+    if (state.formatDraft) {
+      showToast('Save or Undo the formatted preview first');
+      return;
+    }
+    addNoteTab(createUntitledNote());
   }
 
   function createNoteFromModal() {
@@ -3581,17 +4477,55 @@
       rawText: raw,
       sections: D.parseRawNote(title, raw),
     };
+    addNoteTab(tab);
+  }
 
+  function addNoteTab(tab) {
     state.workspace.tabs.push(tab);
     state.workspace.activeTabId = tab.id;
-    state.workspace.view = 'smart';
+    state.workspace.view = 'raw';
+    rememberRawNote(tab.id);
     state.ui.filter = 'all';
     state.ui.search = '';
     $('#global-search').value = '';
     closeNewNoteModal();
     markDirty();
     render({ resetScroll: true });
-    showToast(`Created smart note: ${title}`);
+    const rawEditor = $('#raw-editor-textarea');
+    if (rawEditor) rawEditor.focus();
+    showToast(`New note: ${tab.title}`);
+  }
+
+  function createUntitledNote() {
+    const used = new Set(state.workspace.tabs.map((tab) => String(tab.title || '').toLowerCase()));
+    let index = 1;
+    while (used.has(`untitled-${index}.md`)) index += 1;
+    return {
+      id: D.uid('tab'),
+      title: `untitled-${index}.md`,
+      icon: 'description',
+      type: 'smart',
+      custom: true,
+      rawText: '',
+      sections: [
+        {
+          id: D.uid('sec'),
+          kind: 'note',
+          title: `untitled-${index}`,
+          outlineLabel: '',
+          icon: 'description',
+          headingSize: 'lg',
+          meta: '',
+          badge: null,
+          tags: [],
+          color: 'neutral',
+          controls: null,
+          rows: [],
+          requests: [],
+          activeRequestId: '',
+        },
+      ],
+    };
   }
 
   function createBlankNote() {
@@ -3613,6 +4547,7 @@
           meta: '',
           badge: null,
           tags: [],
+          color: 'neutral',
           controls: null,
           rows: [],
           requests: [],
@@ -4191,6 +5126,7 @@
         state.workspace = D.createDefaultWorkspace();
         state.workspace.settings = settings;
         state.workspace.view = 'smart';
+        state.rawNotes.clear();
         state.envByProject.clear();
         markDirty();
         render({ resetScroll: true });
@@ -4249,6 +5185,39 @@
 
   const SNIPPET_LANGS = ['bash', 'sql', 'typescript', 'javascript', 'python', 'json', 'yaml', 'html', 'css', 'text'];
 
+  // Labels offered when tagging a command with its shell or tool.
+  const COMMAND_LABELS = [
+    'bash',
+    'powershell',
+    'cmd',
+    'sh',
+    'zsh',
+    'npm',
+    'npx',
+    'pnpm',
+    'yarn',
+    'node',
+    'python',
+    'pip',
+    'git',
+    'docker',
+    'docker compose',
+    'kubectl',
+    'curl',
+    'psql',
+    'mysql',
+    'redis-cli',
+    'make',
+    'go',
+    'cargo',
+    'dotnet',
+    'terraform',
+    'aws',
+    'gcloud',
+    'az',
+    'ssh',
+  ];
+
   function refreshSectionMeta(section) {
     if (!section) return;
     if (section.controls === 'env' || section.kind === 'env') {
@@ -4276,7 +5245,25 @@
   function rowEditFields(row) {
     switch (row.type) {
       case 'command':
-        return [textField('command', 'Command', row.command, { mono: true, wide: true })];
+        return [
+          textField('label', 'Label (optional)', row.label || '', { hint: 'Short name shown before the command.' }),
+          {
+            key: 'lang',
+            label: 'Tag',
+            type: 'text',
+            value: row.lang || '',
+            datalist: COMMAND_LABELS,
+            hint: 'Shell or tool, e.g. bash, powershell, npm.',
+          },
+          {
+            key: 'command',
+            label: 'Command',
+            type: 'textarea',
+            value: row.command || '',
+            mono: true,
+            hint: 'Multi-line commands are supported.',
+          },
+        ];
       case 'check':
         return [
           textField('text', 'Checklist text', row.text, { wide: true }),
@@ -4352,6 +5339,19 @@
         ]),
         group: 'Appearance',
       },
+      {
+        key: 'color',
+        label: 'Section colour',
+        type: 'choice',
+        value: TAG_COLOR_KEYS.has(section.color) ? section.color : 'neutral',
+        options: TAG_COLOR_OPTIONS.map((option) => ({
+          value: option.key,
+          label: option.label,
+          swatch: TAG_SWATCH_CLASSES[option.key] || TAG_SWATCH_CLASSES.neutral,
+        })),
+        hint: 'Tints this section, its tags and its outline entry.',
+        group: 'Appearance',
+      },
       { ...textField('outlineLabel', 'Outline label (optional)', section.outlineLabel || ''), group: 'Appearance' },
     ];
   }
@@ -4388,7 +5388,7 @@
       case 'snippet':
         return { type: 'snippet', title: '', lang: 'bash', tags: [], code: '' };
       case 'command':
-        return { type: 'command', command: '' };
+        return { type: 'command', command: '', label: '', lang: 'bash' };
       default:
         return { type: 'note', text: '' };
     }
@@ -4553,7 +5553,11 @@
                 field.key
               )}" data-choice-value="${esc(option.value)}" aria-pressed="${active}"
                 class="edit-choice ${active ? 'is-active' : ''}">
-                ${ICON(option.icon || 'label', 18)}<span class="truncate">${esc(option.label)}</span>
+                ${
+                  option.swatch
+                    ? `<span class="inline-block w-3.5 h-3.5 border ${option.swatch}" aria-hidden="true"></span>`
+                    : ICON(option.icon || 'label', 18)
+                }<span class="truncate">${esc(option.label)}</span>
               </button>`;
             })
             .join('')}
@@ -4603,6 +5607,28 @@
         <span class="font-label text-label-sm text-on-surface-variant">${esc(field.label)}</span>
         <textarea data-edit-field="${esc(field.key)}" rows="5" spellcheck="false"
           class="${inputClasses} resize-y">${esc(field.value)}</textarea>
+        ${
+          field.hint
+            ? `<span class="font-body text-label-sm text-on-surface-variant">${esc(field.hint)}</span>`
+            : ''
+        }
+      </label>`;
+    }
+
+    if (field.datalist) {
+      const listId = `edit-datalist-${field.key}`;
+      return `<label class="${spansTwo} flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-on-surface-variant">${esc(field.label)}</span>
+        <input type="text" data-edit-field="${esc(field.key)}" value="${esc(field.value)}" spellcheck="false"
+          list="${listId}" class="${inputClasses}" />
+        <datalist id="${listId}">
+          ${field.datalist.map((option) => `<option value="${esc(option)}"></option>`).join('')}
+        </datalist>
+        ${
+          field.hint
+            ? `<span class="font-body text-label-sm text-on-surface-variant">${esc(field.hint)}</span>`
+            : ''
+        }
       </label>`;
     }
 
@@ -4912,6 +5938,8 @@
         meta: D.metaForKind(kind, 0),
         badge: null,
         tags: normalizeTags(edit.tags),
+        color: TAG_COLOR_KEYS.has(values.color) ? values.color : 'neutral',
+        view: 'gui',
         controls: controlsForKind(kind),
         rows: [],
         requests: [],
@@ -4924,6 +5952,7 @@
       }
       tab.sections.push(section);
       state.workspace.view = 'smart';
+      forgetRawNote(tab.id);
       closeEditModal();
       markDirty();
       render();
@@ -4976,6 +6005,7 @@
       section.outlineLabel =
         outlineLabel && outlineLabel.toLowerCase() === previousTitle.toLowerCase() ? values.title : outlineLabel;
       section.tags = normalizeTags(edit.tags);
+      if (TAG_COLOR_KEYS.has(values.color)) section.color = values.color;
     } else {
       const row = (section.rows || []).find((entry) => entry.id === edit.rowId);
       if (!row) {
@@ -5152,7 +6182,9 @@
       showToast('Save or Undo the formatted preview first');
       return;
     }
+    if (state.workspace.view === 'raw') rememberRawNote(state.workspace.activeTabId);
     state.workspace.activeTabId = tabId;
+    state.workspace.view = state.rawNotes.has(tabId) ? 'raw' : 'smart';
     state.ui.filter = 'all';
     state.ui.envFilter = 'all';
     state.ui.snippetTags = {};
@@ -5174,10 +6206,51 @@
     }
     if (enteringRaw) D.syncTabRawText(tab);
     state.workspace.view = enteringRaw ? 'raw' : 'smart';
+    if (enteringRaw) rememberRawNote(tab.id);
+    else forgetRawNote(tab.id);
     state.scrollTop = 0;
     state.pendingFocus = enteringRaw ? '#raw-editor-textarea' : null;
     markDirty({ syncRaw: false });
     render({ resetScroll: true });
+    if (enteringRaw) $('#raw-editor-textarea')?.focus();
+  }
+
+  function toggleSectionView(sectionId) {
+    const section = findSection(sectionId);
+    if (!section) return;
+    section.view = sectionView(section) === 'raw' ? 'gui' : 'raw';
+    state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
+    markDirty();
+    render();
+  }
+
+  function applySectionRaw(sectionId) {
+    const tab = activeTab();
+    if (tab.type !== 'smart') return;
+    const section = tab.sections.find((entry) => entry.id === sectionId);
+    const textarea = document.querySelector(`[data-section-raw="${sectionId}"]`);
+    if (!section || !textarea) return;
+    const parsed = D.parseRawNote(tab.title, textarea.value);
+    const next = parsed[0];
+    if (!next) {
+      showToast('Could not parse that text');
+      return;
+    }
+    section.title = next.title || section.title;
+    section.kind = next.kind || section.kind;
+    section.icon = next.icon || section.icon;
+    section.headingSize = next.headingSize || section.headingSize;
+    section.tags = normalizeTags(next.tags);
+    section.controls = controlsForKind(section.kind);
+    section.rows = next.rows || [];
+    section.requests = next.requests || [];
+    section.activeRequestId = next.activeRequestId || '';
+    section.api = next.api || null;
+    refreshSectionMeta(section);
+    section.view = 'gui';
+    markDirty();
+    render();
+    showToast('Section rebuilt from raw text');
   }
 
   function envRowsForExport(tab) {
@@ -5338,6 +6411,7 @@
         state.formatDraft = null;
         tab.sections = D.parseRawNote(tab.title, source);
         state.workspace.view = 'smart';
+        forgetRawNote(tab.id);
         state.ui.filter = 'all';
         markDirty({ syncRaw: false });
         render({ resetScroll: true });
@@ -5350,7 +6424,7 @@
   function handleMenuCommand(command) {
     switch (command) {
       case 'new-note':
-        openNewNoteModal();
+        createUntitledNoteTab();
         break;
       case 'save-workspace':
         saveNow(true);
@@ -5432,6 +6506,25 @@
         break;
       case 'duplicate-section':
         duplicateSectionById(target.dataset.sectionId);
+        break;
+      case 'toggle-section-view':
+        toggleSectionView(target.dataset.sectionId);
+        break;
+      case 'apply-section-raw':
+        applySectionRaw(target.dataset.sectionId);
+        break;
+      case 'toggle-raw-meta':
+        state.ui.hideRawMeta = !state.ui.hideRawMeta;
+        state.workspace.settings.hideRawMeta = state.ui.hideRawMeta;
+        state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
+        markDirty();
+        render();
+        showToast(state.ui.hideRawMeta ? 'GUI metadata hidden' : 'GUI metadata shown');
+        break;
+      case 'toggle-shortcuts':
+        state.ui.shortcutsOpen = !state.ui.shortcutsOpen;
+        state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
+        render();
         break;
       case 'close-edit':
         closeEditModal();
@@ -5605,12 +6698,16 @@
       }
       case 'filter-kind': {
         state.ui.filter = target.dataset.filter || 'all';
-        if (state.workspace.view === 'raw') state.workspace.view = 'smart';
+        // The note-level raw mode is a user choice now; only the filter changes.
         render();
         break;
       }
       case 'toggle-raw': {
         toggleRawView();
+        break;
+      }
+      case 'toggle-raw-section': {
+        toggleSectionView(target.dataset.sectionId);
         break;
       }
       case 'jump': {
@@ -5676,6 +6773,9 @@
         break;
       }
       case 'open-new-note':
+        createUntitledNoteTab();
+        break;
+      case 'open-new-note-dialog':
         openNewNoteModal();
         break;
       case 'workspace-new':
@@ -5837,6 +6937,17 @@
       case 'api-add':
         addApiRequest(target.dataset.sectionId);
         break;
+      case 'api-body-type': {
+        const section = findSection(target.dataset.sectionId);
+        if (!section) break;
+        const request = readApiInputs(section) || activeApiRequest(section);
+        request.bodyType = ['json', 'text', 'form'].includes(target.dataset.bodyType)
+          ? target.dataset.bodyType
+          : 'json';
+        markDirty();
+        render();
+        break;
+      }
       case 'api-select':
         selectApiRequest(target.dataset.sectionId, target.dataset.requestId);
         break;
@@ -5951,7 +7062,18 @@
     }
 
     const checkbox = event.target.closest('input[data-action="qa-toggle"]');
-    if (!checkbox) return;
+    if (!checkbox) {
+      // Changing the HTTP method toggles the Body editor (GET/HEAD have none).
+      if (event.target.matches?.('[data-api-method]')) {
+        const section = findSection(event.target.closest('.smart-block')?.dataset.sectionId);
+        if (!section) return;
+        readApiInputs(section);
+        markDirty();
+        render();
+        document.getElementById(`sec-${section.id}`)?.querySelector('[data-api-method]')?.focus();
+      }
+      return;
+    }
     const tab = activeTab();
     if (tab.type !== 'smart') return;
     const row = tab.sections.flatMap((section) => section.rows || []).find((entry) => entry.id === checkbox.dataset.rowId);
@@ -5966,8 +7088,51 @@
     if (row.done) showToast('Marked QA task complete');
   }
 
+  // Pasting a cURL command into the API URL box fills method, URL, headers and body.
+  function onPaste(event) {
+    const target = event.target;
+    if (!target.matches?.('[data-api-url]')) return;
+    const text = (event.clipboardData || window.clipboardData)?.getData('text') || '';
+    if (!/\bcurl\b/i.test(text)) return;
+    const parsed = D.parseCurlCommand(text);
+    if (!parsed) return;
+    event.preventDefault();
+    const section = findSection(target.closest('.smart-block')?.dataset.sectionId);
+    if (!section) return;
+    const request = readApiInputs(section) || activeApiRequest(section);
+    request.method = parsed.method;
+    request.url = parsed.url;
+    request.headers = (parsed.headers || []).map((header) => ({ key: header.key, value: header.value }));
+    request.body = parsed.body || '';
+    request.bodyType = parsed.bodyType || 'json';
+    markDirty();
+    render();
+    showToast(`Imported cURL: ${request.method} ${request.url}`);
+  }
+
+  // Keeps the painted metadata layer (and line numbers) aligned with the
+  // textarea's live value while typing or running editor commands.
+  function syncRawHighlight(textarea) {
+    const host = textarea.closest('.raw-editor');
+    const layer = host ? host.querySelector('.raw-editor-highlight') : null;
+    if (!layer) return;
+    const lines = rawLines(textarea.value, state.ui.hideRawMeta);
+    layer.innerHTML = rawHighlightHtml(lines);
+    const gutter = host.closest('.grid')?.querySelector('[data-raw-gutter]');
+    if (gutter) {
+      const start = Number(gutter.dataset.lineStart) || 1;
+      gutter.innerHTML = lines.map((_, index) => `<span>${start + index}</span>`).join('');
+    }
+  }
+
   function onInput(event) {
     const target = event.target;
+
+    // Per-section raw editor: buffer the text; Apply rebuilds the section.
+    if (target.matches('[data-section-raw]')) {
+      syncRawHighlight(target);
+      return;
+    }
 
     const settingText = target.closest('[data-setting-text]');
     if (settingText) {
@@ -6029,24 +7194,26 @@
 
     if (target.id === 'global-search') {
       state.ui.search = target.value;
-      if (state.workspace.view === 'raw') {
-        state.workspace.view = 'smart';
-        render();
-      } else {
-        applyVisibility();
-      }
+      applyVisibility();
       return;
     }
 
     if (target.id === 'raw-editor-textarea') {
       const tab = activeTab();
       if (tab.type !== 'smart') return;
-      if (state.formatDraft?.tabId === tab.id) {
-        state.formatDraft.text = target.value;
+      const draft = state.formatDraft?.tabId === tab.id ? state.formatDraft : null;
+      const previousText = draft ? draft.text : tab.rawText || '';
+      // Repair metadata that was saved sharing a line with content.
+      const edited = splitMetaLines(target.value);
+      if (edited !== target.value) target.value = edited;
+      const nextText = state.ui.hideRawMeta ? mergeHiddenMeta(previousText, target.value) : target.value;
+      if (draft) {
+        draft.text = nextText;
       } else {
-        tab.rawText = target.value;
+        tab.rawText = nextText;
         markDirty();
       }
+      syncRawHighlight(target);
       const left = $('#status-left');
       const before = target.value.slice(0, target.selectionStart).split(/\r?\n/);
       left.innerHTML = `<span>Ln ${before.length}, Col ${before[before.length - 1].length + 1}</span><span>${
@@ -6070,15 +7237,32 @@
       return;
     }
 
-    if (target.matches('[data-api-url],[data-api-method]')) {
+    if (target.matches('[data-api-url],[data-api-method],[data-api-body-input]')) {
       const section = findSection(target.closest('.smart-block')?.dataset.sectionId);
       if (!section) return;
       readApiInputs(section);
+      if (target.matches('[data-api-body-input]')) {
+        const hint = target.closest('.flex.flex-col')?.querySelector('[data-api-body-hint]');
+        const request = activeApiRequest(section);
+        if (hint && request.bodyType === 'json') {
+          const valid = isValidJson(target.value);
+          hint.textContent = valid ? 'Valid JSON' : 'Invalid JSON — sent as-is';
+          hint.className = `font-body text-label-sm ${valid ? 'text-on-surface-variant' : 'text-error'}`;
+        }
+      }
       markDirty();
     }
   }
 
   function onKeyDown(event) {
+    // Raw editor shortcuts (VS Code-style) take priority inside the editors.
+    const rawEditor = event.target.closest?.('.raw-editor-input');
+    if (rawEditor && handleRawShortcut(event, rawEditor)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+
     // Always keep a keyboard escape hatch for closing the desktop window.
     if (desktop && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
       event.preventDefault();
@@ -6148,7 +7332,7 @@
         input.select();
       } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'n') {
         event.preventDefault();
-        openNewNoteModal();
+        createUntitledNoteTab();
       } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
         saveNow(true);
@@ -6185,6 +7369,7 @@
     document.addEventListener('change', onChange);
     document.addEventListener('input', onInput);
     document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('paste', onPaste);
 
     $('#toast-dismiss').addEventListener('click', () => $('#copy-toast').classList.add('hidden'));
 
@@ -6344,6 +7529,15 @@
 
     state.workspace = D.normalizeWorkspace(stored);
     applyCurrentTheme();
+
+    // Restore the raw/GUI mode the user left each note in.
+    state.rawNotes.clear();
+    for (const tab of state.workspace.tabs || []) {
+      if (tab.type === 'smart' && tab.view === 'raw') state.rawNotes.add(tab.id);
+    }
+    const active = state.workspace.tabs.find((tab) => tab.id === state.workspace.activeTabId);
+    state.workspace.view = active && state.rawNotes.has(active.id) ? 'raw' : 'smart';
+    state.ui.hideRawMeta = state.workspace.settings?.hideRawMeta === true;
 
     const initialWorkspace = activeWorkspace();
     const initialProject = activeProject();

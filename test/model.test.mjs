@@ -181,3 +181,204 @@ test('formatter enriches AI-produced headings with section metadata', () => {
   assert.ok(api.tags.some((tag) => tag.text === 'api'));
   assert.equal(api.requests[0].headers[0].key, 'X-Test');
 });
+
+test('command labels, shell tags and multi-line commands round-trip', () => {
+  const D = loadModel();
+  const tab = sampleTab(D);
+  const section = tab.sections.find((entry) => entry.kind === 'command');
+  section.rows.push({
+    id: 'cmd-multi',
+    type: 'command',
+    label: 'Deploy',
+    lang: 'powershell',
+    command: 'npm run build\nnpm run deploy',
+  });
+
+  const raw = D.sectionsToMarkdown(tab);
+  assert.match(raw, /```powershell\nnpm run build\nnpm run deploy\n```/);
+
+  const parsed = D.parseRawNote(tab.title, raw);
+  const command = parsed.flatMap((entry) => entry.rows).find((row) => row.id === 'cmd-multi');
+  assert.equal(command.command, 'npm run build\nnpm run deploy');
+  assert.equal(command.lang, 'powershell');
+  assert.equal(command.label, 'Deploy');
+});
+
+test('section colour survives raw Markdown round-trips', () => {
+  const D = loadModel();
+  const tab = sampleTab(D);
+  tab.sections[0].color = 'success';
+  tab.sections[1].color = 'danger';
+
+  const parsed = D.parseRawNote(tab.title, D.sectionsToMarkdown(tab));
+  assert.equal(parsed[0].color, 'success');
+  assert.equal(parsed[1].color, 'danger');
+});
+
+test('workspace normalization keeps known section colours only', () => {
+  const D = loadModel();
+  const workspace = D.createDefaultWorkspace();
+  workspace.tabs[0].sections[0].color = 'warning';
+  workspace.tabs[0].sections[1].color = 'not-a-colour';
+  const normalized = D.normalizeWorkspace(workspace);
+  assert.equal(normalized.tabs[0].sections[0].color, 'warning');
+  assert.equal(normalized.tabs[0].sections[1].color, 'neutral');
+});
+
+test('API request bodies survive raw Markdown round-trips', () => {
+  const D = loadModel();
+  const tab = sampleTab(D);
+  const api = tab.sections.find((entry) => entry.kind === 'api');
+  api.requests[0].body = '{"name":"Ada","active":true}';
+  api.requests[0].bodyType = 'json';
+
+  const raw = D.sectionsToMarkdown(tab);
+  assert.match(raw, /```json\n\{"name":"Ada","active":true\}\n```/);
+
+  const parsed = D.parseRawNote(tab.title, raw);
+  const parsedApi = parsed.find((entry) => entry.kind === 'api');
+  assert.equal(parsedApi.requests[0].body, '{"name":"Ada","active":true}');
+  assert.equal(parsedApi.requests[0].bodyType, 'json');
+  assert.equal(parsedApi.requests[0].headers.length, 2);
+});
+
+test('API requests without bodies keep the old Markdown shape', () => {
+  const D = loadModel();
+  const tab = sampleTab(D);
+  const raw = D.sectionsToMarkdown(tab);
+  const apiPart = raw.slice(raw.lastIndexOf('## API Request Tester'));
+  assert.doesNotMatch(apiPart, /```/);
+  const parsed = D.parseRawNote(tab.title, raw);
+  const api = parsed.find((entry) => entry.kind === 'api');
+  assert.equal(api.requests[0].body, '');
+});
+
+test('inline metadata is split onto its own line before parsing', () => {
+  const D = loadModel();
+  const raw = [
+    '<!-- devpad:section {"v":1,"id":"sec-inline","kind":"link","title":"Inline"} -->## Inline section',
+    '<!-- devpad:row {"v":1,"id":"link-one","type":"link"} -->Docs: https://example.com/docs',
+    '<!-- devpad:row {"v":1,"id":"link-two","type":"link","tags":[{"text":"x"}]} -->API: https://example.com/api',
+  ].join('\n');
+
+  const split = D.splitMetaLines(raw);
+  assert.equal(split.split('\n').length, 6);
+  assert.ok(split.split('\n').every((line) => !/-->/.test(line) || /^\s*<!--/.test(line)));
+
+  const parsed = D.parseRawNote('Inline note', raw);
+  const section = parsed[0];
+  assert.equal(section.id, 'sec-inline');
+  assert.equal(section.title, 'Inline section');
+  assert.equal(section.rows.length, 2);
+  assert.equal(section.rows[0].id, 'link-one');
+  assert.equal(section.rows[0].label, 'Docs');
+  assert.equal(section.rows[1].id, 'link-two');
+  assert.equal(section.rows[1].url, 'https://example.com/api');
+});
+
+test('splitMetaLines leaves ordinary text untouched', () => {
+  const D = loadModel();
+  const plain = '## Title\nnpm run dev\n<!-- a normal comment -->';
+  assert.equal(D.splitMetaLines(plain), plain);
+});
+
+test('raw/GUI mode selections survive workspace normalization', () => {
+  const D = loadModel();
+  const workspace = D.createDefaultWorkspace();
+  workspace.tabs[0].view = 'raw';
+  workspace.tabs[0].sections[0].view = 'raw';
+  workspace.tabs[0].sections[1].view = 'bogus';
+  workspace.settings.hideRawMeta = true;
+
+  const normalized = D.normalizeWorkspace(workspace);
+  assert.equal(normalized.tabs[0].view, 'raw');
+  assert.equal(normalized.tabs[0].sections[0].view, 'raw');
+  assert.equal(normalized.tabs[0].sections[1].view, 'gui');
+  assert.equal(normalized.settings.hideRawMeta, true);
+});
+
+test('section view mode survives the smart Markdown round trip', () => {
+  const D = loadModel();
+  const tab = sampleTab(D);
+  tab.sections[2].view = 'raw';
+  const parsed = D.parseRawNote(tab.title, D.sectionsToMarkdown(tab));
+  assert.equal(parsed[2].view, 'raw');
+  assert.equal(parsed[0].view, 'gui');
+});
+
+test('GET and HEAD requests do not carry a body', () => {
+  const D = loadModel();
+  assert.equal(D.methodAllowsBody('GET'), false);
+  assert.equal(D.methodAllowsBody('head'), false);
+  assert.equal(D.methodAllowsBody('POST'), true);
+  assert.equal(D.methodAllowsBody('PATCH'), true);
+  assert.equal(D.methodAllowsBody('DELETE'), true);
+});
+
+test('cURL paste parses method, URL, headers and JSON body', () => {
+  const D = loadModel();
+  const parsed = D.parseCurlCommand(
+    `curl -X POST 'https://api.example.com/users' \\
+  -H 'Content-Type: application/json' \\
+  -H 'Authorization: Bearer $TOKEN' \\
+  --data-raw '{"name":"Ada","active":true}' \\`
+  );
+  assert.ok(parsed);
+  assert.equal(parsed.method, 'POST');
+  assert.equal(parsed.url, 'https://api.example.com/users');
+  assert.deepEqual(parsed.headers, [
+    { key: 'Content-Type', value: 'application/json' },
+    { key: 'Authorization', value: 'Bearer $TOKEN' },
+  ]);
+  assert.equal(parsed.body, '{"name":"Ada","active":true}');
+  assert.equal(parsed.bodyType, 'json');
+});
+
+test('cURL paste handles simple GET and implicit POST bodies', () => {
+  const D = loadModel();
+  const get = D.parseCurlCommand('curl https://api.example.com/health');
+  assert.equal(get.method, 'GET');
+  assert.equal(get.url, 'https://api.example.com/health');
+  assert.equal(get.body, '');
+  assert.equal(get.headers.length, 0);
+
+  const post = D.parseCurlCommand(`curl https://api.example.com/login -d 'username=ada&password=pw'`);
+  assert.equal(post.method, 'POST');
+  assert.equal(post.body, 'username=ada&password=pw');
+  assert.equal(post.bodyType, 'text');
+});
+
+test('cURL paste supports double quotes, $ ansi-C quoting and PowerShell quoting', () => {
+  const D = loadModel();
+  const doubleQuoted = D.parseCurlCommand(
+    'curl -X PUT "https://api.example.com/items/1" -H "Content-Type: application/json" -d "{\\"qty\\":2}"'
+  );
+  assert.equal(doubleQuoted.method, 'PUT');
+  assert.equal(doubleQuoted.body, '{"qty":2}');
+  assert.equal(doubleQuoted.bodyType, 'json');
+
+  const ansiQuoted = D.parseCurlCommand(
+    `curl 'https://api.example.com/items' --data-raw $'{"name":"O\\'Reilly"}' -H $'Content-Type: application/json'`
+  );
+  assert.equal(ansiQuoted.method, 'POST');
+  assert.equal(ansiQuoted.body, '{"name":"O\'Reilly"}');
+  assert.equal(ansiQuoted.headers[0].key, 'Content-Type');
+
+  const powershell = D.parseCurlCommand(
+    `curl -X PATCH https://api.example.com/items/2 \`
+  -H "Content-Type: application/json" \`
+  -d "{\\"done\\":true}"`
+  );
+  assert.equal(powershell.method, 'PATCH');
+  assert.equal(powershell.body, '{"done":true}');
+});
+
+test('cURL paste ignores non-curl text and handles basic auth', () => {
+  const D = loadModel();
+  assert.equal(D.parseCurlCommand('just some url https://example.com'), null);
+  const parsed = D.parseCurlCommand('curl -u ada:secret https://api.example.com/private');
+  assert.equal(parsed.method, 'GET');
+  const auth = parsed.headers.find((header) => header.key === 'Authorization');
+  assert.ok(auth);
+  assert.ok(auth.value.startsWith('Basic '));
+});

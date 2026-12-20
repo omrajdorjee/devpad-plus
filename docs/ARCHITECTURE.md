@@ -128,6 +128,7 @@ scroll, so the titlebar controls can never scroll out of reach.
           "meta": "4 accounts",
           "badge": { "text": "EXAMPLE", "tone": "status" },
           "tags": [{ "text": "demo", "color": "primary", "icon": "science" }],
+          "color": "primary",      // section accent colour (tag palette) or "neutral"
           "controls": null,       // "env" | "snippets" | "api" — derived from behaviour
           "rows": [
             {
@@ -245,6 +246,45 @@ Every invoke handler starts with `trusted(event)` and rejects untrusted senders.
 - Opening **Raw notepad** first regenerates the raw text from the smart view. Editing raw text and
   choosing **Rebuild smart view** applies those visible edits. Switching back to the smart editor
   without rebuilding leaves the raw buffer untouched; the next GUI edit regenerates it.
+- Raw/GUI mode is remembered per note: a note created with **New note** opens directly in the raw
+  notepad (no dialog), and switching tabs restores the mode that note was last in. Both the note
+  mode (`tab.view`) and each section's mode (`section.view`) are saved in the workspace, so they
+  survive an app restart. **New section → Raw** toggles a single section to raw text with an
+  **Apply** action that parses and rebuilds only that section.
+- Raw editors paint `devpad:` metadata comments in a muted comment style and offer a **Metadata**
+  toggle to hide them (`settings.hideRawMeta` is persisted). Edits made while hidden are merged
+  back into the metadata by line position, so hiding never discards GUI-only data. Each raw editor
+  has a drag grip at its bottom edge to resize it (double-click resets); a section in raw mode fills
+  the editor viewport when it is the only section on the note.
+- Raw editors implement VS Code-style editing commands: line cut/copy, move/copy line up/down,
+  delete line, insert line above/below (keeping indentation), indent/outdent, toggle/add/remove
+  line comment (`Ctrl+K` chord), jump to matching bracket, scroll line/page, word-wrap toggle
+  (`Alt+Z`) and `Tab`/`Shift+Tab` indentation. A **Shortcuts** button in the raw toolbar lists them.
+  The comment prefix follows the command tag (`#` for shells, `--` for SQL, none for JSON/text).
+  The transparent textarea sits over a painted highlight layer that is re-rendered from the
+  textarea's live value on every input (with the line-number gutter), so edits and line commands
+  appear immediately. Dragging the resize grip pins the pane with `flex: 0 0 auto` so the inline
+  height beats the default `flex-1` fill; double-click resets it.
+- Command rows keep an optional label and a shell/tool tag (`bash`, `powershell`, `npm`, …) and
+  support multi-line commands. They round-trip through fenced code blocks:
+  ```markdown
+  <!-- devpad:row {"v":1,"id":"row-deploy","type":"command","label":"Deploy","lang":"powershell"} -->
+  ```powershell
+  npm run build
+  npm run deploy
+  ```
+  ```
+- API requests carry a `body` and `bodyType` (`json` | `text` | `form`). The body is serialised as a
+  fenced block after the request headers, and `readApiInputs` sends it for non-GET/HEAD methods
+  (the main process already passed `options.body` to `net.fetch`). A `Content-Type` header is
+  inferred from the body type when the user has not set one. GET and HEAD requests hide the Body
+  editor; switching the method re-renders the panel.
+- Pasting a `curl …` command into the API URL box is intercepted by `onPaste` and parsed with
+  `D.parseCurlCommand()` (bash/zsh, PowerShell and cmd quoting, `$'…'` ANSI-C strings, `-X`,
+  `-H`, `-d`/`--data*`, `-u` basic auth, `-H 'Cookie'`, `--url`, `-G`). The parsed method, URL,
+  headers, body and body type replace the current request's fields, and a toast confirms the import.
+- Sections carry an accent colour (`section.color`, one of the tag colours) shown in the section
+  header and outline entry; it is edited from the section dialog and stored in the section metadata.
 
 ## Note formatting
 

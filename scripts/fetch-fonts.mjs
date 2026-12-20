@@ -21,6 +21,8 @@ const ICON_NAMES = [
   'unfold_more', 'file_copy', 'note_add', 'notes', 'progress_activity', 'error',
   'create',
   'local_cafe',
+  'file_copy',
+  'data_object',
 ].join(',');
 
 const REQUESTS = [

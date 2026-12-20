@@ -30,6 +30,36 @@
     }
   }
 
+  const META_SPAN_RE = /<!--\s*devpad:(?:section|row|tab)\b[\s\S]*?-->/g;
+
+  /**
+   * Metadata comments must own their line: text after a `-->` on the same line is
+   * moved to the next line so parsing and editing agree on what is content.
+   */
+  function splitMetaLines(text) {
+    const source = String(text ?? '').replace(/\r\n?/g, '\n');
+    if (!source.includes('devpad:')) return source;
+    return source
+      .split('\n')
+      .flatMap((line) => {
+        if (!META_SPAN_RE.test(line)) return [line];
+        META_SPAN_RE.lastIndex = 0;
+        const parts = [];
+        let rest = line;
+        let match;
+        while ((match = META_SPAN_RE.exec(rest))) {
+          const before = rest.slice(0, match.index).trim();
+          if (before) parts.push(before);
+          parts.push(match[0]);
+          rest = rest.slice(match.index + match[0].length);
+        }
+        rest = rest.trim();
+        if (rest) parts.push(rest);
+        return parts;
+      })
+      .join('\n');
+  }
+
   const DEFAULT_SETTINGS = {
     defaultSaveDir: '',
     confirmDelete: true,
@@ -39,6 +69,7 @@
     ollamaEnabled: false,
     ollamaUrl: 'http://127.0.0.1:11434',
     ollamaModel: 'llama3.2',
+    hideRawMeta: false,
   };
 
   const TAG_COLORS = ['neutral', 'primary', 'secondary', 'tertiary', 'success', 'warning', 'danger'];
@@ -72,6 +103,8 @@
       headers: (Array.isArray(raw?.headers) ? raw.headers : [])
         .filter((header) => header && typeof header === 'object')
         .map((header) => ({ key: String(header.key || ''), value: String(header.value || '') })),
+      body: String(raw?.body || ''),
+      bodyType: ['json', 'text', 'form'].includes(raw?.bodyType) ? raw.bodyType : 'json',
     };
   }
 
@@ -83,6 +116,269 @@
     if (requests.length) return requests;
     if (rawSection.api && typeof rawSection.api === 'object') return [normalizeApiRequest(rawSection.api)];
     return [normalizeApiRequest({})];
+  }
+
+  function methodAllowsBody(method) {
+    return !['GET', 'HEAD'].includes(String(method || 'GET').toUpperCase());
+  }
+
+  function base64Encode(text) {
+    try {
+      if (typeof btoa === 'function' && typeof TextEncoder !== 'undefined') {
+        const bytes = new TextEncoder().encode(text);
+        let binary = '';
+        for (const byte of bytes) binary += String.fromCharCode(byte);
+        return btoa(binary);
+      }
+      if (typeof Buffer !== 'undefined') return Buffer.from(text, 'utf8').toString('base64');
+    } catch {
+      /* ignore - header is skipped when encoding is unavailable */
+    }
+    return '';
+  }
+
+  // Splits a shell-like command line into tokens, honouring single quotes,
+  // double quotes with backslash escapes, and $'...' ANSI-C quoting (Chrome's
+  // "Copy as cURL (bash)" emits these for JSON bodies).
+  function tokenizeCurl(source) {
+    const tokens = [];
+    let current = '';
+    let hasToken = false;
+    let quote = '';
+    const flush = () => {
+      if (current || hasToken) tokens.push(current);
+      current = '';
+      hasToken = false;
+    };
+    const ansiEscapes = { n: '\n', r: '\r', t: '\t', '\\': '\\', "'": "'", '"': '"', a: '\x07', b: '\b', f: '\f', v: '\v' };
+    for (let i = 0; i < source.length; i += 1) {
+      const ch = source[i];
+      if (quote === "'") {
+        if (ch === "'") quote = '';
+        else current += ch;
+        continue;
+      }
+      if (quote === 'ansi') {
+        if (ch === "'") {
+          quote = '';
+          continue;
+        }
+        if (ch === '\\' && i + 1 < source.length) {
+          const next = source[i + 1];
+          if (next === 'x' && /^[0-9a-fA-F]{2}$/.test(source.slice(i + 2, i + 4))) {
+            current += String.fromCharCode(parseInt(source.slice(i + 2, i + 4), 16));
+            i += 3;
+            continue;
+          }
+          if (next === 'u' && /^[0-9a-fA-F]{4}$/.test(source.slice(i + 2, i + 6))) {
+            current += String.fromCharCode(parseInt(source.slice(i + 2, i + 6), 16));
+            i += 5;
+            continue;
+          }
+          current += ansiEscapes[next] ?? next;
+          i += 1;
+          continue;
+        }
+        current += ch;
+        continue;
+      }
+      if (quote === '"') {
+        if (ch === '"') {
+          quote = '';
+          continue;
+        }
+        if (ch === '\\' && i + 1 < source.length && '"\\$`\n'.includes(source[i + 1])) {
+          if (source[i + 1] !== '\n') current += source[i + 1];
+          i += 1;
+          continue;
+        }
+        current += ch;
+        continue;
+      }
+      if (ch === '$' && source[i + 1] === "'") {
+        quote = 'ansi';
+        hasToken = true;
+        i += 1;
+        continue;
+      }
+      if (ch === "'" || ch === '"') {
+        quote = ch;
+        hasToken = true;
+        continue;
+      }
+      if (/\s/.test(ch)) {
+        flush();
+        continue;
+      }
+      if (ch === '\\' && i + 1 < source.length) {
+        current += source[i + 1];
+        hasToken = true;
+        i += 1;
+        continue;
+      }
+      current += ch;
+      hasToken = true;
+    }
+    flush();
+    return tokens;
+  }
+
+  const CURL_SHORT_VALUE_OPTIONS = new Set(['-X', '-H', '-d', '-u', '-F', '-b', '-A', '-e', '-o', '-m', '-x', '-w', '-T', '-r']);
+  const CURL_LONG_VALUE_OPTIONS = new Set([
+    '--request', '--header', '--data', '--data-raw', '--data-binary', '--data-ascii', '--data-urlencode',
+    '--form', '--url', '--user', '--cookie', '--user-agent', '--referer', '--output', '--max-time',
+    '--connect-timeout', '--proxy', '--cacert', '--cert', '--key', '--write-out', '--resolve', '--upload-file',
+    '--retry', '--range', '--retry-delay', '--retry-max-time', '--interface', '--dns-servers',
+  ]);
+
+  /**
+   * Parses a cURL command (bash, zsh, PowerShell/cmd variants) into the fields
+   * the API tester stores: method, url, headers, body and bodyType.
+   */
+  function parseCurlCommand(input) {
+    const raw = String(input || '');
+    if (!/\bcurl\b/i.test(raw)) return null;
+    const source = raw
+      .replace(/\r\n?/g, '\n')
+      .replace(/\\\n/g, ' ')
+      .replace(/`\n/g, ' ')
+      .replace(/\^\n/g, ' ')
+      .replace(/^\s*\$\s+/, '')
+      .trim();
+    const tokens = tokenizeCurl(source);
+    const start = tokens.findIndex((token) => /^curl(\.exe)?$/i.test(token));
+    if (start === -1) return null;
+
+    const result = { method: '', url: '', headers: [], body: '', bodyType: 'json' };
+    const bodies = [];
+    let forcedGet = false;
+    let headOnly = false;
+
+    for (let i = start + 1; i < tokens.length; i += 1) {
+      const token = tokens[i];
+      let name = token;
+      let inlineValue = null;
+      if (token.startsWith('--')) {
+        const eq = token.indexOf('=');
+        if (eq !== -1) {
+          name = token.slice(0, eq);
+          inlineValue = token.slice(eq + 1);
+        }
+      } else if (token.startsWith('-') && token.length > 2 && CURL_SHORT_VALUE_OPTIONS.has(token.slice(0, 2))) {
+        name = token.slice(0, 2);
+        inlineValue = token.slice(2);
+      }
+      const takeValue = () => {
+        if (inlineValue !== null) return inlineValue;
+        if (i + 1 < tokens.length && (CURL_SHORT_VALUE_OPTIONS.has(name) || CURL_LONG_VALUE_OPTIONS.has(name))) {
+          i += 1;
+          return tokens[i];
+        }
+        return tokens[i + 1] ?? '';
+      };
+
+      switch (name) {
+        case '-X':
+        case '--request':
+          result.method = String(takeValue() || '').toUpperCase();
+          break;
+        case '-H':
+        case '--header': {
+          const value = takeValue();
+          const colon = value.indexOf(':');
+          if (colon > 0) {
+            result.headers.push({ key: value.slice(0, colon).trim(), value: value.slice(colon + 1).trim() });
+          } else if (value.trim()) {
+            result.headers.push({ key: value.trim(), value: '' });
+          }
+          break;
+        }
+        case '-d':
+        case '--data':
+        case '--data-raw':
+        case '--data-binary':
+        case '--data-ascii':
+        case '--data-urlencode':
+          bodies.push(takeValue());
+          break;
+        case '-F':
+        case '--form':
+          takeValue();
+          break;
+        case '--url':
+          result.url = takeValue();
+          break;
+        case '-u':
+        case '--user': {
+          const credentials = takeValue();
+          const encoded = base64Encode(credentials);
+          if (encoded) result.headers.push({ key: 'Authorization', value: `Basic ${encoded}` });
+          break;
+        }
+        case '-b':
+        case '--cookie':
+          result.headers.push({ key: 'Cookie', value: takeValue() });
+          break;
+        case '-A':
+        case '--user-agent':
+          result.headers.push({ key: 'User-Agent', value: takeValue() });
+          break;
+        case '-e':
+        case '--referer':
+          result.headers.push({ key: 'Referer', value: takeValue() });
+          break;
+        case '-I':
+        case '--head':
+          headOnly = true;
+          break;
+        case '-G':
+        case '--get':
+          forcedGet = true;
+          break;
+        default:
+          if (CURL_SHORT_VALUE_OPTIONS.has(name) || CURL_LONG_VALUE_OPTIONS.has(name)) {
+            takeValue();
+          } else if (!token.startsWith('-') && !result.url) {
+            result.url = token;
+          }
+          break;
+      }
+    }
+
+    result.url = String(result.url || '').trim();
+    if (!result.url) return null;
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(result.url) && /^(localhost|127\.0\.0\.1|\[::1\]|[A-Za-z0-9.-]+\.[A-Za-z]{2,})/.test(result.url)) {
+      result.url = `http://${result.url}`;
+    }
+
+    let body = bodies.join('&');
+    if (forcedGet && body) {
+      result.url += `${result.url.includes('?') ? '&' : '?'}${body}`;
+      body = '';
+    }
+    result.body = body;
+
+    if (headOnly) result.method = 'HEAD';
+    else if (forcedGet) result.method = 'GET';
+    else if (!result.method) result.method = body ? 'POST' : 'GET';
+
+    const contentType = result.headers.find((header) => header.key.toLowerCase() === 'content-type')?.value || '';
+    if (/json/i.test(contentType)) result.bodyType = 'json';
+    else if (/x-www-form-urlencoded/i.test(contentType)) result.bodyType = 'form';
+    else if (/^(text\/|application\/xml)/i.test(contentType)) result.bodyType = 'text';
+    else if (body && /^[{[]/.test(body.trim())) {
+      try {
+        JSON.parse(body);
+        result.bodyType = 'json';
+      } catch {
+        result.bodyType = 'text';
+      }
+    } else if (body) {
+      result.bodyType = 'text';
+    }
+
+    if (!result.method) result.method = 'GET';
+    return result;
   }
 
   const SEED_VERSION = 2;
@@ -960,6 +1256,8 @@ https://api.example.com/health`,
             ? { text: String(sectionMeta.badge.text), tone: String(sectionMeta.badge.tone || 'status') }
             : null,
         tags: normalizeTags(sectionMeta.tags),
+        color: TAG_COLORS.includes(sectionMeta.color) ? sectionMeta.color : 'neutral',
+        view: sectionMeta.view === 'raw' ? 'raw' : 'gui',
         controls: ['env', 'snippets', 'api'].includes(sectionMeta.controls) ? sectionMeta.controls : null,
         rows: [],
         requests: [],
@@ -1004,7 +1302,7 @@ https://api.example.com/health`,
       return null;
     };
 
-    const lines = String(raw || '').replace(/\r\n?/g, '\n').split('\n');
+    const lines = splitMetaLines(raw).split('\n');
 
     for (let index = 0; index < lines.length; index += 1) {
       const sourceLine = lines[index];
@@ -1032,6 +1330,20 @@ https://api.example.com/health`,
       }
 
       if (!current) ensureSection(stripExtension(title) || 'Untitled note', pendingSectionMeta);
+
+      // Commands with metadata are stored as fenced blocks so multi-line
+      // commands, labels and the shell/tool tag survive a raw round trip.
+      if (line.startsWith('```') && pendingRowMeta?.type === 'command') {
+        const lang = line.slice(3).trim() || String(pendingRowMeta.lang || '');
+        const code = [];
+        while (index + 1 < lines.length && !lines[index + 1].trim().startsWith('```')) {
+          index += 1;
+          code.push(lines[index]);
+        }
+        if (index + 1 < lines.length) index += 1;
+        current.rows.push(rowFromMeta('command', { type: 'command', command: code.join('\n'), lang }));
+        continue;
+      }
 
       if (pendingRowMeta?.type === 'snippet' && !line.startsWith('```') && !pendingSnippetTitle) {
         pendingSnippetTitle = line;
@@ -1071,6 +1383,21 @@ https://api.example.com/health`,
           });
           current._kindFromMeta = true;
           current._apiDetected = true;
+          pendingRowMeta = null;
+          continue;
+        }
+        // Fenced request body (json / text / form) attached to the last request.
+        if (line.startsWith('```') && current.requests.length) {
+          const fenceLang = line.slice(3).trim().toLowerCase();
+          const code = [];
+          while (index + 1 < lines.length && !lines[index + 1].trim().startsWith('```')) {
+            index += 1;
+            code.push(lines[index]);
+          }
+          if (index + 1 < lines.length) index += 1;
+          const request = current.requests[current.requests.length - 1];
+          request.body = code.join('\n');
+          request.bodyType = fenceLang === 'json' ? 'json' : fenceLang === 'x-www-form-urlencoded' || fenceLang === 'form' ? 'form' : 'text';
           pendingRowMeta = null;
           continue;
         }
@@ -1261,6 +1588,8 @@ https://api.example.com/health`,
                 id: requestMeta.id || request.id,
                 name: requestMeta.name || request.name,
                 headers: request.headers?.length ? request.headers : requestMeta.headers || [],
+                body: request.body || requestMeta.body || '',
+                bodyType: request.body ? request.bodyType : requestMeta.bodyType || 'json',
               });
             })
           : metaRequests;
@@ -1317,6 +1646,7 @@ https://api.example.com/health`,
         typeof raw?.ollamaModel === 'string' && raw.ollamaModel.trim()
           ? raw.ollamaModel.trim()
           : DEFAULT_SETTINGS.ollamaModel,
+      hideRawMeta: raw?.hideRawMeta === true,
     };
   }
 
@@ -1355,6 +1685,8 @@ https://api.example.com/health`,
                 ? { text: String(section.badge.text), tone: String(section.badge.tone || 'status') }
                 : null,
             tags: normalizeTags(section.tags),
+            color: TAG_COLORS.includes(section.color) ? section.color : 'neutral',
+            view: section.view === 'raw' ? 'raw' : 'gui',
             controls: ['env', 'snippets', 'api'].includes(section.controls) ? section.controls : null,
             rows: (Array.isArray(section.rows) ? section.rows : [])
               .filter((row) => row && typeof row === 'object')
@@ -1395,6 +1727,7 @@ https://api.example.com/health`,
           ];
         }
         tab.rawText = typeof candidate.rawText === 'string' ? candidate.rawText : '';
+        tab.view = candidate.view === 'raw' ? 'raw' : 'smart';
       } else if (tab.type === 'doc') {
         tab.description = String(candidate.description || '');
         tab.rows = (Array.isArray(candidate.rows) ? candidate.rows : [])
@@ -1446,6 +1779,7 @@ https://api.example.com/health`,
       custom: true,
       sections: [section],
       rawText: sectionsToMarkdown({ sections: [section] }),
+      view: 'smart',
     };
   }
 
@@ -1632,6 +1966,8 @@ https://api.example.com/health`,
         key: header.key || '',
         value: header.value || '',
       })),
+      body: request.body || '',
+      bodyType: request.bodyType || 'json',
     }));
     return {
       v: 1,
@@ -1644,6 +1980,8 @@ https://api.example.com/health`,
       meta: section.meta || '',
       badge: section.badge || null,
       tags: normalizeTags(section.tags),
+      color: TAG_COLORS.includes(section.color) ? section.color : 'neutral',
+      view: section.view === 'raw' ? 'raw' : 'gui',
       controls: section.controls || null,
       activeRequestId: section.activeRequestId || '',
       requests,
@@ -1664,6 +2002,10 @@ https://api.example.com/health`,
       meta.title = row.title || '';
       meta.lang = row.lang || '';
     }
+    if (row.type === 'command') {
+      if (row.label) meta.label = row.label;
+      if (row.lang) meta.lang = row.lang;
+    }
     return meta;
   }
 
@@ -1683,6 +2025,12 @@ https://api.example.com/health`,
           for (const header of request.headers || []) {
             if (header.key) lines.push(`- ${header.key}: ${header.value}`);
           }
+          if (request.body) {
+            const fenceLang = request.bodyType === 'json' ? 'json' : request.bodyType === 'form' ? 'x-www-form-urlencoded' : 'text';
+            lines.push('```' + fenceLang);
+            lines.push(request.body);
+            lines.push('```');
+          }
           lines.push('');
         }
         continue;
@@ -1691,7 +2039,13 @@ https://api.example.com/health`,
         lines.push(metaLine('row', rowMetadata(row)));
         switch (row.type) {
           case 'command':
-            lines.push(row.command || '');
+            if (row.lang || row.label || String(row.command || '').includes('\n')) {
+              lines.push('```' + (row.lang || ''));
+              lines.push(row.command || '');
+              lines.push('```');
+            } else {
+              lines.push(row.command || '');
+            }
             break;
           case 'check':
             lines.push(`- [${row.done ? 'x' : ' '}] ${row.text || ''}`);
@@ -1903,11 +2257,14 @@ https://api.example.com/health`,
     normalizeTags,
     TAG_COLORS,
     SECTION_ICON_CHOICES,
+    methodAllowsBody,
+    parseCurlCommand,
     createDefaultWorkspace,
     normalizeWorkspace,
     createStarterTab,
     createStarterProject,
     createStarterWorkspace,
+    splitMetaLines,
     parseRawNote,
     formatPlainNote,
     buildOllamaPrompt,
