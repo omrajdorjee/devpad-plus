@@ -6,14 +6,15 @@
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 **DevPad++** is an open-source desktop smart-notes workspace for developer projects. It turns a
-**single note into the complete hub for a project**: credentials, API requests, environment
-variables, shell commands, links, code snippets and checklists live together as sections in one
-Notepad++-style window — instead of being scattered across a password manager, an API client, a
-`.env` editor and a scratch pad.
+**single note into the complete hub for a project**: credentials, API requests, production
+releases, environment variables, shell commands, links, code snippets and checklists live
+together as sections in one Notepad++-style window — instead of being scattered across a password
+manager, an API client, a release log, a `.env` editor and a scratch pad.
 
 Each section renders purpose-built controls (masked passwords with reveal/copy, an HTTP request
-console, an env-var manager with `.env` export, syntax-highlighted snippets, …) while the whole
-project stays in one portable Markdown note. DevPad++ also adds multiple workspaces and projects,
+console, a prod-release tracker with active/rollback actions, an env-var manager with `.env`
+export, syntax-highlighted snippets, …) while the whole project stays in one portable Markdown
+note. DevPad++ also adds multiple workspaces and projects,
 project `.env` files, per-section colours and tags, 11 themes, search and filters, a configurable
 save folder and auto-updates.
 
@@ -51,6 +52,7 @@ of detail. Every section renders its own controls while the project stays in a s
 | --- | --- | --- |
 | Accounts & logins | **Credentials** | Emails, masked passwords with reveal, role/status badges (ADMIN, Verified, …), one-click copy |
 | API endpoints | **API tester** | Several requests per section, method + URL, headers, JSON/Text/Form body, send & inspect responses, paste cURL to import, copy cURL/JSON |
+| Production releases | **Prod releases** | Service (FE/BE/MAIL/…), build type (Docker, manual EC2/SSH, Kubernetes, Serverless), image tag, app version, date selector, active status, server/region/URL/commit, filters, **Set active** / **Rollback**, copy buttons everywhere |
 | Environment variables | **Environment & SSH** | `KEY=value` rows scoped STAGING/PROD with reveal, copy and `.env` export — or link the project's real `.env` file |
 | Runbooks & shell commands | **Commands** | Optional label, shell/tool tag (`bash`, `powershell`, `npm`, …) and multi-line commands |
 | Docs & dashboards | **Links** | Labelled URLs with **Open** and **Copy URL** |
@@ -65,7 +67,7 @@ Everything is just sections in the one note:
 - **Make it scannable** — each section has an accent colour, icon, heading size and optional
   colour + icon tags; tags are searchable and filter snippets.
 - **Search everything at once** — `Ctrl+K` and the filter chips scan credentials, links, commands,
-  env vars, snippets and API requests across all sections.
+  env vars, snippets, API requests and releases across all sections.
 - **Single portable file** — notes are plain Markdown with hidden `<!-- devpad:… -->` metadata
   comments, so the whole project can be exported as one readable file and GUI-only fields (tags,
   API requests and bodies, colours, icons) survive raw editing and rebuilds.
@@ -132,7 +134,7 @@ verification and signing details.
 ### Highlights
 
 - **One file per project** — credentials, API requests, environment variables, commands, links,
-  snippets and notes are sections of a single note instead of separate tools. See
+  snippets, prod releases and notes are sections of a single note instead of separate tools. See
   [One note for your whole project](#one-note-for-your-whole-project).
 - **Theme engine** — 11 built-in light/dark palettes, a four-colour custom theme builder, live
   preview and JSON import/export. The screenshots above use **Amber Sand**. See
@@ -149,11 +151,16 @@ verification and signing details.
 - **Workspaces → projects → notes** — each project keeps its own note tabs, active tab and `.env`
   path. Create, rename and delete any level from the sidebar.
 - **Configurable sections and tags** — turn any section into notes, commands, links, credentials,
-  env & SSH, snippets or an API tester. Give each section its own accent colour, icon, heading
-  size and colour + icon tags.
+  env & SSH, snippets, an API tester or prod releases. Give each section its own accent colour,
+  icon, heading size and colour + icon tags.
 - **Multi-request API tester** — keep several requests per section, switch between them, set
   JSON/Text/Form request bodies, paste cURL into the URL box to import method/URL/headers/body,
   send requests, inspect status/latency/size/JSON and copy cURL.
+- **Prod releases tracker** — record production deployments per service: build type (Docker,
+  manual EC2/SSH, Kubernetes, Serverless), image tag, app version, date picker, active status,
+  server/region/URL/commit, deployed-by and notes. Filter by service or status, **Set active** or
+  **Rollback** (reactivates the previous release of that service), and copy the version, image,
+  `docker pull` command, URL, commit, notes or an active-releases summary.
 - **Raw editor with editor shortcuts** — every note and every section can flip between GUI
   widgets and raw Markdown; the raw editor paints hidden metadata as muted comments, can be
   resized by dragging its bottom edge, and implements VS Code-style line commands (see
@@ -197,12 +204,13 @@ verification and signing details.
   commands, links, credentials, env vars, snippets and notes can be changed without leaving the
   smart editor. Section titles, icons, heading sizes and accent colours are editable the same way.
 - **New section** — create a section from the subtoolbar, choose its behaviour (notes, commands,
-  links, credentials, env & SSH, code snippets or API tester) and add items with the section's
-  `+` button.
+  links, credentials, env & SSH, code snippets, API tester or prod releases) and add items with
+  the section's `+` button (`+ Add release`, `+ Add API` or `+ Add variable` for the specialised
+  sections).
 - **Section settings** — the gear on every section header changes its behaviour, icon, heading
   size, accent colour and tags; switching behaviour swaps in the matching UI (env manager, snippet
-  filters, API tester, …) while keeping the existing rows. The **Duplicate** button clones a
-  section as a new one next to it.
+  filters, API tester, prod releases, …) while keeping the existing rows. The **Duplicate** button
+  clones a section as a new one next to it.
 - **Project environment manager** — point a project at a real `.env` file, then read, search,
   edit, add, comment/uncomment, select, copy and save variables in a dedicated `.env` tab. Comments,
   blank lines, `export` prefixes, quotes, inline comments and CRLF/LF endings are preserved. The
@@ -225,6 +233,7 @@ verification and signing details.
 | Environment variables | In-note env rows: add, filter STAGING/PROD, reveal, copy, export `.env`, delete |
 | Code snippets | Tag filters, language badge, syntax highlighting, copy, delete |
 | API tester | Add multiple API requests per section, switch request chips, edit headers and a JSON/Text/Form request body (GET/HEAD requests have no body), paste a cURL command into the URL box to import method/URL/headers/body, send requests, inspect each request's status/latency/size/JSON, copy cURL/JSON |
+| Prod releases | Service, build type, environment, version, image tag, release date, active/staged/inactive/rolled-back status, server, region, URL, commit, deployed-by and notes; filter by service/status, Set active, Rollback to the previous release, copy version/image/pull command/server/URL/commit/notes or the active releases summary |
 | Notes / checklist | Check off QA items, copy text, delete |
 
 All tokens can be edited inline, duplicated and dragged into another section; each can carry
@@ -326,8 +335,9 @@ Other scripts:
 ### Search, filters and deletion
 
 - `Ctrl+K` focuses the global search; matching rows stay visible and empty sections hide.
-- Filter chips: All, Credentials, Links, Commands, Env & SSH, Snippets, API.
-- Env rows can be filtered by STAGING/PROD; snippets by tag; the library by language.
+- Filter chips: All, Credentials, Links, Commands, Env & SSH, Snippets, API, Releases.
+- Env rows can be filtered by STAGING/PROD; snippets by tag; the library by language; prod
+  releases by service and status from the dropdowns in the section header.
 - Every row exposes edit, duplicate, drag and delete actions; section headers add settings and
   duplicate. Delete prompts unless you turn “Confirm before deleting” off in Settings.
 
@@ -345,10 +355,12 @@ Other scripts:
 
 - **New section** in the subtoolbar creates a section and lets you pick its behaviour, icon,
   heading size and accent colour, plus tags. Use the section's `+` button to add an item (or
-  `+ Add variable` / `+ Add API` for the env manager and API tester).
+  `+ Add variable` / `+ Add API` / `+ Add release` for the env manager, API tester and prod
+  releases).
 - **Section settings** (gear on the section header) changes the behaviour preset — notes,
-  commands, links, credentials, env & SSH, code snippets or API tester — plus icon, heading size,
-  accent colour and tags. The matching controls appear immediately and existing rows are kept.
+  commands, links, credentials, env & SSH, code snippets, API tester or prod releases — plus icon,
+  heading size, accent colour and tags. The matching controls appear immediately and existing rows
+  are kept.
 - **Raw / GUI toggle** on every section header switches just that section between its widgets and
   its editable Markdown (with **Apply** to rebuild it). See
   [Raw editor and keyboard shortcuts](#raw-editor-and-keyboard-shortcuts).
@@ -432,6 +444,50 @@ for SQL, and no comment prefix for JSON/text snippets.
   response body; **Copy cURL** builds a ready-to-run command from the active request (including
   `--data-raw` when a body is set).
 - Requests time out after 20 s and response bodies are capped at 1 MB.
+
+### Prod releases
+
+Keep a running history of what is deployed to production — one row per release record.
+
+- **Fields** — **Service** (FE, BE, MAIL, WORKER, ADMIN, MOBILE, DB, INFRA, OTHER or any custom
+  value), **Build type** (Docker, Manual · EC2, Manual · SSH, Kubernetes, Serverless, Other),
+  **Environment** (PROD/STAGING), **Version / tag**, **Docker image / tag**, **Commit SHA**,
+  **Release date** (native date picker, defaults to today), **Status** (Active, Staged, Inactive,
+  Rolled back), **Server / instance / host**, **Region / zone**, **Live URL**, **Deployed by** and
+  **Release / rollback notes**. Edit any row with the pencil or double-click, duplicate it to
+  create the next version, or drag it to reorder.
+- **Rows** — each record shows service, version, status, build type, environment, release date
+  with relative age and tags, plus a detail strip with the Docker image, `docker pull` command,
+  server, region, live URL, commit and deployed-by. Version, image, pull command, server, URL,
+  commit and notes each have their own copy button; the URL also has **Open**.
+- **Set active / Rollback** — each service + environment keeps one active release. **Set active**
+  promotes a row and marks the previous active release for that service Inactive. **Rollback**
+  marks the row as Rolled back and reactivates the most recent previous (non-rolled-back) release
+  of the same service + environment. Saving a new or edited release as Active applies the same
+  one-active-per-service rule.
+- **Filters and copy** — filter the section by service and by status from the two dropdowns in
+  the header. **Copy active** copies a Slack-ready summary of every active release. The
+  subtoolbar adds a **Releases** chip for search and filtering across the note.
+- **Raw format** — in raw mode each release is a fenced `release` block under its metadata
+  comment:
+  ````markdown
+  <!-- devpad:row {"v":1,"id":"rel-fe","type":"release"} -->
+  ```release
+  service: FE
+  build: docker
+  env: PROD
+  version: v2.14.0
+  image: ghcr.io/acme/web:2.14.0
+  date: 2026-12-18
+  status: active
+  url: https://app.example.com
+  commit: a1b2c3d
+  by: om
+  ```
+  ````
+  Keys are `service`, `build`, `env`, `version`, `image`, `date`, `status`, `server`, `region`,
+  `url`, `commit`, `by` and `notes`; `notes` may span multiple lines. The visible block always
+  wins over metadata comments.
 
 ### Auto-format and local Ollama
 

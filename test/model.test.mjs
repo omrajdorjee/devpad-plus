@@ -104,8 +104,16 @@ test('legacy raw notes without metadata still parse', () => {
   const D = loadModel();
   const tab = sampleTab(D);
   const parsed = D.parseRawNote(tab.title, tab.rawText);
-  assert.equal(parsed.length, 7);
+  assert.equal(parsed.length, 8);
   assert.ok(parsed.flatMap((section) => section.rows).some((row) => row.type === 'credential'));
+  const release = parsed.find((section) => section.kind === 'release');
+  assert.ok(release);
+  assert.equal(release.controls, 'release');
+  assert.equal(release.rows.length, 3);
+  assert.equal(release.rows[0].service, 'FE');
+  assert.equal(release.rows[0].image, 'ghcr.io/acme/web:2.14.0');
+  assert.equal(release.rows[1].server, 'i-0a1b2c3d4e5f67890');
+  assert.equal(release.rows[2].notes, 'Rolled back after SMTP timeouts');
 });
 
 test('deterministic formatter groups simple notes into typed sections', () => {
@@ -246,11 +254,126 @@ test('API requests without bodies keep the old Markdown shape', () => {
   const D = loadModel();
   const tab = sampleTab(D);
   const raw = D.sectionsToMarkdown(tab);
-  const apiPart = raw.slice(raw.lastIndexOf('## API Request Tester'));
+  const apiPart = raw.slice(raw.lastIndexOf('## API Request Tester'), raw.indexOf('## Prod releases'));
   assert.doesNotMatch(apiPart, /```/);
   const parsed = D.parseRawNote(tab.title, raw);
   const api = parsed.find((entry) => entry.kind === 'api');
   assert.equal(api.requests[0].body, '');
+});
+
+test('release records round-trip through fenced release blocks', () => {
+  const D = loadModel();
+  const tab = sampleTab(D);
+  const release = tab.sections.find((entry) => entry.kind === 'release');
+  release.rows.push({
+    id: 'rel-worker',
+    type: 'release',
+    service: 'WORKER',
+    build: 'docker',
+    env: 'STAGING',
+    version: 'v3.0.0-rc.1',
+    image: 'ghcr.io/acme/worker:3.0.0-rc.1',
+    date: '2026-12-16',
+    status: 'staged',
+    url: 'https://worker.example.com',
+    server: '',
+    region: 'ap-south-1',
+    commit: 'deadbee',
+    by: 'ci',
+    notes: 'Queue drain\nVerify retries',
+    tags: [{ text: 'rc', color: 'primary', icon: 'rocket_launch' }],
+  });
+
+  const raw = D.sectionsToMarkdown(tab);
+  assert.match(raw, /```release\nservice: WORKER\n/);
+  assert.match(raw, /notes: Queue drain\nVerify retries/);
+
+  const parsed = D.parseRawNote(tab.title, raw);
+  const parsedRelease = parsed.find((entry) => entry.kind === 'release');
+  const worker = parsedRelease.rows.find((row) => row.id === 'rel-worker');
+  assert.equal(worker.service, 'WORKER');
+  assert.equal(worker.build, 'docker');
+  assert.equal(worker.env, 'STAGING');
+  assert.equal(worker.version, 'v3.0.0-rc.1');
+  assert.equal(worker.image, 'ghcr.io/acme/worker:3.0.0-rc.1');
+  assert.equal(worker.date, '2026-12-16');
+  assert.equal(worker.status, 'staged');
+  assert.equal(worker.region, 'ap-south-1');
+  assert.equal(worker.notes, 'Queue drain\nVerify retries');
+  assert.deepEqual(worker.tags, [{ text: 'rc', color: 'primary', icon: 'rocket_launch' }]);
+  assert.equal(parsedRelease.controls, 'release');
+  assert.equal(parsedRelease.icon, 'rocket_launch');
+  assert.equal(parsedRelease.meta, '3 releases');
+});
+
+test('release edits in the visible block win over metadata', () => {
+  const D = loadModel();
+  const tab = sampleTab(D);
+  const raw = D
+    .sectionsToMarkdown(tab)
+    .split('\n')
+    .map((line) => {
+      if (line === 'version: v2.14.0') return 'version: v2.15.0';
+      if (line === 'status: active') return 'status: inactive';
+      return line;
+    })
+    .join('\n');
+
+  const parsed = D.parseRawNote(tab.title, raw);
+  const parsedRelease = parsed.find((entry) => entry.kind === 'release');
+  assert.equal(parsedRelease.rows[0].id, 'rel-fe');
+  assert.equal(parsedRelease.rows[0].version, 'v2.15.0');
+  assert.equal(parsedRelease.rows[0].status, 'inactive');
+  assert.equal(parsedRelease.rows[0].service, 'FE');
+});
+
+test('release blocks in plain raw notes detect a release section', () => {
+  const D = loadModel();
+  const raw = [
+    '## Prod releases',
+    '```release',
+    'service: BE',
+    'build: ec2',
+    'version: v1.0.0',
+    'date: 2026-12-01',
+    'status: active',
+    'server: 10.0.0.5',
+    '```',
+  ].join('\n');
+  const parsed = D.parseRawNote('Deploys', raw);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].kind, 'release');
+  assert.equal(parsed[0].controls, 'release');
+  assert.equal(parsed[0].rows.length, 1);
+  const row = parsed[0].rows[0];
+  assert.equal(row.type, 'release');
+  assert.equal(row.service, 'BE');
+  assert.equal(row.build, 'ec2');
+  assert.equal(row.env, 'PROD');
+  assert.equal(row.version, 'v1.0.0');
+  assert.equal(row.status, 'active');
+  assert.equal(row.server, '10.0.0.5');
+  assert.equal(row.image, '');
+});
+
+test('release counts and section metadata normalize', () => {
+  const D = loadModel();
+  const workspace = D.createDefaultWorkspace();
+  const tab = workspace.tabs[0];
+  const counts = D.countTokens(tab.sections);
+  assert.equal(counts.release, 3);
+  assert.equal(counts.all, 24);
+  assert.equal(D.metaForKind('release', 1), '1 release');
+  assert.equal(D.metaForKind('release', 3), '3 releases');
+
+  // Release sections keep their controls even when older workspaces omit them.
+  const release = tab.sections.find((entry) => entry.kind === 'release');
+  release.controls = null;
+  const normalized = D.normalizeWorkspace(workspace);
+  const normalizedRelease = normalized.tabs[0].sections.find((entry) => entry.kind === 'release');
+  assert.equal(normalizedRelease.icon, 'rocket_launch');
+  assert.equal(normalizedRelease.controls, 'release');
+  assert.equal(normalizedRelease.rows[0].image, 'ghcr.io/acme/web:2.14.0');
 });
 
 test('inline metadata is split onto its own line before parsing', () => {

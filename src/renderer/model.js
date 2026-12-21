@@ -436,7 +436,44 @@ curl -X GET https://api.example.com/health -H 'Authorization: Bearer $TOKEN'
 SELECT id, name, status FROM jobs WHERE status = 'FAILED';
 export const authHeader = (token: string) => ({ Authorization: \`Bearer \${token}\` });
 ## API tester
-https://api.example.com/health`,
+https://api.example.com/health
+## Production releases
+\`\`\`release
+service: FE
+build: docker
+env: PROD
+version: v2.14.0
+image: ghcr.io/acme/web:2.14.0
+date: 2026-12-18
+status: active
+url: https://app.example.com
+commit: a1b2c3d
+by: om
+\`\`\`
+\`\`\`release
+service: BE
+build: ec2
+env: PROD
+version: v1.9.3
+date: 2026-12-17
+status: active
+url: https://api.example.com
+server: i-0a1b2c3d4e5f67890
+region: ap-south-1
+commit: 9f8e7d6
+by: om
+\`\`\`
+\`\`\`release
+service: MAIL
+build: docker
+env: PROD
+version: v0.8.1
+image: ghcr.io/acme/mail:0.8.1
+date: 2026-12-10
+status: rolled_back
+by: om
+notes: Rolled back after SMTP timeouts
+\`\`\``,
         sections: [
           {
             id: 'sec-start',
@@ -625,6 +662,64 @@ https://api.example.com/health`,
               ],
             },
           },
+          {
+            id: 'sec-release',
+            kind: 'release',
+            title: 'Prod releases',
+            outlineLabel: 'Prod Releases',
+            icon: 'rocket_launch',
+            headingSize: 'sm',
+            meta: '3 releases',
+            tags: [{ text: 'prod', color: 'danger', icon: 'rocket_launch' }],
+            color: 'warning',
+            controls: 'release',
+            rows: [
+              {
+                id: 'rel-fe',
+                type: 'release',
+                service: 'FE',
+                build: 'docker',
+                env: 'PROD',
+                version: 'v2.14.0',
+                image: 'ghcr.io/acme/web:2.14.0',
+                date: '2026-12-18',
+                status: 'active',
+                url: 'https://app.example.com',
+                commit: 'a1b2c3d',
+                by: 'om',
+                tags: [{ text: 'latest', color: 'success', icon: 'check_circle' }],
+              },
+              {
+                id: 'rel-be',
+                type: 'release',
+                service: 'BE',
+                build: 'ec2',
+                env: 'PROD',
+                version: 'v1.9.3',
+                date: '2026-12-17',
+                status: 'active',
+                url: 'https://api.example.com',
+                server: 'i-0a1b2c3d4e5f67890',
+                region: 'ap-south-1',
+                commit: '9f8e7d6',
+                by: 'om',
+                tags: [{ text: 'api', color: 'secondary', icon: 'dns' }],
+              },
+              {
+                id: 'rel-mail',
+                type: 'release',
+                service: 'MAIL',
+                build: 'docker',
+                env: 'PROD',
+                version: 'v0.8.1',
+                image: 'ghcr.io/acme/mail:0.8.1',
+                date: '2026-12-10',
+                status: 'rolled_back',
+                by: 'om',
+                notes: 'Rolled back after SMTP timeouts',
+              },
+            ],
+          },
         ],
       },
       {
@@ -697,6 +792,7 @@ https://api.example.com/health`,
     env: 'terminal',
     snippet: 'code',
     api: 'api',
+    release: 'rocket_launch',
     note: 'description',
   };
 
@@ -709,6 +805,9 @@ https://api.example.com/health`,
     'terminal',
     'code',
     'api',
+    'rocket_launch',
+    'deployed_code',
+    'dns',
     'key',
     'folder',
     'shield',
@@ -752,7 +851,7 @@ https://api.example.com/health`,
   }
 
   function countTokens(sections) {
-    const counts = { credential: 0, link: 0, command: 0, env: 0, snippet: 0, api: 0, all: 0 };
+    const counts = { credential: 0, link: 0, command: 0, env: 0, snippet: 0, api: 0, release: 0, all: 0 };
     for (const section of sections || []) {
       for (const row of section.rows || []) {
         switch (row.type) {
@@ -772,13 +871,23 @@ https://api.example.com/health`,
           case 'snippet':
             counts.snippet += 1;
             break;
+          case 'release':
+            counts.release += 1;
+            break;
           default:
             break;
         }
       }
       if (section.kind === 'api') counts.api += (section.requests || []).length || 1;
     }
-    counts.all = counts.credential + counts.link + counts.command + counts.env + counts.snippet + counts.api;
+    counts.all =
+      counts.credential +
+      counts.link +
+      counts.command +
+      counts.env +
+      counts.snippet +
+      counts.api +
+      counts.release;
     return counts;
   }
 
@@ -802,6 +911,8 @@ https://api.example.com/health`,
         return count === 1 ? '1 command' : `${count} commands`;
       case 'api':
         return count === 1 ? '1 request' : `${count} requests`;
+      case 'release':
+        return count === 1 ? '1 release' : `${count} releases`;
       default:
         return `${count} note${count === 1 ? '' : 's'}`;
     }
@@ -867,6 +978,13 @@ https://api.example.com/health`,
       icon: 'api',
       tags: [{ text: 'api', color: 'secondary', icon: 'api' }],
     },
+    release: {
+      title: 'Prod releases',
+      kind: 'release',
+      icon: 'rocket_launch',
+      tags: [{ text: 'release', color: 'warning', icon: 'rocket_launch' }],
+      controls: 'release',
+    },
     check: {
       title: 'Checklist',
       kind: 'note',
@@ -875,7 +993,7 @@ https://api.example.com/health`,
     },
   };
   const FORMAT_CATEGORY_RE =
-    /^(links?|urls?|credentials?|accounts?|env|environment|environment variables|commands?|scripts?|snippets?|code|api|api requests?|endpoints?|notes?|overview|checklist|todos?|tasks?)\s*:?\s*$/i;
+    /^(links?|urls?|credentials?|accounts?|env|environment|environment variables|commands?|scripts?|snippets?|code|api|api requests?|endpoints?|prod releases?|releases?|deployments?|notes?|overview|checklist|todos?|tasks?)\s*:?\s*$/i;
   const FORMAT_API_RE = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\S+)\s*$/i;
   const FORMAT_INLINE_URL_RE = /https?:\/\/[^\s)>\]]+/i;
   const FORMAT_CODE_FENCE_RE = /^```([A-Za-z0-9_+#.-]*)\s*$/;
@@ -888,6 +1006,7 @@ https://api.example.com/health`,
     if (/^(command|script)/.test(text)) return 'command';
     if (/^(snippet|code)/.test(text)) return 'snippet';
     if (/^(api|endpoint)/.test(text)) return 'api';
+    if (/^(prod\s+)?release/.test(text) || /^deployment/.test(text)) return 'release';
     if (/^(checklist|todo|task)/.test(text)) return 'check';
     return 'note';
   }
@@ -1193,12 +1312,78 @@ https://api.example.com/health`,
 
   function inferKind(section) {
     const types = new Set((section.rows || []).map((row) => row.type));
+    if (types.has('release')) return 'release';
     if (types.has('credential')) return 'credential';
     if (types.has('snippet')) return 'snippet';
     if (types.has('env') || types.has('ssh')) return 'env';
     if (types.has('link')) return 'link';
     if (types.has('command')) return 'command';
     return 'note';
+  }
+
+  // Release rows are stored as fenced `release` blocks inside the section.
+  const RELEASE_FIELD_ORDER = [
+    'service',
+    'build',
+    'env',
+    'version',
+    'image',
+    'date',
+    'status',
+    'server',
+    'region',
+    'url',
+    'commit',
+    'by',
+    'notes',
+  ];
+
+  const RELEASE_DEFAULTS = {
+    service: '',
+    build: 'docker',
+    env: 'PROD',
+    version: '',
+    image: '',
+    date: '',
+    status: 'active',
+    server: '',
+    region: '',
+    url: '',
+    commit: '',
+    by: '',
+    notes: '',
+  };
+
+  function normalizeReleaseFields(raw) {
+    const source = raw && typeof raw === 'object' ? raw : {};
+    const fields = {};
+    for (const key of RELEASE_FIELD_ORDER) {
+      fields[key] = String(source[key] ?? '')
+        .replace(/\r\n?/g, '\n')
+        .trim();
+    }
+    if (!fields.build) fields.build = RELEASE_DEFAULTS.build;
+    if (!fields.env) fields.env = RELEASE_DEFAULTS.env;
+    if (!fields.status) fields.status = RELEASE_DEFAULTS.status;
+    return fields;
+  }
+
+  function parseReleaseBlock(blockLines) {
+    const fields = { ...RELEASE_DEFAULTS };
+    let currentKey = '';
+    for (const rawLine of blockLines || []) {
+      const line = String(rawLine);
+      if (!line.trim()) continue;
+      const match = line.match(/^\s*([A-Za-z][A-Za-z0-9_]*)\s*:\s*(.*)$/);
+      const key = match ? match[1].toLowerCase() : '';
+      if (match && RELEASE_FIELD_ORDER.includes(key)) {
+        currentKey = key;
+        fields[key] = match[2];
+        continue;
+      }
+      if (currentKey === 'notes') fields.notes += `${fields.notes ? '\n' : ''}${line.trim()}`;
+    }
+    return normalizeReleaseFields(fields);
   }
 
   /**
@@ -1258,7 +1443,9 @@ https://api.example.com/health`,
         tags: normalizeTags(sectionMeta.tags),
         color: TAG_COLORS.includes(sectionMeta.color) ? sectionMeta.color : 'neutral',
         view: sectionMeta.view === 'raw' ? 'raw' : 'gui',
-        controls: ['env', 'snippets', 'api'].includes(sectionMeta.controls) ? sectionMeta.controls : null,
+        controls: ['env', 'snippets', 'api', 'release'].includes(sectionMeta.controls)
+          ? sectionMeta.controls
+          : null,
         rows: [],
         requests: [],
         activeRequestId: typeof sectionMeta.activeRequestId === 'string' ? sectionMeta.activeRequestId : '',
@@ -1367,6 +1554,23 @@ https://api.example.com/health`,
           })
         );
         pendingSnippetTitle = '';
+        continue;
+      }
+
+      // Release records are stored as ```release blocks of `key: value` lines.
+      if (line.startsWith('```') && (pendingRowMeta?.type === 'release' || /^```\s*release\b/i.test(line))) {
+        if (/^```\s*release\b/i.test(line) && current.kind !== 'release') {
+          current.kind = 'release';
+          current._kindFromMeta = true;
+        }
+        const blockLines = [];
+        while (index + 1 < lines.length && !lines[index + 1].trim().startsWith('```')) {
+          index += 1;
+          blockLines.push(lines[index]);
+        }
+        if (index + 1 < lines.length) index += 1;
+        const fields = parseReleaseBlock(blockLines);
+        current.rows.push(rowFromMeta('release', { type: 'release', ...fields }));
         continue;
       }
 
@@ -1575,6 +1779,7 @@ https://api.example.com/health`,
       if (!section._kindFromMeta && !section._apiDetected) section.kind = inferKind(section);
       if (!section._iconFromMeta) section.icon = SECTION_ICON[section.kind] || SECTION_ICON.note;
       if (!section._metaFromSource) section.meta = metaForKind(section.kind, sectionTokenCount(section));
+      if (section.kind === 'release' && !section.controls) section.controls = 'release';
 
       if (section.kind === 'api') {
         const metaRequests = section._requestMeta || [];
@@ -1687,7 +1892,11 @@ https://api.example.com/health`,
             tags: normalizeTags(section.tags),
             color: TAG_COLORS.includes(section.color) ? section.color : 'neutral',
             view: section.view === 'raw' ? 'raw' : 'gui',
-            controls: ['env', 'snippets', 'api'].includes(section.controls) ? section.controls : null,
+            controls: ['env', 'snippets', 'api', 'release'].includes(section.controls)
+              ? section.controls
+              : section.kind === 'release'
+                ? 'release'
+                : null,
             rows: (Array.isArray(section.rows) ? section.rows : [])
               .filter((row) => row && typeof row === 'object')
               .map((row) => ({
@@ -2069,6 +2278,15 @@ https://api.example.com/health`,
             lines.push(row.code || '');
             lines.push('```');
             break;
+          case 'release': {
+            const fields = normalizeReleaseFields(row);
+            lines.push('```release');
+            for (const key of RELEASE_FIELD_ORDER) {
+              if (fields[key]) lines.push(`${key}: ${fields[key]}`);
+            }
+            lines.push('```');
+            break;
+          }
           default:
             lines.push(row.text || '');
         }
@@ -2271,6 +2489,9 @@ https://api.example.com/health`,
     countTokens,
     sectionTokenCount,
     metaForKind,
+    normalizeReleaseFields,
+    RELEASE_FIELD_ORDER,
+    parseReleaseBlock,
     duplicateTab,
     serializeTab,
     sectionsToMarkdown,

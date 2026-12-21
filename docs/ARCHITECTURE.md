@@ -43,8 +43,11 @@ scroll, so the titlebar controls can never scroll out of reach.
     and rows. Section icons are validated against the bundled Material Symbols subset
     (`SECTION_ICON_CHOICES`) and fall back to the behaviour default.
   - `parseRawNote()` turns pasted text into sections/rows: `## headings`, URLs, emails +
-    `Password - …`, `KEY=value`, shell commands, labels and notes.
-  - Export helpers (`serializeTab`, `sectionsToMarkdown`, `exportFileName`) and token counts.
+    `Password - …`, `KEY=value`, shell commands, labels and notes. Fenced `release` blocks
+    (with `key: value` lines) become release rows; `parseReleaseBlock()` /
+    `normalizeReleaseFields()` keep their fields normalised.
+  - Export helpers (`serializeTab`, `sectionsToMarkdown`, `exportFileName`) and token counts
+    (including `counts.release`).
 - `themes.js`
   - Built-in `THEME_SPECS` (palette + optional role overrides), colour maths (mix/lighten/darken,
     WCAG luminance/contrast), token derivation and theme JSON import/export.
@@ -65,7 +68,11 @@ scroll, so the titlebar controls can never scroll out of reach.
   - Section behaviour presets (`kind` + `controls`) drive the per-section UI; the new-section and
     add-item dialogs reuse the polished edit dialog (grouped fields, behaviour cards, custom
     icon-dropdowns, colour/icon tag composer with live preview), and API sections render multiple
-    requests/responses.
+    requests/responses. `controls === 'release'` renders the prod-release tracker: service/status
+    filter dropdowns, **Add release** / **Copy active** header actions, release rows with status,
+    build type, date, artifact/URL copy buttons, and **Set active** / **Rollback** actions that
+    keep a single active release per service + environment (rollback reactivates the previous
+    release).
   - Settings → Appearance renders built-in/custom theme cards, opens the theme builder dialog and
     persists `settings.themeId` + `settings.customThemes`.
   - HTML5 drag & drop reorders tabs and sections; pointer-event dragging reorders rows and moves
@@ -121,7 +128,7 @@ scroll, so the titlebar controls can never scroll out of reach.
       "sections": [
         {
           "id": "sec-demo",
-          "kind": "credential",   // command | link | credential | env | snippet | api | note
+          "kind": "credential",   // command | link | credential | env | snippet | api | release | note
           "title": "Demo accounts",
           "outlineLabel": "Demo Accounts",
           "headingSize": "sm",
@@ -129,7 +136,7 @@ scroll, so the titlebar controls can never scroll out of reach.
           "badge": { "text": "EXAMPLE", "tone": "status" },
           "tags": [{ "text": "demo", "color": "primary", "icon": "science" }],
           "color": "primary",      // section accent colour (tag palette) or "neutral"
-          "controls": null,       // "env" | "snippets" | "api" — derived from behaviour
+          "controls": null,       // "env" | "snippets" | "api" | "release" — derived from behaviour
           "rows": [
             {
               "id": "cred-admin",
@@ -150,12 +157,16 @@ scroll, so the titlebar controls can never scroll out of reach.
 }
 ```
 
-Row types: `command`, `check`, `link`, `credential`, `env`, `ssh`, `snippet`, `note`.
-Sections with `controls` get the env manager, snippet tag filters or API tester UI. Section
-behaviour is editable from the header settings dialog: the chosen preset updates `kind` and
-`controls`, and keeps existing rows. API sections keep an array of requests
+Row types: `command`, `check`, `link`, `credential`, `env`, `ssh`, `snippet`, `release`, `note`.
+Sections with `controls` get the env manager, snippet tag filters, API tester UI or the prod
+release tracker. Section behaviour is editable from the header settings dialog: the chosen preset
+updates `kind` and `controls`, and keeps existing rows. API sections keep an array of requests
 (`{ id, name, method, url, headers }`) plus `activeRequestId`; each request has its own response
-runtime in the renderer.
+runtime in the renderer. Release sections keep an array of release rows
+(`{ id, service, build, env, version, image, date, status, server, region, url, commit, by, notes }`):
+`build` is `docker | ec2 | ssh | k8s | serverless | other | <custom>`, `status` is
+`active | staged | inactive | rolled_back`, and at most one row per service + environment stays
+`active`.
 
 A project's `.env` tab is a lightweight `{ id, title: ".env", icon: "key", type: "env" }` entry.
 It is not a note: rename, duplicate and export are disabled for it, and its content lives in the
@@ -279,6 +290,12 @@ Every invoke handler starts with `trusted(event)` and rejects untrusted senders.
   (the main process already passed `options.body` to `net.fetch`). A `Content-Type` header is
   inferred from the body type when the user has not set one. GET and HEAD requests hide the Body
   editor; switching the method re-renders the panel.
+- Release rows serialise their fields as a fenced `release` block after the row metadata comment
+  (`service: FE`, `build: docker`, `env: PROD`, `version: v2.14.0`, `image: …`, `date: …`,
+  `status: active`, `url: …`, `commit: …`, `by: …`, `notes: …`; multi-line notes continue as
+  plain lines). Keys are written in the fixed `RELEASE_FIELD_ORDER` and only when
+  non-empty; the visible block is the source of truth, so removed keys fall back to
+  `RELEASE_DEFAULTS` (`build: docker`, `env: PROD`, `status: active`) instead of stale metadata.
 - Pasting a `curl …` command into the API URL box is intercepted by `onPaste` and parsed with
   `D.parseCurlCommand()` (bash/zsh, PowerShell and cmd quoting, `$'…'` ANSI-C strings, `-X`,
   `-H`, `-d`/`--data*`, `-u` basic auth, `-H 'Cookie'`, `--url`, `-G`). The parsed method, URL,

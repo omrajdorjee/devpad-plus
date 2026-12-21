@@ -99,6 +99,7 @@
     { kind: 'env', label: 'Environment & SSH', icon: 'key' },
     { kind: 'snippet', label: 'Code snippets', icon: 'code' },
     { kind: 'api', label: 'API tester', icon: 'api' },
+    { kind: 'release', label: 'Prod releases', icon: 'rocket_launch' },
   ];
 
   const ROW_TYPE_BY_SECTION = {
@@ -107,6 +108,7 @@
     env: 'env',
     snippet: 'snippet',
     command: 'command',
+    release: 'release',
     note: 'note',
   };
 
@@ -697,6 +699,7 @@
       envFilter: 'all',
       envSearch: '',
       snippetTags: {},
+      releaseFilters: {},
       libLang: 'all',
       envFormSectionId: null,
         hideRawMeta: false,
@@ -897,6 +900,7 @@
     state.ui.filter = 'all';
     state.ui.envFilter = 'all';
     state.ui.snippetTags = {};
+    state.ui.releaseFilters = {};
     state.ui.libLang = 'all';
     state.ui.envFormSectionId = null;
     state.ui.envSearch = '';
@@ -1364,6 +1368,7 @@
       { key: 'env', label: `Env & SSH (${counts.env})` },
       { key: 'snippet', label: `Snippets (${counts.snippet})` },
       { key: 'api', label: `API (${counts.api})` },
+      { key: 'release', label: `Releases (${counts.release})` },
     ];
 
     host.innerHTML = `
@@ -1438,6 +1443,17 @@
     </button>`;
   }
 
+  // Compact icon-only copy button for dense rows; swaps to a check mark on copy.
+  function iconCopyButton(text, label, options = {}) {
+    const { icon = 'content_copy', extra = '' } = options;
+    return `<button type="button" data-action="copy" data-copy="${esc(text)}" data-label="${esc(
+      label
+    )}" aria-label="Copy ${esc(label)}" title="Copy ${esc(label)}"
+      class="copy-btn inline-flex items-center justify-center w-6 h-6 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change shrink-0 ${extra}">
+      ${ICON(icon, 13)}
+    </button>`;
+  }
+
   function rowDeleteButton(rowId, label) {
     return `<button type="button" data-action="delete-row" data-row-id="${esc(rowId)}" aria-label="Delete ${esc(
       label
@@ -1481,7 +1497,7 @@
   }
 
   function sectionUtilityButtons(section) {
-    const canAddItem = section.kind !== 'api' && section.controls !== 'env';
+    const canAddItem = section.kind !== 'api' && section.controls !== 'env' && section.controls !== 'release';
     const isRaw = sectionView(section) === 'raw';
     return `<div class="flex items-center gap-gutter-xs shrink-0">
       <button type="button" data-action="toggle-section-view" data-section-id="${esc(section.id)}"
@@ -1540,6 +1556,138 @@
 
   function commandTag(row) {
     return String(row.lang || '').trim();
+  }
+
+  function releaseChip(text, classes, options = {}) {
+    const { icon = '', title = '' } = options;
+    if (!text) return '';
+    return `<span class="inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded-full font-label text-label-sm ${classes}"${
+      title ? ` title="${esc(title)}"` : ''
+    }>${icon ? ICON(icon, 12) : ''}<span>${esc(text)}</span></span>`;
+  }
+
+  function releaseDetailChip(label, value, options = {}) {
+    const { copy = value, copyLabel = label, mono = true, tone = 'text-on-surface', copyIcon = 'content_copy' } = options;
+    const text = String(value || '').trim();
+    if (!text) return '';
+    return `<span class="inline-flex items-center gap-gutter-xs pl-gutter-sm pr-0.5 py-0.5 rounded bg-surface-container border border-outline-variant max-w-full">
+      <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider shrink-0">${esc(label)}</span>
+      <span class="truncate max-w-[300px] ${mono ? 'font-mono text-mono-sm' : 'font-body text-body-sm'} ${tone}" title="${esc(
+        text
+      )}">${esc(text)}</span>
+      ${iconCopyButton(copy, copyLabel, { icon: copyIcon })}
+    </span>`;
+  }
+
+  function renderReleaseRow(row, ctx) {
+    const service = String(row.service || '').trim();
+    const version = String(row.version || '').trim();
+    const buildMeta = releaseBuildMeta(row.build);
+    const statusMeta = releaseStatusMeta(row.status);
+    const statusValue = releaseStatusValue(row);
+    const isActive = statusValue === 'active';
+    const dateLabel = formatReleaseDate(row.date);
+    const ageLabel = releaseAgeLabel(row.date);
+    const env = String(row.env || '').trim();
+    const isProd = env.toUpperCase() === 'PROD';
+    const label = [service, version].filter(Boolean).join(' ') || 'release';
+
+    const details = [];
+    if (row.image) {
+      details.push(
+        releaseDetailChip('image', row.image, { copyLabel: 'Docker image' }),
+        releaseDetailChip('pull', `docker pull ${row.image}`, {
+          copyLabel: 'docker pull command',
+          tone: 'text-primary',
+          copyIcon: 'terminal',
+        })
+      );
+    }
+    if (row.server) details.push(releaseDetailChip('server', row.server, { copyLabel: 'server address' }));
+    if (row.region) details.push(releaseDetailChip('region', row.region, { copyLabel: 'region' }));
+    if (row.url) {
+      details.push(`<span class="inline-flex items-center gap-gutter-xs pl-gutter-sm pr-0.5 py-0.5 rounded bg-surface-container border border-outline-variant max-w-full">
+        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider shrink-0">url</span>
+        <a href="${esc(row.url)}" data-action="open-link" data-url="${esc(
+          row.url
+        )}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-gutter-xs truncate max-w-[300px] font-mono text-mono-sm text-primary hover:underline" title="${esc(
+          row.url
+        )}"><span class="truncate">${esc(String(row.url).replace(/^https?:\/\//, ''))}</span>${ICON(
+          'open_in_new',
+          12,
+          'shrink-0'
+        )}</a>
+        ${iconCopyButton(row.url, 'release URL')}
+      </span>`);
+    }
+    if (row.commit) details.push(releaseDetailChip('commit', row.commit, { copyLabel: 'commit SHA' }));
+    if (row.by) details.push(releaseDetailChip('by', row.by, { copyLabel: 'deployed by', mono: false }));
+
+    const quickAction = isActive
+      ? `<button type="button" data-action="release-rollback" data-row-id="${esc(
+          row.id
+        )}" title="Roll this release back and reactivate the previous one"
+          class="inline-flex h-7 items-center gap-gutter-xs px-gutter-sm rounded border border-outline-variant bg-surface-container text-on-surface font-label text-label-sm hover:bg-error-container hover:text-on-error-container hover:border-error transition-colors duration-state-change">
+          ${ICON('undo', 13)}<span>Rollback</span>
+        </button>`
+      : `<button type="button" data-action="release-activate" data-row-id="${esc(
+          row.id
+        )}" title="Make this the active release for this service"
+          class="inline-flex h-7 items-center gap-gutter-xs px-gutter-sm rounded border border-primary bg-primary text-on-primary font-label text-label-sm hover:bg-on-primary-container transition-colors duration-state-change">
+          ${ICON('check_circle', 13)}<span>Set active</span>
+        </button>`;
+
+    const notes = String(row.notes || '').trim();
+
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-start hover:bg-surface-container-low/50 searchable-row release-row" data-row-id="${esc(
+      row.id
+    )}" data-kind="release" data-service="${esc(service)}" data-status="${esc(statusValue)}" data-build="${esc(
+      buildMeta.value || ''
+    )}" data-release-env="${esc(env)}">
+      ${lineCell(ctx.next(), 'py-2', 'items-start')}
+      <div class="px-gutter-lg py-2 flex flex-col gap-gutter-sm min-w-0">
+        <div class="flex flex-wrap items-start justify-between gap-gutter-sm">
+          <div class="flex flex-wrap items-center gap-gutter-xs min-w-0 flex-1">
+            ${releaseChip(service || 'SERVICE', 'bg-surface-container-high text-on-surface font-medium')}
+            ${releaseChip(version || 'untagged', 'bg-primary-container text-on-primary-container font-mono')}
+            ${version ? iconCopyButton(version, 'version') : ''}
+            ${releaseChip(statusMeta.label, releaseStatusClasses(statusValue), { icon: statusMeta.icon })}
+            ${releaseChip(buildMeta.label, 'bg-surface-container text-on-surface-variant border border-outline-variant', {
+              icon: buildMeta.icon,
+            })}
+            ${releaseChip(
+              env || 'PROD',
+              isProd ? 'bg-error-container text-on-error-container' : 'bg-surface-container-high text-on-surface-variant',
+              { icon: isProd ? 'warning' : 'shield' }
+            )}
+            ${
+              dateLabel
+                ? releaseChip(ageLabel ? `${dateLabel} · ${ageLabel}` : dateLabel, 'bg-surface-container text-on-surface-variant border border-outline-variant', {
+                    icon: 'calendar_month',
+                  })
+                : ''
+            }
+            ${renderTags(row.tags)}
+          </div>
+          <div class="flex items-center gap-gutter-xs shrink-0">
+            ${quickAction}
+            ${rowUtilityButtons(row, `${label} release`)}
+          </div>
+        </div>
+        ${details.length ? `<div class="flex flex-wrap items-center gap-gutter-xs">${details.join('')}</div>` : ''}
+        ${
+          notes
+            ? `<div class="flex items-start gap-gutter-xs min-w-0">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider shrink-0 pt-0.5">notes</span>
+                <span class="edit-on-dblclick font-body text-body-sm text-on-surface-variant whitespace-pre-wrap break-words">${esc(
+                  notes
+                )}</span>
+                ${iconCopyButton(notes, 'release notes')}
+              </div>`
+            : ''
+        }
+      </div>
+    </div>`;
   }
 
   function renderCommandRow(row, ctx) {
@@ -2023,7 +2171,9 @@
   }
 
   function renderSectionHeader(section, line, isFirst) {
-    const bg = ['credential', 'env', 'snippet', 'api'].includes(section.kind) ? 'bg-surface-container-low/40' : '';
+    const bg = ['credential', 'env', 'snippet', 'api', 'release'].includes(section.kind)
+      ? 'bg-surface-container-low/40'
+      : '';
     const badge = section.badge ? renderBadge(section.badge) : '';
     const accent = TAG_COLOR_KEYS.has(section.color) ? section.color : 'neutral';
     const accentBar = sectionAccentBar(accent);
@@ -2097,6 +2247,43 @@
           </div>`
         : '';
 
+    const releaseRows = section.rows || [];
+    const releaseServices = Array.from(
+      new Set([
+        ...RELEASE_SERVICES,
+        ...releaseRows.map((row) => String(row.service || '').trim()).filter(Boolean),
+      ])
+    );
+    const releaseFilter = state.ui.releaseFilters[section.id] || { service: 'all', status: 'all' };
+    const releaseFilterSelect = (field, label, options) =>
+      `<label class="sr-only" for="release-${field}-filter-${esc(section.id)}">${esc(label)}</label>
+      <select id="release-${field}-filter-${esc(section.id)}" data-release-filter="${field}" data-section-id="${esc(
+        section.id
+      )}" aria-label="${esc(label)}"
+        class="h-7 px-gutter-sm rounded-sm bg-surface-container text-on-surface border border-outline-variant font-label text-label-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+        ${options
+          .map(
+            (option) =>
+              `<option value="${esc(option.value)}" ${releaseFilter[field] === option.value ? 'selected' : ''}>${esc(
+                option.label
+              )}</option>`
+          )
+          .join('')}
+      </select>`;
+    const releaseControls =
+      section.controls === 'release'
+        ? `<div class="flex flex-wrap items-center gap-gutter-xs" role="group" aria-label="Filter releases">
+            ${releaseFilterSelect('service', 'Filter releases by service', [
+              { value: 'all', label: 'All services' },
+              ...releaseServices.map((service) => ({ value: service, label: service })),
+            ])}
+            ${releaseFilterSelect('status', 'Filter releases by status', [
+              { value: 'all', label: 'All statuses' },
+              ...RELEASE_STATUSES.map((status) => ({ value: status.value, label: status.label })),
+            ])}
+          </div>`
+        : '';
+
     const rightSide =
       section.controls === 'env'
         ? `<div class="flex items-center gap-gutter-xs">
@@ -2109,20 +2296,33 @@
               ${ICON('output', 13)}<span>Export .env</span>
             </button>
           </div>`
-        : section.controls === 'api'
+        : section.controls === 'release'
           ? `<div class="flex items-center gap-gutter-xs">
-              <button type="button" data-action="api-add" data-section-id="${esc(
-                section.id
-              )}" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-on-primary-container">
-                ${ICON('add', 13)}<span>Add API</span>
-              </button>
-              <button type="button" data-action="api-copy-curl" data-section-id="${esc(
+              <button type="button" data-action="release-copy-active" data-section-id="${esc(
                 section.id
               )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
-                ${ICON('content_copy', 13)}<span>Copy cURL</span>
+                ${ICON('content_copy', 13)}<span>Copy active</span>
+              </button>
+              <button type="button" data-action="release-add" data-section-id="${esc(
+                section.id
+              )}" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-on-primary-container">
+                ${ICON('add', 13)}<span>Add release</span>
               </button>
             </div>`
-          : `<span class="font-label text-label-sm text-on-surface-variant">${esc(section.meta || '')}</span>`;
+          : section.controls === 'api'
+            ? `<div class="flex items-center gap-gutter-xs">
+                <button type="button" data-action="api-add" data-section-id="${esc(
+                  section.id
+                )}" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-on-primary-container">
+                  ${ICON('add', 13)}<span>Add API</span>
+                </button>
+                <button type="button" data-action="api-copy-curl" data-section-id="${esc(
+                  section.id
+                )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
+                  ${ICON('content_copy', 13)}<span>Copy cURL</span>
+                </button>
+              </div>`
+            : `<span class="font-label text-label-sm text-on-surface-variant">${esc(section.meta || '')}</span>`;
 
     const formOpen = section.controls === 'env' && state.ui.envFormSectionId === section.id;
 
@@ -2142,6 +2342,7 @@
           ${badge}
           ${renderTags(section.tags)}
           ${envControls}
+          ${releaseControls}
         </div>
         <div class="flex flex-wrap items-center gap-gutter-xs">
           ${snippetControls}
@@ -2190,6 +2391,8 @@
         return renderSshRow(row, ctx);
       case 'snippet':
         return renderSnippetRow(row, ctx);
+      case 'release':
+        return renderReleaseRow(row, ctx);
       default:
         return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
           row.id
@@ -3851,6 +4054,12 @@
         if (visible && row.dataset.envScope && state.ui.envFilter !== 'all') {
           visible = row.dataset.envScope === state.ui.envFilter;
         }
+        if (visible && row.dataset.kind === 'release') {
+          const sectionId = row.closest('.smart-block')?.dataset.sectionId;
+          const filter = state.ui.releaseFilters[sectionId] || {};
+          if (filter.service && filter.service !== 'all') visible = row.dataset.service === filter.service;
+          if (visible && filter.status && filter.status !== 'all') visible = row.dataset.status === filter.status;
+        }
         if (visible && row.classList.contains('snippet-card')) {
           const sectionId = row.closest('.smart-block')?.dataset.sectionId;
           const activeTag = state.ui.snippetTags[sectionId] || 'all';
@@ -3888,6 +4097,9 @@
         kind !== 'all' ||
         state.ui.envFilter !== 'all' ||
         Object.values(state.ui.snippetTags).some((tag) => tag && tag !== 'all') ||
+        Object.values(state.ui.releaseFilters || {}).some(
+          (filter) => filter && ((filter.service && filter.service !== 'all') || (filter.status && filter.status !== 'all'))
+        ) ||
         state.ui.libLang !== 'all';
       noResults.classList.toggle('hidden', !filtered || anyVisible);
     }
@@ -5218,13 +5430,111 @@
     'ssh',
   ];
 
+  const RELEASE_SERVICES = ['FE', 'BE', 'MAIL', 'WORKER', 'ADMIN', 'MOBILE', 'DB', 'INFRA', 'OTHER'];
+
+  const RELEASE_BUILD_TYPES = [
+    { value: 'docker', label: 'Docker', icon: 'deployed_code' },
+    { value: 'ec2', label: 'Manual · EC2', icon: 'dns' },
+    { value: 'ssh', label: 'Manual · SSH', icon: 'terminal' },
+    { value: 'k8s', label: 'Kubernetes', icon: 'deployed_code' },
+    { value: 'serverless', label: 'Serverless', icon: 'cloud_upload' },
+    { value: 'other', label: 'Other', icon: 'settings' },
+  ];
+
+  const RELEASE_STATUSES = [
+    { value: 'active', label: 'Active', icon: 'check_circle' },
+    { value: 'staged', label: 'Staged', icon: 'schedule' },
+    { value: 'inactive', label: 'Inactive', icon: 'remove' },
+    { value: 'rolled_back', label: 'Rolled back', icon: 'undo' },
+  ];
+
+  const RELEASE_ENVS = ['PROD', 'STAGING'];
+
+  function releaseBuildMeta(build) {
+    const value = String(build || '').trim();
+    const match = RELEASE_BUILD_TYPES.find((entry) => entry.value === value.toLowerCase());
+    if (match) return match;
+    return value ? { value, label: value, icon: 'settings' } : RELEASE_BUILD_TYPES[0];
+  }
+
+  function releaseStatusMeta(status) {
+    const value = String(status || '').trim();
+    const match = RELEASE_STATUSES.find((entry) => entry.value === value.toLowerCase());
+    if (match) return match;
+    return value ? { value, label: value, icon: 'schedule' } : RELEASE_STATUSES[0];
+  }
+
+  function releaseStatusClasses(status) {
+    switch (String(status || '').toLowerCase()) {
+      case 'active':
+        return 'bg-secondary-container text-on-secondary-container';
+      case 'staged':
+        return 'bg-primary-container text-on-primary-container';
+      case 'rolled_back':
+        return 'bg-error-container text-on-error-container';
+      default:
+        return 'bg-surface-container-high text-on-surface-variant';
+    }
+  }
+
+  function releaseStatusValue(row) {
+    return releaseStatusMeta(row?.status).value || 'active';
+  }
+
+  function todayIsoDate() {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${month}-${day}`;
+  }
+
+  function parseIsoDateParts(value) {
+    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return null;
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  function formatReleaseDate(value) {
+    const rawValue = String(value || '').trim();
+    const date = parseIsoDateParts(rawValue);
+    if (!date) return rawValue;
+    try {
+      return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch {
+      return rawValue;
+    }
+  }
+
+  function releaseAgeLabel(value) {
+    const date = parseIsoDateParts(value);
+    if (!date) return '';
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const diff = Math.round((today.getTime() - date.getTime()) / 86400000);
+    if (diff < 0) return '';
+    if (diff === 0) return 'today';
+    if (diff === 1) return 'yesterday';
+    if (diff < 30) return `${diff} days ago`;
+    const months = Math.round(diff / 30);
+    if (months < 12) return `${months} mo ago`;
+    return `${Math.round(diff / 365)} yr ago`;
+  }
+
+  function optionsWithCurrent(values, current) {
+    const options = values.map((value) => ({ value, label: value }));
+    const selected = String(current || '');
+    if (selected && !values.includes(selected)) options.push({ value: selected, label: selected });
+    return options;
+  }
+
   function refreshSectionMeta(section) {
     if (!section) return;
     if (section.controls === 'env' || section.kind === 'env') {
       section.meta = D.metaForKind('env', D.sectionTokenCount(section));
       return;
     }
-    if (['credential', 'link', 'snippet', 'command', 'note'].includes(section.kind)) {
+    if (['credential', 'link', 'snippet', 'command', 'note', 'release'].includes(section.kind)) {
       section.meta = D.metaForKind(section.kind, D.sectionTokenCount(section));
     }
   }
@@ -5303,6 +5613,55 @@
           ),
           { key: 'code', label: 'Code', type: 'textarea', value: row.code, mono: true },
         ];
+      case 'release': {
+        const buildOptions = RELEASE_BUILD_TYPES.map((entry) => ({ value: entry.value, label: entry.label }));
+        if (row.build && !buildOptions.some((option) => option.value === row.build)) {
+          buildOptions.push({ value: row.build, label: row.build });
+        }
+        const statusOptions = RELEASE_STATUSES.map((entry) => ({ value: entry.value, label: entry.label }));
+        if (row.status && !statusOptions.some((option) => option.value === row.status)) {
+          statusOptions.push({ value: row.status, label: row.status });
+        }
+        return [
+          {
+            ...selectField('service', 'Service', row.service || 'FE', optionsWithCurrent(RELEASE_SERVICES, row.service || 'FE')),
+            group: 'Release',
+          },
+          {
+            ...selectField('env', 'Environment', row.env || 'PROD', optionsWithCurrent(RELEASE_ENVS, row.env || 'PROD')),
+            group: 'Release',
+          },
+          { ...textField('version', 'Version / tag', row.version || '', { mono: true }), group: 'Release' },
+          {
+            ...selectField('status', 'Status', row.status || 'active', statusOptions),
+            hint: 'Only one release per service and environment stays active.',
+            group: 'Release',
+          },
+          { ...selectField('build', 'Build type', row.build || 'docker', buildOptions), group: 'Release' },
+          {
+            ...textField('image', 'Docker image / tag', row.image || '', { mono: true }),
+            hint: 'Used by the Copy image and Copy docker pull buttons.',
+            group: 'Artifact',
+          },
+          { ...textField('commit', 'Commit SHA', row.commit || '', { mono: true }), group: 'Artifact' },
+          { ...textField('date', 'Release date', row.date || '', { wide: true }), type: 'date', group: 'Deployment' },
+          {
+            ...textField('server', 'Server / instance / host', row.server || '', { mono: true }),
+            hint: 'EC2 instance id, VM hostname or server address.',
+            group: 'Deployment',
+          },
+          { ...textField('region', 'Region / zone', row.region || '', { mono: true }), group: 'Deployment' },
+          { ...textField('url', 'Live URL', row.url || '', { mono: true }), group: 'Deployment' },
+          { ...textField('by', 'Deployed by', row.by || ''), group: 'Deployment' },
+          {
+            key: 'notes',
+            label: 'Release / rollback notes',
+            type: 'textarea',
+            value: row.notes || '',
+            group: 'Tracking',
+          },
+        ];
+      }
       default:
         return [{ key: 'text', label: 'Text', type: 'textarea', value: row.text || '', wide: true }];
     }
@@ -5364,6 +5723,7 @@
     if (kind === 'env') return 'env';
     if (kind === 'snippet') return 'snippets';
     if (kind === 'api') return 'api';
+    if (kind === 'release') return 'release';
     return null;
   }
 
@@ -5389,6 +5749,23 @@
         return { type: 'snippet', title: '', lang: 'bash', tags: [], code: '' };
       case 'command':
         return { type: 'command', command: '', label: '', lang: 'bash' };
+      case 'release':
+        return {
+          type: 'release',
+          service: 'FE',
+          build: 'docker',
+          env: 'PROD',
+          version: '',
+          image: '',
+          date: todayIsoDate(),
+          status: 'active',
+          server: '',
+          region: '',
+          url: '',
+          commit: '',
+          by: '',
+          notes: '',
+        };
       default:
         return { type: 'note', text: '' };
     }
@@ -5402,12 +5779,17 @@
     env: 'key',
     ssh: 'command',
     snippet: 'title',
+    release: 'version',
     note: 'text',
   };
 
   const EDIT_FIELD_GROUPS = {
     Identity: { icon: 'person', label: 'Identity' },
     Appearance: { icon: 'settings', label: 'Appearance' },
+    Release: { icon: 'rocket_launch', label: 'Release' },
+    Artifact: { icon: 'deployed_code', label: 'Artifact' },
+    Deployment: { icon: 'dns', label: 'Deployment' },
+    Tracking: { icon: 'notes', label: 'Rollback & notes' },
     Details: { icon: 'description', label: 'Details' },
   };
 
@@ -5607,6 +5989,19 @@
         <span class="font-label text-label-sm text-on-surface-variant">${esc(field.label)}</span>
         <textarea data-edit-field="${esc(field.key)}" rows="5" spellcheck="false"
           class="${inputClasses} resize-y">${esc(field.value)}</textarea>
+        ${
+          field.hint
+            ? `<span class="font-body text-label-sm text-on-surface-variant">${esc(field.hint)}</span>`
+            : ''
+        }
+      </label>`;
+    }
+
+    if (field.type === 'date') {
+      return `<label class="${spansTwo} flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-on-surface-variant">${esc(field.label)}</span>
+        <input type="date" data-edit-field="${esc(field.key)}" value="${esc(field.value)}"
+          class="${inputClasses}" />
         ${
           field.hint
             ? `<span class="font-body text-label-sm text-on-surface-variant">${esc(field.hint)}</span>`
@@ -5856,7 +6251,11 @@
     const template = newRowTemplate(rowType);
 
     state.edit = { type: 'row-new', sectionId, rowType, tags: [] };
-    setEditHeader('add', 'New item', `${section.title} · ${rowType}`, 'Add item');
+    if (rowType === 'release') {
+      setEditHeader('add', 'New release', `${section.title} · release record`, 'Add release');
+    } else {
+      setEditHeader('add', 'New item', `${section.title} · ${rowType}`, 'Add item');
+    }
     renderEditFields(rowEditFields(template));
     renderEditTags();
     $('#edit-tag-text').value = '';
@@ -5971,12 +6370,14 @@
       const section = tab.sections.find((entry) => entry.id === edit.sectionId);
       if (!section) return;
       if (!Array.isArray(section.rows)) section.rows = [];
-      section.rows.push({ id: D.uid('row'), type: edit.rowType, tags: normalizeTags(edit.tags), ...values });
+      const row = { id: D.uid('row'), type: edit.rowType, tags: normalizeTags(edit.tags), ...values };
+      section.rows.push(row);
+      if (edit.rowType === 'release' && releaseStatusValue(row) === 'active') deactivateOtherReleases(section, row);
       refreshSectionMeta(section);
       closeEditModal();
       markDirty();
       render();
-      showToast('Item added');
+      showToast(edit.rowType === 'release' ? 'Release added' : 'Item added');
       return;
     }
 
@@ -6014,6 +6415,7 @@
       }
       Object.assign(row, values);
       row.tags = normalizeTags(edit.tags);
+      if (row.type === 'release' && releaseStatusValue(row) === 'active') deactivateOtherReleases(section, row);
     }
 
     refreshSectionMeta(section);
@@ -6021,6 +6423,83 @@
     markDirty();
     render();
     showToast(edit.type === 'section' ? 'Section updated' : 'Item updated');
+  }
+
+  function releaseScopeMatches(a, b) {
+    return (
+      String(a?.service || '').trim().toLowerCase() === String(b?.service || '').trim().toLowerCase() &&
+      String(a?.env || 'PROD').trim().toLowerCase() === String(b?.env || 'PROD').trim().toLowerCase()
+    );
+  }
+
+  function deactivateOtherReleases(section, row) {
+    for (const entry of section?.rows || []) {
+      if (entry === row || entry.type !== 'release') continue;
+      if (releaseStatusValue(entry) === 'active' && releaseScopeMatches(entry, row)) entry.status = 'inactive';
+    }
+  }
+
+  function activateRelease(section, row) {
+    if (!section || !row || row.type !== 'release') return;
+    row.status = 'active';
+    deactivateOtherReleases(section, row);
+    state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
+    markDirty();
+    render();
+    showToast(`${[row.service, row.version].filter(Boolean).join(' ') || 'Release'} is now active`);
+  }
+
+  function rollbackRelease(section, row) {
+    if (!section || !row || row.type !== 'release') return;
+    const rows = section.rows || [];
+    const targetTime = parseIsoDateParts(row.date)?.getTime() || 0;
+    const candidates = rows
+      .filter((entry) => entry !== row && entry.type === 'release' && releaseScopeMatches(entry, row))
+      .filter((entry) => releaseStatusValue(entry) !== 'rolled_back')
+      .map((entry, index) => ({ entry, index, time: parseIsoDateParts(entry.date)?.getTime() || 0 }))
+      .filter(({ time }) => !targetTime || !time || time <= targetTime)
+      .sort((a, b) => (a.time !== b.time ? b.time - a.time : b.index - a.index));
+    const previous = candidates[0]?.entry || null;
+    row.status = 'rolled_back';
+    if (previous) {
+      previous.status = 'active';
+      deactivateOtherReleases(section, previous);
+    }
+    state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
+    markDirty();
+    render();
+    const label = [row.service, row.version].filter(Boolean).join(' ') || 'Release';
+    if (previous) {
+      showToast(`Rolled back ${label} → ${previous.version || previous.date || 'previous release'}`);
+    } else {
+      showToast(`Marked ${label} as rolled back · no previous release found`);
+    }
+  }
+
+  function copyActiveReleases(section) {
+    if (!section) return;
+    const active = (section.rows || []).filter(
+      (row) => row.type === 'release' && releaseStatusValue(row) === 'active'
+    );
+    if (!active.length) {
+      showToast('No active releases to copy');
+      return;
+    }
+    const text = active
+      .map((row) => {
+        const build = releaseBuildMeta(row.build);
+        const label = [row.service, row.version].filter(Boolean).join(' ') || 'Release';
+        const parts = [`${label} (${[build.label, row.env].filter(Boolean).join(' · ')})`];
+        if (row.image) parts.push(`image ${row.image}`);
+        if (row.server) parts.push(`server ${row.server}${row.region ? ` (${row.region})` : ''}`);
+        if (row.url) parts.push(row.url);
+        if (row.date) parts.push(row.date);
+        if (row.commit) parts.push(`commit ${row.commit}`);
+        if (row.by) parts.push(`by ${row.by}`);
+        return `- ${parts.join(' · ')}`;
+      })
+      .join('\n');
+    copyText(text, `${active.length} active release${active.length === 1 ? '' : 's'}`);
   }
 
   function duplicateRow(rowId) {
@@ -6188,6 +6667,7 @@
     state.ui.filter = 'all';
     state.ui.envFilter = 'all';
     state.ui.snippetTags = {};
+    state.ui.releaseFilters = {};
     state.ui.libLang = 'all';
     state.ui.envFormSectionId = null;
     state.ui.envSearch = '';
@@ -6501,6 +6981,24 @@
       case 'add-row':
         openNewRow(target.dataset.sectionId);
         break;
+      case 'release-add':
+        openNewRow(target.dataset.sectionId);
+        break;
+      case 'release-activate': {
+        const section = findSection(target.closest('.smart-block')?.dataset.sectionId);
+        const row = section?.rows?.find((entry) => entry.id === target.dataset.rowId);
+        if (section && row) activateRelease(section, row);
+        break;
+      }
+      case 'release-rollback': {
+        const section = findSection(target.closest('.smart-block')?.dataset.sectionId);
+        const row = section?.rows?.find((entry) => entry.id === target.dataset.rowId);
+        if (section && row) rollbackRelease(section, row);
+        break;
+      }
+      case 'release-copy-active':
+        copyActiveReleases(findSection(target.dataset.sectionId));
+        break;
       case 'duplicate-row':
         duplicateRow(target.dataset.rowId);
         break;
@@ -6738,7 +7236,18 @@
         copyText(target.dataset.copy || '', label).then((ok) => {
           if (!ok) return;
           const textSpan = target.querySelector('span:last-child');
-          if (!textSpan) return;
+          const iconOnly = !textSpan || textSpan.classList.contains('material-symbols-outlined');
+          if (iconOnly) {
+            const iconEl = target.querySelector('.material-symbols-outlined');
+            const originalIcon = iconEl ? iconEl.textContent : '';
+            if (iconEl) iconEl.textContent = 'check';
+            target.classList.add('bg-secondary-container', 'text-on-secondary-container', 'border-secondary');
+            setTimeout(() => {
+              if (iconEl && originalIcon) iconEl.textContent = originalIcon;
+              target.classList.remove('bg-secondary-container', 'text-on-secondary-container', 'border-secondary');
+            }, 1400);
+            return;
+          }
           const original = textSpan.textContent;
           textSpan.textContent = 'Copied';
           target.classList.add('bg-secondary-container', 'text-on-secondary-container', 'border-secondary');
@@ -7030,6 +7539,21 @@
     const workspaceSelect = event.target.closest('#workspace-select');
     if (workspaceSelect) {
       selectWorkspace(workspaceSelect.value);
+      return;
+    }
+
+    const releaseFilterSelect = event.target.closest('select[data-release-filter]');
+    if (releaseFilterSelect) {
+      const sectionId = releaseFilterSelect.dataset.sectionId;
+      const field = releaseFilterSelect.dataset.releaseFilter;
+      if (sectionId && (field === 'service' || field === 'status')) {
+        const current = state.ui.releaseFilters[sectionId] || { service: 'all', status: 'all' };
+        state.ui.releaseFilters = {
+          ...state.ui.releaseFilters,
+          [sectionId]: { ...current, [field]: releaseFilterSelect.value || 'all' },
+        };
+        applyVisibility();
+      }
       return;
     }
 
