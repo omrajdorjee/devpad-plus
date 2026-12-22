@@ -505,3 +505,91 @@ test('cURL paste ignores non-curl text and handles basic auth', () => {
   assert.ok(auth);
   assert.ok(auth.value.startsWith('Basic '));
 });
+
+test('markdown preview renders headings, inline formatting, lists and quotes', () => {
+  const D = loadModel();
+  const md = [
+    '<!-- devpad:section {"v":1,"id":"sec-1","kind":"note"} -->',
+    '## Getting started',
+    '<!-- devpad:row {"v":1,"id":"row-1","type":"note"} -->',
+    'Run **npm** *install* and `npm run dev`.',
+    'Docs: https://example.com/docs.',
+    '',
+    '- [ ] smoke tests',
+    '- [x] done item',
+    '  - nested item',
+    '1. first',
+    '2. second',
+    '',
+    '> quoted **note**',
+  ].join('\n');
+  const html = D.renderMarkdown(md);
+  assert.ok(!html.includes('devpad:'));
+  assert.match(html, /<h2>Getting started<\/h2>/);
+  assert.match(html, /<strong>npm<\/strong>/);
+  assert.match(html, /<em>install<\/em>/);
+  assert.match(html, /<code>npm run dev<\/code>/);
+  assert.match(html, /<a href="https:\/\/example\.com\/docs"[^>]*>https:\/\/example\.com\/docs<\/a>\./);
+  assert.equal((html.match(/md-task-item/g) || []).length, 2);
+  assert.match(html, /aria-label="Open task"/);
+  assert.match(html, /checked aria-label="Completed task"/);
+  assert.match(html, /<ul><li>nested item<\/li><\/ul>/);
+  assert.match(html, /<ol><li>first<\/li><li>second<\/li><\/ol>/);
+  assert.match(html, /<blockquote><p>quoted <strong>note<\/strong><\/p><\/blockquote>/);
+});
+
+test('markdown preview renders fenced code, tables and horizontal rules', () => {
+  const D = loadModel();
+  const md = [
+    '```json',
+    '{"name":"Ada"}',
+    '```',
+    '',
+    '| Service | Version |',
+    '| --- | ---: |',
+    '| FE | v2.14.0 |',
+    '',
+    '---',
+  ].join('\n');
+  const html = D.renderMarkdown(md, { renderCode: (code, lang) => `[${lang}]${code}` });
+  assert.match(html, /<span class="md-code-lang">json<\/span>/);
+  assert.match(html, /data-action="copy" data-copy="\{&quot;name&quot;:&quot;Ada&quot;\}"/);
+  assert.match(html, /<pre class="md-code"><code>\[json\]\{"name":"Ada"\}<\/code><\/pre>/);
+  assert.match(html, /<table class="md-table">/);
+  assert.match(html, /<th>Service<\/th>/);
+  assert.match(html, /style="text-align:right"/);
+  assert.match(html, /<td>FE<\/td>/);
+  assert.match(html, /<hr \/>/);
+});
+
+test('markdown preview escapes HTML, blocks unsafe links and keeps code literal', () => {
+  const D = loadModel();
+  const md = [
+    '<script>alert("x")</script> [bad](javascript:alert(1)) [ok](https://ok.example.com/a_(b))',
+    'Email: demo@example.com',
+    '',
+    '```',
+    '<!-- devpad:section not-a-real-comment -->',
+    'plain',
+    '```',
+  ].join('\n');
+  const html = D.renderMarkdown(md);
+  assert.ok(!html.includes('<script>'));
+  assert.ok(!html.includes('javascript:'));
+  assert.match(html, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt;/);
+  assert.match(html, /<a href="https:\/\/ok\.example\.com\/a_\(b\)"/);
+  assert.match(html, /<a href="mailto:demo@example\.com"/);
+  assert.match(html, /&lt;!-- devpad:section not-a-real-comment --&gt;/);
+  assert.ok(!html.includes('not-a-real-comment -->plain'));
+});
+
+test('markdown preview removes metadata comments outside code and handles empty input', () => {
+  const D = loadModel();
+  const tab = sampleTab(D);
+  const html = D.renderMarkdown(D.sectionsToMarkdown(tab));
+  assert.ok(!html.includes('devpad:'));
+  assert.match(html, /<h2>Getting started<\/h2>/);
+  assert.match(html, /<h2>Prod releases<\/h2>/);
+  assert.match(html, /md-code-block/);
+  assert.equal(D.renderMarkdown(''), '');
+});

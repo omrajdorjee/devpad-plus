@@ -48,6 +48,10 @@ scroll, so the titlebar controls can never scroll out of reach.
     `normalizeReleaseFields()` keep their fields normalised.
   - Export helpers (`serializeTab`, `sectionsToMarkdown`, `exportFileName`) and token counts
     (including `counts.release`).
+  - `renderMarkdown()` / `renderMarkdownInline()` render raw note Markdown for the **View as
+    Markdown** preview (headings, inline formatting, lists/task lists, blockquotes, fenced code,
+    tables, autolinks); HTML is escaped, metadata comments are skipped and links are limited to
+    `http(s)`/`mailto`. `options.renderCode(code, lang)` plugs in the app's syntax highlighter.
 - `themes.js`
   - Built-in `THEME_SPECS` (palette + optional role overrides), colour maths (mix/lighten/darken,
     WCAG luminance/contrast), token derivation and theme JSON import/export.
@@ -73,6 +77,11 @@ scroll, so the titlebar controls can never scroll out of reach.
     build type, date, artifact/URL copy buttons, and **Set active** / **Rollback** actions that
     keep a single active release per service + environment (rollback reactivates the previous
     release).
+  - Raw notepad has a **View as Markdown** toggle (`state.ui.rawMarkdownPreview`, reset when
+    leaving raw mode or switching tabs). The preview replaces the textarea with a scrollable
+    `.markdown-preview` container rendered by `D.renderMarkdown(raw, { renderCode:
+    highlightMarkdownCode })`; **Copy Markdown** copies `stripRawMeta(raw)` and the toolbar keeps
+    Auto-format / Rebuild smart view / Save available so formatted drafts preview live.
   - Settings → Appearance renders built-in/custom theme cards, opens the theme builder dialog and
     persists `settings.themeId` + `settings.customThemes`.
   - HTML5 drag & drop reorders tabs and sections; pointer-event dragging reorders rows and moves

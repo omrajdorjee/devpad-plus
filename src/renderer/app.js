@@ -704,6 +704,7 @@
       envFormSectionId: null,
         hideRawMeta: false,
         shortcutsOpen: false,
+        rawMarkdownPreview: false,
     },
     envByProject: new Map(),
     workspaceDialog: null,
@@ -856,6 +857,30 @@
     return out;
   }
 
+  const MARKDOWN_CODE_ALIASES = {
+    sh: 'bash',
+    shell: 'bash',
+    zsh: 'bash',
+    powershell: 'bash',
+    pwsh: 'bash',
+    ts: 'typescript',
+    tsx: 'typescript',
+    js: 'typescript',
+    jsx: 'typescript',
+    py: 'python',
+    postgres: 'sql',
+    postgresql: 'sql',
+    mysql: 'sql',
+  };
+
+  function highlightMarkdownCode(code, lang) {
+    const normalized = String(lang || '').trim().toLowerCase();
+    if (!normalized) return esc(code);
+    const key = MARKDOWN_CODE_ALIASES[normalized] || normalized;
+    if (!KEYWORDS[key]) return esc(code);
+    return highlightCode(code, key);
+  }
+
   /* ------------------------------------------------------------------ */
   /* Small utilities                                                    */
   /* ------------------------------------------------------------------ */
@@ -904,6 +929,7 @@
     state.ui.libLang = 'all';
     state.ui.envFormSectionId = null;
     state.ui.envSearch = '';
+    state.ui.rawMarkdownPreview = false;
     state.scrollTop = 0;
     state.pendingFocus = null;
   }
@@ -2557,23 +2583,60 @@
     const draft = state.formatDraft?.tabId === tab.id ? state.formatDraft : null;
     const raw = draft ? draft.text : tab.rawText || '';
     const hideMeta = state.ui.hideRawMeta;
+    const preview = Boolean(state.ui.rawMarkdownPreview);
     const lines = rawLines(raw, hideMeta);
     const value = lines.map((entry) => entry.line).join('\n');
     const lineCount = lines.length;
     const usingOllama = Boolean(state.workspace.settings?.ollamaEnabled);
+    const previewSource = stripRawMeta(splitMetaLines(raw));
+    const statusText = draft
+      ? 'Formatted preview · Save to keep or Undo to discard'
+      : preview
+        ? 'Markdown preview · rendered from the raw Markdown'
+        : 'Raw notepad · edits are saved automatically';
+    const markdownToggle = `<button type="button" data-action="toggle-raw-markdown" aria-pressed="${preview}" title="${
+      preview ? 'Switch back to the raw Markdown editor' : 'Render this note as read-only Markdown'
+    }"
+      class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded font-label text-label-sm border transition-colors duration-state-change ${
+        preview
+          ? 'bg-primary text-on-primary border-primary hover:bg-on-primary-container'
+          : 'bg-surface-container text-on-surface border-outline-variant hover:bg-surface-container-high'
+      }">
+      ${ICON(preview ? 'code' : 'description', 14)}<span>${preview ? 'Raw editor' : 'View as Markdown'}</span>
+    </button>`;
+    const editorPane = `<label for="raw-editor-textarea" class="sr-only">Raw Notepad++ text</label>
+        <div class="raw-editor relative flex flex-1 min-h-[320px] resize-y overflow-hidden bg-surface-container-low border border-outline-variant rounded-md focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
+          data-raw-resize>
+          <div aria-hidden="true" class="raw-editor-highlight absolute inset-0 overflow-hidden pointer-events-none p-gutter-md font-mono text-mono-md leading-[20px] whitespace-pre-wrap break-words text-on-surface">${rawHighlightHtml(
+            lines
+          )}</div>
+          <textarea id="raw-editor-textarea" spellcheck="false" wrap="soft"
+            class="raw-editor-input relative z-10 w-full h-full p-gutter-md font-mono text-mono-md leading-[20px] bg-transparent text-transparent caret-on-surface resize-none focus:outline-none">${esc(
+              value
+            )}</textarea>
+          <span class="resize-hint absolute right-1 bottom-1 z-20 pointer-events-none text-on-surface-variant" aria-hidden="true">${ICON(
+            'drag_indicator',
+            14
+          )}</span>
+        </div>`;
+    const previewPane = `<div class="markdown-preview flex-1 min-h-[320px] overflow-auto rounded-md border border-outline-variant p-gutter-lg"
+          data-markdown-preview tabindex="0" aria-label="Markdown preview">
+          <div class="markdown-body max-w-3xl mx-auto">${
+            previewSource.trim()
+              ? D.renderMarkdown(raw, { renderCode: highlightMarkdownCode })
+              : '<p class="md-empty">Nothing to preview yet. Switch to the raw editor and write some Markdown.</p>'
+          }</div>
+        </div>`;
     return {
       html: `<div class="p-gutter-lg flex flex-col gap-gutter-md h-full min-h-0">
         <div class="flex flex-wrap items-center justify-between gap-gutter-sm shrink-0">
           <span class="font-label text-label-sm ${
             draft ? 'text-primary' : 'text-on-surface-variant'
-          }">${
-            draft
-              ? 'Formatted preview · Save to keep or Undo to discard'
-              : 'Raw notepad · edits are saved automatically'
-          }</span>
+          }">${statusText}</span>
           <div class="flex flex-wrap items-center gap-gutter-xs">
-            ${shortcutsButton()}
-            ${metaToggleButton()}
+            ${markdownToggle}
+            ${preview ? copyButton(previewSource, 'Markdown', { labelText: 'Copy Markdown' }) : ''}
+            ${preview ? '' : `${shortcutsButton()}${metaToggleButton()}`}
             <button type="button" data-action="format-raw" ${state.formatting ? 'disabled' : ''}
               class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed">
               ${ICON('format_quote', 14)}<span>${state.formatting ? 'Formatting…' : usingOllama ? 'Format with Ollama' : 'Auto-format'}</span>
@@ -2596,22 +2659,8 @@
             </button>
           </div>
         </div>
-        <label for="raw-editor-textarea" class="sr-only">Raw Notepad++ text</label>
-        ${shortcutsPanel()}
-        <div class="raw-editor relative flex flex-1 min-h-[320px] resize-y overflow-hidden bg-surface-container-low border border-outline-variant rounded-md focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
-          data-raw-resize>
-          <div aria-hidden="true" class="raw-editor-highlight absolute inset-0 overflow-hidden pointer-events-none p-gutter-md font-mono text-mono-md leading-[20px] whitespace-pre-wrap break-words text-on-surface">${rawHighlightHtml(
-            lines
-          )}</div>
-          <textarea id="raw-editor-textarea" spellcheck="false" wrap="soft"
-            class="raw-editor-input relative z-10 w-full h-full p-gutter-md font-mono text-mono-md leading-[20px] bg-transparent text-transparent caret-on-surface resize-none focus:outline-none">${esc(
-              value
-            )}</textarea>
-          <span class="resize-hint absolute right-1 bottom-1 z-20 pointer-events-none text-on-surface-variant" aria-hidden="true">${ICON(
-            'drag_indicator',
-            14
-          )}</span>
-        </div>
+        ${preview ? '' : shortcutsPanel()}
+        ${preview ? previewPane : editorPane}
       </div>`,
       lineCount,
       charCount: raw.length,
@@ -3981,7 +4030,9 @@
       const modeText =
         tab.type === 'smart'
           ? state.workspace.view === 'raw'
-            ? 'Raw notepad'
+            ? state.ui.rawMarkdownPreview
+              ? 'Markdown preview'
+              : 'Raw notepad'
             : 'Markdown + Secrets'
           : tab.type === 'library'
             ? 'Multi-language snippets'
@@ -3997,7 +4048,9 @@
     if (tab.type === 'smart' && state.workspace.view === 'raw') {
       const draft = state.formatDraft?.tabId === tab.id ? state.formatDraft : null;
       const raw = draft ? draft.text : tab.rawText || '';
-      left.innerHTML = `<span>Ln ${lineCount}, Col 1</span><span>${raw.length} characters</span>`;
+      left.innerHTML = state.ui.rawMarkdownPreview
+        ? `<span>${lineCount} line${lineCount === 1 ? '' : 's'}</span><span>${raw.length} characters</span><span>Markdown preview</span>`
+        : `<span>Ln ${lineCount}, Col 1</span><span>${raw.length} characters</span>`;
       return;
     }
     if (tab.type === 'smart') {
@@ -6671,6 +6724,7 @@
     state.ui.libLang = 'all';
     state.ui.envFormSectionId = null;
     state.ui.envSearch = '';
+    state.ui.rawMarkdownPreview = false;
     state.scrollTop = 0;
     markDirty();
     render({ resetScroll: true });
@@ -6686,6 +6740,7 @@
     }
     if (enteringRaw) D.syncTabRawText(tab);
     state.workspace.view = enteringRaw ? 'raw' : 'smart';
+    state.ui.rawMarkdownPreview = false;
     if (enteringRaw) rememberRawNote(tab.id);
     else forgetRawNote(tab.id);
     state.scrollTop = 0;
@@ -6891,6 +6946,7 @@
         state.formatDraft = null;
         tab.sections = D.parseRawNote(tab.title, source);
         state.workspace.view = 'smart';
+        state.ui.rawMarkdownPreview = false;
         forgetRawNote(tab.id);
         state.ui.filter = 'all';
         markDirty({ syncRaw: false });
@@ -7202,6 +7258,13 @@
       }
       case 'toggle-raw': {
         toggleRawView();
+        break;
+      }
+      case 'toggle-raw-markdown': {
+        state.ui.rawMarkdownPreview = !state.ui.rawMarkdownPreview;
+        state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
+        state.pendingFocus = state.ui.rawMarkdownPreview ? null : '#raw-editor-textarea';
+        render({ resetScroll: false });
         break;
       }
       case 'toggle-raw-section': {

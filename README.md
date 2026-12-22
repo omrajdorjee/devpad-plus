@@ -161,9 +161,11 @@ verification and signing details.
   server/region/URL/commit, deployed-by and notes. Filter by service or status, **Set active** or
   **Rollback** (reactivates the previous release of that service), and copy the version, image,
   `docker pull` command, URL, commit, notes or an active-releases summary.
-- **Raw editor with editor shortcuts** — every note and every section can flip between GUI
-  widgets and raw Markdown; the raw editor paints hidden metadata as muted comments, can be
-  resized by dragging its bottom edge, and implements VS Code-style line commands (see
+- **Raw editor with Markdown preview and editor shortcuts** — every note and every section can
+  flip between GUI widgets and raw Markdown; the raw notepad also has a **View as Markdown**
+  preview that renders the note read-only (headings, lists, task lists, tables, code blocks,
+  links). The raw editor paints hidden metadata as muted comments, can be resized by dragging its
+  bottom edge, and implements VS Code-style line commands (see
   [Raw editor and keyboard shortcuts](#raw-editor-and-keyboard-shortcuts)).
 - **One-click Windows install** — download the NSIS installer or portable `.exe`; Node.js, npm and
   Git are only needed for development.
@@ -182,7 +184,8 @@ verification and signing details.
 - **New note** — opens a blank tab directly in the raw editor (like a regular notepad). The note
   button beside it opens the paste-and-parse dialog for **New smart note**, which turns raw
   Notepad++ text into sections and rows.
-- **Raw notepad mode** — edit the underlying Markdown; “Rebuild smart view” re-parses it. GUI edits are
+- **Raw notepad mode** — edit the underlying Markdown; **View as Markdown** renders it as a
+  read-only preview and “Rebuild smart view” re-parses it back into sections. GUI edits are
   mirrored into hidden `<!-- devpad:section … -->` / `<!-- devpad:row … -->` metadata comments, so
   tags, icons, section behaviour, row IDs, section colours and API requests survive the raw
   round-trip. Metadata is shown as a muted comment and can be hidden with the **Metadata** toggle
@@ -378,8 +381,14 @@ sits over a painted layer that dims hidden `<!-- devpad:… -->` metadata like c
 the line numbers in sync while you type. It is available at two levels:
 
 - **Whole note** — the **Raw notepad** button in the subtoolbar (or `Ctrl+E`) toggles the entire
-  note; **New note** opens a fresh tab directly in this mode. **Auto-format**, **Rebuild smart
-  view** and **Save** live in its toolbar.
+  note; **New note** opens a fresh tab directly in this mode. **View as Markdown**, **Auto-format**,
+  **Rebuild smart view** and **Save** live in its toolbar.
+  - **View as Markdown** renders the raw note as a read-only Markdown preview (headings,
+    bold/italic/strikethrough, inline code, fenced code blocks with syntax highlighting and copy
+    buttons, links, bullet/ordered/task lists, blockquotes, tables and horizontal rules). Raw HTML
+    is escaped and only `http(s)`/`mailto` links are clickable; hidden `devpad:` metadata comments
+    are not rendered. **Copy Markdown** copies the clean Markdown without the metadata comments;
+    **Raw editor** switches back to the editable textarea.
 - **Single section** — the **Raw** button on any section header swaps only that section.
   **Apply** parses the textarea and rebuilds that section; **GUI** returns to widgets. The choice
   is stored with the note/section, so it is restored when you reopen the app or switch tabs.

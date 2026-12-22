@@ -381,6 +381,402 @@
     return result;
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Markdown preview renderer                                          */
+  /* ------------------------------------------------------------------ */
+
+  function escapeMarkdownHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (ch) => {
+      switch (ch) {
+        case '&':
+          return '&amp;';
+        case '<':
+          return '&lt;';
+        case '>':
+          return '&gt;';
+        case '"':
+          return '&quot;';
+        default:
+          return '&#39;';
+      }
+    });
+  }
+
+  function markdownSafeUrl(raw) {
+    const url = String(raw || '').trim();
+    if (!url) return '';
+    return /^(https?:\/\/|mailto:)/i.test(url) ? url : '';
+  }
+
+  function trimMarkdownUrl(value) {
+    let url = String(value || '');
+    while (url.length) {
+      const last = url[url.length - 1];
+      if (/[.,;:!?]/.test(last)) {
+        url = url.slice(0, -1);
+        continue;
+      }
+      if (last === ')' && (url.match(/\)/g) || []).length > (url.match(/\(/g) || []).length) {
+        url = url.slice(0, -1);
+        continue;
+      }
+      if (last === ']' && (url.match(/\]/g) || []).length > (url.match(/\[/g) || []).length) {
+        url = url.slice(0, -1);
+        continue;
+      }
+      break;
+    }
+    return url;
+  }
+
+  function renderMarkdownInline(input) {
+    const source = String(input ?? '').replace(/\u0000/g, '');
+    const tokens = [];
+    const stash = (html) => {
+      tokens.push(html);
+      return `\u0000${tokens.length - 1}\u0000`;
+    };
+    const restore = (value) => value.replace(/\u0000(\d+)\u0000/g, (match, index) => tokens[Number(index)] ?? match);
+    const anchor = (url, labelHtml) =>
+      `<a href="${escapeMarkdownHtml(url)}" data-action="open-link" data-url="${escapeMarkdownHtml(
+        url
+      )}" target="_blank" rel="noopener noreferrer" class="md-link">${labelHtml}</a>`;
+
+    const formatText = (plain) => {
+      const escaped = escapeMarkdownHtml(plain);
+      const emphasised = escaped
+        .replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/(^|[^\w])__([^_\n]+?)__(?=[^\w]|$)/g, '$1<strong>$2</strong>')
+        .replace(/~~([^~\n]+?)~~/g, '<del>$1</del>')
+        .replace(/\*([^*\n]+?)\*/g, '<em>$1</em>')
+        .replace(/(^|[^\w])_([^_\n]+?)_(?=[^\w]|$)/g, '$1<em>$2</em>');
+      return restore(emphasised);
+    };
+
+    // Inline code is extracted first so its contents are never treated as Markdown.
+    let text = source.replace(/(`+)([^`\n]+?)\1/g, (_match, _ticks, code) =>
+      stash(`<code>${escapeMarkdownHtml(code.trim())}</code>`)
+    );
+
+    // CSP blocks remote images, so images render as a safe link to the source.
+    text = text.replace(/!\[([^\]\n]*)\]\(((?:[^()\s]+|\([^()\s]*\))+)(?:\s+"[^"]*")?\)/g, (_match, alt, url) => {
+      const safe = markdownSafeUrl(url);
+      if (!safe) return alt || url;
+      return stash(anchor(safe, escapeMarkdownHtml(alt || safe)));
+    });
+
+    // Standard Markdown links.
+    text = text.replace(/\[([^\]\n]+?)\]\(((?:[^()\s]+|\([^()\s]*\))+)(?:\s+"[^"]*")?\)/g, (_match, label, url) => {
+      const safe = markdownSafeUrl(url);
+      const labelHtml = formatText(label);
+      return safe ? stash(anchor(safe, labelHtml)) : labelHtml;
+    });
+
+    text = text.replace(/<!--[\s\S]*?-->/g, '');
+
+    // Angle-bracket autolinks, then bare URLs and emails.
+    text = text.replace(/<((?:https?:\/\/|mailto:)[^>\s]+)>/g, (_match, url) => {
+      const safe = markdownSafeUrl(url);
+      return safe ? stash(anchor(safe, escapeMarkdownHtml(url))) : _match;
+    });
+
+    text = text.replace(/\bhttps?:\/\/[^\s<>"'`]+/g, (match) => {
+      const url = trimMarkdownUrl(match);
+      const safe = markdownSafeUrl(url);
+      if (!safe) return match;
+      return `${stash(anchor(safe, escapeMarkdownHtml(url)))}${match.slice(url.length)}`;
+    });
+
+    text = text.replace(/(^|[^\w.+-])([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, (_match, prefix, email) =>
+      `${prefix}${stash(anchor(`mailto:${email}`, escapeMarkdownHtml(email)))}`
+    );
+
+    text = escapeMarkdownHtml(text);
+
+    text = text
+      .replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^\w])__([^_\n]+?)__(?=[^\w]|$)/g, '$1<strong>$2</strong>')
+      .replace(/~~([^~\n]+?)~~/g, '<del>$1</del>')
+      .replace(/\*([^*\n]+?)\*/g, '<em>$1</em>')
+      .replace(/(^|[^\w])_([^_\n]+?)_(?=[^\w]|$)/g, '$1<em>$2</em>');
+
+    return restore(text);
+  }
+
+  function markdownIndent(line) {
+    const match = /^\s*/.exec(String(line));
+    return match[0].replace(/\t/g, '  ').length;
+  }
+
+  function matchMarkdownListItem(line) {
+    const unordered = String(line).match(/^(\s*)([-*+])\s+(.*)$/);
+    if (unordered) {
+      return { indent: unordered[1].replace(/\t/g, '  ').length, ordered: false, start: 1, content: unordered[3] };
+    }
+    const ordered = String(line).match(/^(\s*)(\d+)[.)]\s+(.*)$/);
+    if (ordered) {
+      return {
+        indent: ordered[1].replace(/\t/g, '  ').length,
+        ordered: true,
+        start: Number(ordered[2]),
+        content: ordered[3],
+      };
+    }
+    return null;
+  }
+
+  function renderMarkdownListItem(item) {
+    const lines = item.lines.slice();
+    let checkbox = '';
+    let task = null;
+    if (lines.length) {
+      task = lines[0].match(/^\[([ xX])\]\s+(.*)$/);
+      if (task) {
+        const checked = task[1].toLowerCase() === 'x';
+        checkbox = `<input type="checkbox" class="md-check" disabled ${
+          checked ? 'checked ' : ''
+        }aria-label="${checked ? 'Completed task' : 'Open task'}" />`;
+        lines[0] = task[2];
+      }
+    }
+    const body = lines.map((entry) => renderMarkdownInline(entry)).join('<br>');
+    return `<li${task ? ' class="md-task-item"' : ''}>${checkbox}${body}${item.subLists.join('')}</li>`;
+  }
+
+  function parseMarkdownList(lines, start) {
+    const first = matchMarkdownListItem(lines[start]);
+    const baseIndent = first.indent;
+    const ordered = first.ordered;
+    const startNumber = first.start;
+    const items = [];
+    let index = start;
+
+    while (index < lines.length) {
+      const match = matchMarkdownListItem(lines[index]);
+      if (!match || match.indent < baseIndent) break;
+      if (match.indent > baseIndent) {
+        if (!items.length) break;
+        const nested = parseMarkdownList(lines, index);
+        items[items.length - 1].subLists.push(nested.html);
+        if (nested.nextIndex <= index) break;
+        index = nested.nextIndex;
+        continue;
+      }
+      if (match.ordered !== ordered) break;
+
+      const item = { lines: [match.content], subLists: [] };
+      items.push(item);
+      index += 1;
+
+      while (index < lines.length) {
+        const next = lines[index];
+        if (!next.trim()) {
+          let look = index + 1;
+          while (look < lines.length && !lines[look].trim()) look += 1;
+          if (look >= lines.length) {
+            index = look;
+            break;
+          }
+          const lookLine = lines[look];
+          if (markdownIndent(lookLine) > baseIndent) {
+            index = look;
+            continue;
+          }
+          index = look;
+          break;
+        }
+        if (markdownIndent(next) <= baseIndent) break;
+        if (matchMarkdownListItem(next)) {
+          const nested = parseMarkdownList(lines, index);
+          item.subLists.push(nested.html);
+          if (nested.nextIndex <= index) break;
+          index = nested.nextIndex;
+          continue;
+        }
+        item.lines.push(next.trim());
+        index += 1;
+      }
+    }
+
+    const tag = ordered ? 'ol' : 'ul';
+    const startAttr = ordered && startNumber !== 1 ? ` start="${startNumber}"` : '';
+    return {
+      html: `<${tag}${startAttr}>${items.map(renderMarkdownListItem).join('')}</${tag}>`,
+      nextIndex: index,
+    };
+  }
+
+  function splitMarkdownTableRow(line) {
+    let trimmed = String(line || '').trim();
+    if (trimmed.startsWith('|')) trimmed = trimmed.slice(1);
+    if (trimmed.endsWith('|')) trimmed = trimmed.slice(0, -1);
+    return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'));
+  }
+
+  function isMarkdownTableSeparator(line) {
+    const trimmed = String(line || '').trim();
+    if (!trimmed || !trimmed.includes('-') || !trimmed.includes('|')) return false;
+    const cells = splitMarkdownTableRow(trimmed);
+    return cells.length > 0 && cells.every((cell) => /^:?-{2,}:?$/.test(cell));
+  }
+
+  function markdownTableAlignments(line) {
+    return splitMarkdownTableRow(line).map((cell) => {
+      const left = cell.startsWith(':');
+      const right = cell.endsWith(':');
+      if (left && right) return 'center';
+      if (right) return 'right';
+      if (left) return 'left';
+      return '';
+    });
+  }
+
+  function renderMarkdownBlocks(lines, options) {
+    const out = [];
+    let i = 0;
+    let paragraph = [];
+
+    const flushParagraph = () => {
+      if (!paragraph.length) return;
+      out.push(`<p>${paragraph.map((entry) => renderMarkdownInline(entry.trim())).join('<br>')}</p>`);
+      paragraph = [];
+    };
+
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) {
+        flushParagraph();
+        i += 1;
+        continue;
+      }
+
+      const fence = line.match(/^ {0,3}(`{3,}|~{3,})\s*(.*)$/);
+      if (fence) {
+        flushParagraph();
+        const fenceChar = fence[1][0];
+        const fenceLen = fence[1].length;
+        const info = fence[2].trim();
+        const lang = (info.split(/\s+/)[0] || '').trim();
+        const isClosing = (candidate) => {
+          const trimmed = candidate.trim();
+          if (!trimmed || trimmed[0] !== fenceChar) return false;
+          let count = 0;
+          while (count < trimmed.length && trimmed[count] === fenceChar) count += 1;
+          return count >= fenceLen && !trimmed.slice(count).trim();
+        };
+        const codeLines = [];
+        i += 1;
+        while (i < lines.length && !isClosing(lines[i])) {
+          codeLines.push(lines[i]);
+          i += 1;
+        }
+        if (i < lines.length) i += 1;
+        const code = codeLines.join('\n');
+        const highlighted =
+          typeof options.renderCode === 'function' ? options.renderCode(code, lang) : escapeMarkdownHtml(code);
+        const label = lang || 'code';
+        out.push(`<div class="md-code-block">
+          <div class="md-code-head">
+            <span class="md-code-lang">${escapeMarkdownHtml(label)}</span>
+            <button type="button" data-action="copy" data-copy="${escapeMarkdownHtml(code)}" data-label="${escapeMarkdownHtml(
+              `${label} code`
+            )}" class="copy-btn inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded border border-outline-variant bg-surface-container text-on-surface font-label text-label-sm hover:bg-surface-container-high">
+              <span class="material-symbols-outlined text-[13px]" aria-hidden="true">content_copy</span><span>Copy</span>
+            </button>
+          </div>
+          <pre class="md-code"><code>${highlighted}</code></pre>
+        </div>`);
+        continue;
+      }
+
+      const heading = line.match(/^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
+      if (heading) {
+        flushParagraph();
+        const level = heading[1].length;
+        out.push(`<h${level}>${renderMarkdownInline(heading[2])}</h${level}>`);
+        i += 1;
+        continue;
+      }
+
+      if (/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(line)) {
+        flushParagraph();
+        out.push('<hr />');
+        i += 1;
+        continue;
+      }
+
+      if (/^ {0,3}>/.test(line)) {
+        flushParagraph();
+        const quoteLines = [];
+        while (i < lines.length && /^ {0,3}>/.test(lines[i])) {
+          quoteLines.push(lines[i].replace(/^ {0,3}>\s?/, ''));
+          i += 1;
+        }
+        out.push(`<blockquote>${renderMarkdown(quoteLines.join('\n'), options)}</blockquote>`);
+        continue;
+      }
+
+      if (line.trim().startsWith('<!--')) {
+        flushParagraph();
+        while (i < lines.length && !lines[i].includes('-->')) i += 1;
+        if (i < lines.length) i += 1;
+        continue;
+      }
+
+      if (line.includes('|') && i + 1 < lines.length && isMarkdownTableSeparator(lines[i + 1])) {
+        flushParagraph();
+        const headers = splitMarkdownTableRow(line);
+        const alignments = markdownTableAlignments(lines[i + 1]);
+        const alignAttr = (idx) => (alignments[idx] ? ` style="text-align:${alignments[idx]}"` : '');
+        const headerHtml = headers
+          .map((cell, idx) => `<th${alignAttr(idx)}>${renderMarkdownInline(cell)}</th>`)
+          .join('');
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+          const cells = splitMarkdownTableRow(lines[i]);
+          rows.push(
+            `<tr>${headers
+              .map((_, idx) => `<td${alignAttr(idx)}>${renderMarkdownInline(cells[idx] ?? '')}</td>`)
+              .join('')}</tr>`
+          );
+          i += 1;
+        }
+        out.push(
+          `<div class="md-table-wrap"><table class="md-table"><thead><tr>${headerHtml}</tr></thead>${
+            rows.length ? `<tbody>${rows.join('')}</tbody>` : ''
+          }</table></div>`
+        );
+        continue;
+      }
+
+      if (matchMarkdownListItem(line)) {
+        flushParagraph();
+        const list = parseMarkdownList(lines, i);
+        out.push(list.html);
+        i = list.nextIndex;
+        continue;
+      }
+
+      paragraph.push(line);
+      i += 1;
+    }
+
+    flushParagraph();
+    return out.join('\n');
+  }
+
+  /**
+   * Renders the raw note Markdown as read-only preview HTML. HTML in the note is
+   * escaped, hidden devpad metadata comments are dropped, and links only allow
+   * http(s)/mailto URLs. `options.renderCode(code, lang)` can syntax-highlight
+   * fenced code blocks.
+   */
+  function renderMarkdown(markdown, options = {}) {
+    const normalized = splitMetaLines(String(markdown ?? '')).replace(/\r\n?/g, '\n');
+    return renderMarkdownBlocks(normalized.split('\n'), options);
+  }
+
   const SEED_VERSION = 2;
 
   const SEED = {
@@ -2477,6 +2873,8 @@ notes: Rolled back after SMTP timeouts
     SECTION_ICON_CHOICES,
     methodAllowsBody,
     parseCurlCommand,
+    renderMarkdown,
+    renderMarkdownInline,
     createDefaultWorkspace,
     normalizeWorkspace,
     createStarterTab,
