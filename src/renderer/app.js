@@ -32,7 +32,7 @@
   /* ------------------------------------------------------------------ */
 
   const TAG_COLOR_CLASSES = {
-    neutral: 'bg-surface-container-high text-on-surface-variant border-outline-variant',
+    neutral: 'bg-surface-container-high text-on-surface-variant border-divider',
     primary: 'bg-primary-container text-on-primary-container border-primary/30',
     secondary: 'bg-secondary-container text-on-secondary-container border-secondary/30',
     tertiary: 'bg-tertiary-container text-on-tertiary-container border-tertiary/30',
@@ -1087,9 +1087,9 @@
       .map((entry) => {
         const isActive = entry.id === tab.id;
         const activeClasses =
-          'bg-surface-container-lowest text-on-surface border-t-2 border-t-primary border-x border-x-outline-variant -mb-px';
+          'bg-tab-active-bg text-tab-active-text border-t-2 border-t-tab-active-border border-x border-x-tab-bar-border -mb-px';
         const idleClasses =
-          'bg-surface-container text-on-surface-variant border-t border-x border-transparent hover:bg-surface-container-high hover:text-on-surface';
+          'bg-tab-bg text-tab-text border-t border-x border-transparent hover:bg-tab-hover-bg hover:text-tab-active-text';
         return `<button role="tab" id="tab-${esc(entry.id)}" aria-selected="${isActive}" aria-controls="editor-content" tabindex="${
           isActive ? 0 : -1
         }" data-action="select-tab" data-tab-id="${esc(entry.id)}" draggable="true"
@@ -1097,7 +1097,7 @@
           class="group inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm ${
             isActive ? activeClasses : idleClasses
           } rounded-t font-label text-label-lg transition-colors duration-state-change ease-state-change shrink-0">
-          ${ICON(entry.icon, 16, isActive ? 'text-primary' : '')}
+          ${ICON(entry.icon, 16, isActive ? 'text-primary' : 'text-icon')}
           <span class="truncate max-w-[180px]">${esc(entry.title)}</span>
           ${
             isActive
@@ -1110,7 +1110,7 @@
             entry.title
           )}" data-action="close-tab" data-tab-id="${esc(
             entry.id
-          )}" class="ml-gutter-xs inline-flex items-center justify-center w-4 h-4 rounded-sm text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface ${
+          )}" class="ml-gutter-xs inline-flex items-center justify-center w-4 h-4 rounded-sm text-tab-text hover:bg-tab-hover-bg hover:text-tab-active-text ${
             isActive
               ? 'opacity-100'
               : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto focus:opacity-100 focus:pointer-events-auto'
@@ -1173,7 +1173,7 @@
   function sidebarAction(action, icon, title, disabled = false) {
     return `<button type="button" data-action="${action}" title="${esc(title)}" aria-label="${esc(title)}" ${
       disabled ? 'disabled' : ''
-    } class="inline-flex items-center justify-center w-6 h-6 rounded-none text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:opacity-30 disabled:pointer-events-none transition-colors duration-state-change">${ICON(
+    } class="inline-flex items-center justify-center w-6 h-6 rounded-none text-icon hover:bg-menu-hover-bg hover:text-menu-hover-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:opacity-30 disabled:pointer-events-none transition-colors duration-state-change">${ICON(
       icon,
       14
     )}</button>`;
@@ -1194,7 +1194,7 @@
     }
     host.innerHTML = `
       <div class="flex items-center justify-between mb-gutter-sm">
-        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Workspace</span>
+        <span class="font-label text-label-sm text-sidebar-muted uppercase tracking-wider">Workspace</span>
         <div class="flex items-center gap-0.5">
           ${sidebarAction('workspace-new', 'add', 'New workspace')}
           ${sidebarAction('workspace-edit', 'edit', 'Rename workspace')}
@@ -1202,7 +1202,7 @@
         </div>
       </div>
       <label for="workspace-select" class="sr-only">Active workspace</label>
-      <select id="workspace-select" class="w-full px-gutter-sm py-1.5 bg-surface-container-lowest border border-outline-variant text-body-sm text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary">
+      <select id="workspace-select" class="w-full px-gutter-sm py-1.5 bg-input-bg border border-input-border text-body-sm text-input-text focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary">
         ${workspaces
           .map(
             (entry) =>
@@ -1212,7 +1212,7 @@
           )
           .join('')}
       </select>
-      <div class="mt-gutter-xs flex items-center justify-between font-mono text-mono-sm text-on-surface-variant">
+      <div class="mt-gutter-xs flex items-center justify-between font-mono text-mono-sm text-sidebar-muted">
         <span>${workspaces.length} workspace${workspaces.length === 1 ? '' : 's'}</span>
         <span>${workspace.projects.length} project${workspace.projects.length === 1 ? '' : 's'}</span>
       </div>`;
@@ -1229,7 +1229,7 @@
     const activeId = activeProject()?.id;
     host.innerHTML = `
       <div class="flex items-center justify-between mb-gutter-sm">
-        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Projects</span>
+        <span class="font-label text-label-sm text-sidebar-muted uppercase tracking-wider">Projects</span>
         ${sidebarAction('project-new', 'create_new_folder', 'New project')}
       </div>
       <ul class="flex flex-col gap-0.5 text-body-sm">
@@ -1239,27 +1239,27 @@
             const notes = projectNoteCount(project);
             return `<li class="group flex items-center gap-0.5 ${
               active
-                ? 'bg-surface-container-high text-on-surface'
-                : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                ? 'bg-menu-active-bg text-menu-active-text'
+                : 'text-sidebar-muted hover:bg-menu-hover-bg hover:text-menu-hover-text'
             } transition-colors duration-state-change">
               <button type="button" data-action="select-project" data-project-id="${esc(project.id)}"
                 title="${esc(project.name)} · ${notes} note${notes === 1 ? '' : 's'}${project.envPath ? ` · ${project.envPath}` : ''}"
                 class="flex min-w-0 flex-1 items-center gap-gutter-xs px-gutter-sm py-1 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary">
-                ${ICON(active ? 'folder_open' : 'folder', 15, active ? 'text-primary' : '')}
+                ${ICON(active ? 'folder_open' : 'folder', 15, active ? 'text-primary' : 'text-icon')}
                 <span class="truncate">${esc(project.name)}</span>
               </button>
               <div class="flex items-center shrink-0 pr-0.5">
                 ${`<button type="button" data-action="open-project-env" data-project-id="${esc(
                   project.id
                 )}" title="${project.envPath ? 'Open environment file' : 'Configure environment file'}" aria-label="Environment file" class="inline-flex items-center justify-center w-5 h-5 ${
-                  project.envPath ? 'text-primary' : 'text-on-surface-variant'
-                } hover:bg-surface-container-highest hover:text-on-surface focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary">${ICON(
+                  project.envPath ? 'text-primary' : 'text-icon'
+                } hover:bg-menu-hover-bg hover:text-menu-hover-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary">${ICON(
                   'key',
                   13
                 )}</button>`}
                 ${`<button type="button" data-action="project-edit" data-project-id="${esc(
                   project.id
-                )}" title="Project settings" aria-label="Project settings" class="inline-flex items-center justify-center w-5 h-5 text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary">${ICON(
+                )}" title="Project settings" aria-label="Project settings" class="inline-flex items-center justify-center w-5 h-5 text-icon hover:bg-menu-hover-bg hover:text-menu-hover-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary">${ICON(
                   'tune',
                   13
                 )}</button>`}
@@ -1267,7 +1267,7 @@
                   project.id
                 )}" title="Delete project" aria-label="Delete project" ${
                   workspace.projects.length <= 1 ? 'disabled' : ''
-                } class="inline-flex items-center justify-center w-5 h-5 text-on-surface-variant hover:bg-error-container hover:text-on-error-container focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:opacity-30 disabled:pointer-events-none">${ICON(
+                } class="inline-flex items-center justify-center w-5 h-5 text-icon hover:bg-error-container hover:text-on-error-container focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:opacity-30 disabled:pointer-events-none">${ICON(
                   'delete',
                   13
                 )}</button>`}
@@ -1285,8 +1285,8 @@
     const total = items.reduce((sum, item) => sum + item.count, 0);
     return `
       <div class="flex items-center justify-between mb-gutter-sm">
-        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">${esc(base)} Outline</span>
-        <span role="status" class="inline-flex items-center justify-center px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-mono text-mono-sm tabular-nums">${total}</span>
+        <span class="font-label text-label-sm text-sidebar-muted uppercase tracking-wider">${esc(base)} Outline</span>
+        <span role="status" class="inline-flex items-center justify-center px-gutter-sm py-0.5 rounded-full bg-menu-hover-bg text-sidebar-muted font-mono text-mono-sm tabular-nums">${total}</span>
       </div>
       <nav aria-label="Jump to section" class="flex flex-col gap-0.5 outline-nav">
         ${items
@@ -1296,14 +1296,14 @@
                 item.color || 'neutral'
               )} pl-gutter-sm pr-gutter-xs py-1.5 rounded text-body-sm ${
                 item.active
-                  ? 'text-on-surface bg-surface-container hover:bg-surface-container-high'
-                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+                  ? 'text-menu-active-text bg-menu-active-bg hover:bg-menu-hover-bg'
+                  : 'text-sidebar-muted hover:text-menu-hover-text hover:bg-menu-hover-bg'
               } transition-colors duration-state-change">
               <span class="flex items-center gap-gutter-xs ${item.active ? 'font-medium' : ''}">
-                ${ICON(item.icon, 15, item.active ? 'text-primary' : '')}
+                ${ICON(item.icon, 15, item.active ? 'text-primary' : 'text-icon')}
                 <span class="truncate max-w-[125px]">${esc(item.label)}</span>
               </span>
-              <span class="font-mono text-mono-sm text-on-surface-variant">${item.count}</span>
+              <span class="font-mono text-mono-sm text-sidebar-muted">${item.count}</span>
             </a>`
           )
           .join('')}
@@ -1317,9 +1317,9 @@
     const notes = state.workspace.tabs.filter((entry) => !['env', 'settings'].includes(entry.type));
     $('#workspace-panel').innerHTML = `
       <div class="flex items-center justify-between mb-gutter-sm">
-        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Notes</span>
+        <span class="font-label text-label-sm text-sidebar-muted uppercase tracking-wider">Notes</span>
         <div class="flex items-center gap-1">
-          <span role="status" class="inline-flex items-center justify-center px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-mono text-mono-sm tabular-nums">${
+          <span role="status" class="inline-flex items-center justify-center px-gutter-sm py-0.5 rounded-full bg-menu-hover-bg text-sidebar-muted font-mono text-mono-sm tabular-nums">${
             notes.length
           }</span>
           ${sidebarAction('open-new-note', 'note_add', 'New note')}
@@ -1335,15 +1335,15 @@
                   return `<li data-action="select-tab" data-tab-id="${esc(entry.id)}"
               class="flex items-center gap-gutter-xs px-gutter-sm py-1 rounded cursor-pointer ${
                 isActive
-                  ? 'text-on-surface font-medium bg-surface-container-high'
-                  : 'text-on-surface-variant hover:bg-surface-container'
+                  ? 'text-menu-active-text font-medium bg-menu-active-bg'
+                  : 'text-sidebar-muted hover:bg-menu-hover-bg hover:text-menu-hover-text'
               }">
-              ${ICON(icon, 15, isActive ? 'text-primary' : '')}
+              ${ICON(icon, 15, isActive ? 'text-primary' : 'text-icon')}
               <span class="truncate">${esc(entry.title)}</span>
             </li>`;
                 })
                 .join('')
-            : '<li class="px-gutter-sm py-1 font-body text-body-sm text-on-surface-variant italic">No notes yet</li>'
+            : '<li class="px-gutter-sm py-1 font-body text-body-sm text-sidebar-muted italic">No notes yet</li>'
         }
       </ul>`;
 
@@ -1372,11 +1372,11 @@
       const projectEnv = project ? envForProject(project) : null;
       const envPath = projectEnv?.path || project?.envPath || '';
       host.innerHTML = `
-        <div class="px-gutter-lg py-gutter-sm border-b border-outline-variant bg-surface-container-lowest flex flex-wrap items-center justify-between gap-gutter-md">
-          <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">${sectionLabel}</span>
+        <div class="px-gutter-lg py-gutter-sm border-b border-toolbar-border bg-toolbar-bg flex flex-wrap items-center justify-between gap-gutter-md">
+          <span class="font-label text-label-sm text-toolbar-text uppercase tracking-wider">${sectionLabel}</span>
           ${
             project
-              ? `<span class="font-mono text-mono-sm text-on-surface-variant truncate max-w-[60%]" title="${esc(
+              ? `<span class="font-mono text-mono-sm text-toolbar-text truncate max-w-[60%]" title="${esc(
                   envPath || 'No .env file configured'
                 )}">${esc(project.name)}${envPath ? ` · ${esc(envPath)}` : ''}</span>`
               : ''
@@ -1398,17 +1398,17 @@
     ];
 
     host.innerHTML = `
-      <div class="px-gutter-lg py-gutter-sm border-b border-outline-variant bg-surface-container-lowest flex flex-wrap items-center justify-between gap-gutter-md">
+      <div class="px-gutter-lg py-gutter-sm border-b border-toolbar-border bg-toolbar-bg text-toolbar-text flex flex-wrap items-center justify-between gap-gutter-md">
         <div>
-          <div role="tablist" aria-label="Filter smart tokens" class="inline-flex flex-wrap items-center gap-gutter-xs bg-surface-container-low p-gutter-xs rounded border border-outline-variant">
+          <div role="tablist" aria-label="Filter smart tokens" class="inline-flex flex-wrap items-center gap-gutter-xs bg-surface-container-low p-gutter-xs rounded border border-divider">
             ${chips
               .map((chip) => {
                 const active = state.ui.filter === chip.key;
                 return `<button role="tab" aria-selected="${active}" data-action="filter-kind" data-filter="${chip.key}"
                   class="filter-tab px-gutter-md py-gutter-xs rounded-sm font-label text-label-sm transition-colors duration-state-change ease-state-change ${
                     active
-                      ? 'bg-surface-container-lowest text-primary border border-outline-variant'
-                      : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
+                      ? 'bg-surface-container-lowest text-primary border border-divider'
+                      : 'text-toolbar-text hover:text-on-surface hover:bg-surface-container'
                   }">${chip.label}</button>`;
               })
               .join('')}
@@ -1427,7 +1427,7 @@
             id="toggle-raw-btn"
             data-action="toggle-raw"
             type="button"
-            class="inline-flex h-[34px] items-center justify-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm rounded font-label text-label-sm hover:bg-surface-container-high hover:border-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change"
+            class="inline-flex h-[34px] items-center justify-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm rounded font-label text-label-sm hover:bg-surface-container-high hover:border-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change"
           >
             <span id="toggle-raw-icon" class="material-symbols-outlined text-[14px]" aria-hidden="true">${
               isRaw ? 'data_object' : 'code'
@@ -1464,7 +1464,7 @@
         ? 'px-gutter-sm py-0.5 text-label-sm gap-gutter-xs'
         : 'px-gutter-sm py-gutter-xs rounded font-label text-label-sm gap-gutter-xs';
     return `<button type="button" data-action="copy" data-copy="${esc(text)}" data-label="${esc(label)}"
-      class="copy-btn inline-flex items-center justify-center ${sizing} bg-surface-container text-on-surface border border-outline-variant rounded font-label text-label-sm hover:bg-surface-container-high hover:border-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change">
+      class="copy-btn inline-flex items-center justify-center ${sizing} bg-copy-bg text-copy-text border border-copy-border rounded font-label text-label-sm hover:bg-copy-hover-bg hover:text-copy-hover-text hover:border-copy-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change">
       ${ICON(icon, variant === 'xs' ? 13 : 14)}<span>${esc(labelText)}</span>
     </button>`;
   }
@@ -1475,7 +1475,7 @@
     return `<button type="button" data-action="copy" data-copy="${esc(text)}" data-label="${esc(
       label
     )}" aria-label="Copy ${esc(label)}" title="Copy ${esc(label)}"
-      class="copy-btn inline-flex items-center justify-center w-6 h-6 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change shrink-0 ${extra}">
+      class="copy-btn inline-flex items-center justify-center w-6 h-6 rounded bg-copy-bg text-copy-text border border-copy-border hover:bg-copy-hover-bg hover:text-copy-hover-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change shrink-0 ${extra}">
       ${ICON(icon, 13)}
     </button>`;
   }
@@ -1531,7 +1531,7 @@
         class="inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded font-label text-label-sm border transition-colors duration-state-change ${
           isRaw
             ? 'bg-primary text-on-primary border-primary'
-            : 'bg-surface-container text-on-surface-variant border-outline-variant hover:bg-surface-container-high hover:text-on-surface'
+            : 'bg-surface-container text-on-surface-variant border-divider hover:bg-surface-container-high hover:text-on-surface'
         }">
         ${ICON(isRaw ? 'data_object' : 'code', 14)}<span>${isRaw ? 'GUI' : 'Raw'}</span>
       </button>
@@ -1560,7 +1560,7 @@
       <button type="button" data-action="duplicate-section" data-section-id="${esc(
         section.id
       )}" aria-label="Duplicate ${esc(section.title)} section" title="Duplicate section (creates a new section)"
-        class="row-action-btn inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded text-on-surface-variant border border-transparent hover:bg-surface-container-high hover:text-on-surface hover:border-outline-variant focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+        class="row-action-btn inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded text-on-surface-variant border border-transparent hover:bg-surface-container-high hover:text-on-surface hover:border-divider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
         ${ICON('file_copy', 14)}<span class="font-label text-label-sm">Duplicate</span>
       </button>
       ${sectionDeleteButton(section)}
@@ -1568,12 +1568,12 @@
   }
 
   function lineCell(line, padding = 'py-2', align = 'items-center') {
-    return `<div class="line-num ${padding} pr-gutter-sm self-stretch flex ${align} justify-end font-mono text-mono-sm text-on-surface-variant bg-surface-container-low/60 border-r border-outline-variant select-none tabular-nums">${line}</div>`;
+    return `<div class="line-num ${padding} pr-gutter-sm self-stretch flex ${align} justify-end font-mono text-mono-sm text-on-surface-variant bg-surface-container-low/60 border-r border-divider select-none tabular-nums">${line}</div>`;
   }
 
   // Keeps the gutter aligned without printing a line number for widget rows.
   function emptyLineGutter(padding = 'py-2') {
-    return `<div aria-hidden="true" class="${padding} pr-gutter-sm self-stretch bg-surface-container-low/60 border-r border-outline-variant select-none"></div>`;
+    return `<div aria-hidden="true" class="${padding} pr-gutter-sm self-stretch bg-surface-container-low/60 border-r border-divider select-none"></div>`;
   }
 
   function commandLabel(row) {
@@ -1596,7 +1596,7 @@
     const { copy = value, copyLabel = label, mono = true, tone = 'text-on-surface', copyIcon = 'content_copy' } = options;
     const text = String(value || '').trim();
     if (!text) return '';
-    return `<span class="inline-flex items-center gap-gutter-xs pl-gutter-sm pr-0.5 py-0.5 rounded bg-surface-container border border-outline-variant max-w-full">
+    return `<span class="inline-flex items-center gap-gutter-xs pl-gutter-sm pr-0.5 py-0.5 rounded bg-surface-container border border-divider max-w-full">
       <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider shrink-0">${esc(label)}</span>
       <span class="truncate max-w-[300px] ${mono ? 'font-mono text-mono-sm' : 'font-body text-body-sm'} ${tone}" title="${esc(
         text
@@ -1632,7 +1632,7 @@
     if (row.server) details.push(releaseDetailChip('server', row.server, { copyLabel: 'server address' }));
     if (row.region) details.push(releaseDetailChip('region', row.region, { copyLabel: 'region' }));
     if (row.url) {
-      details.push(`<span class="inline-flex items-center gap-gutter-xs pl-gutter-sm pr-0.5 py-0.5 rounded bg-surface-container border border-outline-variant max-w-full">
+      details.push(`<span class="inline-flex items-center gap-gutter-xs pl-gutter-sm pr-0.5 py-0.5 rounded bg-surface-container border border-divider max-w-full">
         <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider shrink-0">url</span>
         <a href="${esc(row.url)}" data-action="open-link" data-url="${esc(
           row.url
@@ -1653,7 +1653,7 @@
       ? `<button type="button" data-action="release-rollback" data-row-id="${esc(
           row.id
         )}" title="Roll this release back and reactivate the previous one"
-          class="inline-flex h-7 items-center gap-gutter-xs px-gutter-sm rounded border border-outline-variant bg-surface-container text-on-surface font-label text-label-sm hover:bg-error-container hover:text-on-error-container hover:border-error transition-colors duration-state-change">
+          class="inline-flex h-7 items-center gap-gutter-xs px-gutter-sm rounded border border-divider bg-surface-container text-on-surface font-label text-label-sm hover:bg-error-container hover:text-on-error-container hover:border-error transition-colors duration-state-change">
           ${ICON('undo', 13)}<span>Rollback</span>
         </button>`
       : `<button type="button" data-action="release-activate" data-row-id="${esc(
@@ -1665,7 +1665,7 @@
 
     const notes = String(row.notes || '').trim();
 
-    return `<div class="group row-item grid grid-cols-[44px_1fr] items-start hover:bg-surface-container-low/50 searchable-row release-row" data-row-id="${esc(
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-start hover:bg-row-hover-bg searchable-row release-row" data-row-id="${esc(
       row.id
     )}" data-kind="release" data-service="${esc(service)}" data-status="${esc(statusValue)}" data-build="${esc(
       buildMeta.value || ''
@@ -1678,7 +1678,7 @@
             ${releaseChip(version || 'untagged', 'bg-primary-container text-on-primary-container font-mono')}
             ${version ? iconCopyButton(version, 'version') : ''}
             ${releaseChip(statusMeta.label, releaseStatusClasses(statusValue), { icon: statusMeta.icon })}
-            ${releaseChip(buildMeta.label, 'bg-surface-container text-on-surface-variant border border-outline-variant', {
+            ${releaseChip(buildMeta.label, 'bg-surface-container text-on-surface-variant border border-divider', {
               icon: buildMeta.icon,
             })}
             ${releaseChip(
@@ -1688,7 +1688,7 @@
             )}
             ${
               dateLabel
-                ? releaseChip(ageLabel ? `${dateLabel} · ${ageLabel}` : dateLabel, 'bg-surface-container text-on-surface-variant border border-outline-variant', {
+                ? releaseChip(ageLabel ? `${dateLabel} · ${ageLabel}` : dateLabel, 'bg-surface-container text-on-surface-variant border border-divider', {
                     icon: 'calendar_month',
                   })
                 : ''
@@ -1722,12 +1722,12 @@
     const label = commandLabel(row);
     const tag = commandTag(row);
     const lineNumbers = multiLine
-      ? `<div class="line-num py-2 pr-gutter-sm self-stretch flex flex-col items-end justify-start font-mono text-mono-sm text-on-surface-variant bg-surface-container-low/60 border-r border-outline-variant select-none tabular-nums leading-[20px]">${command
+      ? `<div class="line-num py-2 pr-gutter-sm self-stretch flex flex-col items-end justify-start font-mono text-mono-sm text-on-surface-variant bg-surface-container-low/60 border-r border-divider select-none tabular-nums leading-[20px]">${command
           .split('\n')
           .map(() => `<span>${ctx.next()}</span>`)
           .join('')}</div>`
       : lineCell(ctx.next(), 'py-2', 'items-start');
-    return `<div class="group row-item grid grid-cols-[44px_1fr] items-start hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-start hover:bg-row-hover-bg searchable-row" data-row-id="${esc(
       row.id
     )}" data-kind="command">
       ${lineNumbers}
@@ -1741,7 +1741,7 @@
                 )}<span>${esc(label)}</span></span>`
               : ''
           }
-          <div class="inline-flex items-start gap-gutter-sm px-gutter-md py-1 rounded bg-surface-container border border-outline-variant max-w-full min-w-0">
+          <div class="inline-flex items-start gap-gutter-sm px-gutter-md py-1 rounded bg-surface-container border border-divider max-w-full min-w-0">
             <span class="font-mono text-mono-sm text-primary select-none leading-[20px]">$</span>
             <code class="edit-on-dblclick font-mono text-mono-md text-on-surface whitespace-pre-wrap break-all">${esc(
               command
@@ -1749,7 +1749,7 @@
           </div>
           ${
             tag
-              ? `<span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant border border-outline-variant font-mono text-mono-sm shrink-0">${esc(
+              ? `<span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant border border-divider font-mono text-mono-sm shrink-0">${esc(
                   tag
                 )}</span>`
               : ''
@@ -1765,7 +1765,7 @@
   }
 
   function renderCheckRow(row, ctx) {
-    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-row-hover-bg searchable-row" data-row-id="${esc(
       row.id
     )}" data-kind="note">
       ${lineCell(ctx.next(), 'py-1.5')}
@@ -1773,7 +1773,7 @@
         <div class="flex flex-wrap items-center gap-gutter-sm min-w-0">
           <label class="inline-flex items-start gap-gutter-sm cursor-pointer select-none">
             <input type="checkbox" data-action="qa-toggle" data-row-id="${esc(row.id)}" ${row.done ? 'checked' : ''}
-              class="qa-check mt-0.5 rounded-sm border-outline-variant text-primary focus:ring-primary" />
+              class="qa-check mt-0.5 rounded-sm border-divider text-primary focus:ring-primary" />
             <span class="qa-text edit-on-dblclick font-body text-body-sm text-on-surface-variant text-pretty ${
               row.done ? 'line-through opacity-60' : ''
             }">${esc(row.text)}</span>
@@ -1787,7 +1787,7 @@
 
   function renderLinkRow(row, ctx) {
     const display = String(row.url).replace(/^https?:\/\//, '');
-    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-row-hover-bg searchable-row" data-row-id="${esc(
       row.id
     )}" data-kind="link">
       ${lineCell(ctx.next())}
@@ -1796,7 +1796,7 @@
           <span class="edit-on-dblclick font-label text-label-sm text-on-surface-variant w-32 shrink-0 truncate">${esc(
             row.label
           )}</span>
-          <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded bg-surface-container border border-outline-variant font-mono text-mono-sm text-primary truncate max-w-lg" title="${esc(
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded bg-surface-container border border-divider font-mono text-mono-sm text-primary truncate max-w-lg" title="${esc(
             row.url
           )}">
             ${ICON('link', 14, 'shrink-0')}
@@ -1826,7 +1826,7 @@
     const secret = password
       ? `<div class="secret-row flex items-center gap-gutter-xs">
           <span class="font-label text-label-sm text-on-surface-variant">Pass:</span>
-          <code class="secret-value font-mono text-mono-sm px-gutter-sm py-0.5 rounded bg-surface-container border border-outline-variant text-on-surface"
+          <code class="secret-value font-mono text-mono-sm px-gutter-sm py-0.5 rounded bg-surface-container border border-divider text-on-surface"
             data-secret="${esc(password)}" data-revealed="false">${esc(bullets(password))}</code>
           <button type="button" data-action="reveal" aria-label="Reveal password for ${esc(
             row.email
@@ -1837,7 +1837,7 @@
         </div>`
       : `<span class="font-label text-label-sm text-on-surface-variant">No password saved</span>`;
 
-    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-row-hover-bg searchable-row" data-row-id="${esc(
       row.id
     )}" data-kind="credential">
       ${lineCell(ctx.next())}
@@ -1862,7 +1862,7 @@
         )}<span>PROD</span></span>`
       : `<span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label text-label-sm">STAGING</span>`;
 
-    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row env-var-row" data-row-id="${esc(
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-row-hover-bg searchable-row env-var-row" data-row-id="${esc(
       row.id
     )}" data-kind="env" data-env-scope="${esc(row.scope)}" data-env-key="${esc(row.key)}" data-env-val="${esc(
       row.value
@@ -1875,7 +1875,7 @@
           ${renderTags(row.tags)}
         </div>
         <div class="flex items-center gap-gutter-xs secret-row">
-          <code class="secret-value font-mono text-mono-sm px-gutter-sm py-0.5 rounded bg-surface-container border border-outline-variant text-on-surface"
+          <code class="secret-value font-mono text-mono-sm px-gutter-sm py-0.5 rounded bg-surface-container border border-divider text-on-surface"
             data-secret="${esc(row.value)}" data-revealed="false">${esc(bullets(row.value))}</code>
           <button type="button" data-action="reveal" aria-label="Reveal ${esc(
             row.key
@@ -1890,13 +1890,13 @@
   }
 
   function renderSshRow(row, ctx) {
-    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-row-hover-bg searchable-row" data-row-id="${esc(
       row.id
     )}" data-kind="env" data-env-scope="${esc(row.scope || 'STAGING')}">
       ${lineCell(ctx.next())}
       <div class="px-gutter-lg py-1.5 flex flex-wrap items-center justify-between gap-gutter-sm">
         <div class="flex flex-wrap items-center gap-gutter-sm min-w-0">
-          <div class="inline-flex items-center gap-gutter-sm px-gutter-md py-1 rounded bg-surface-container border border-outline-variant">
+          <div class="inline-flex items-center gap-gutter-sm px-gutter-md py-1 rounded bg-surface-container border border-divider">
             <span class="font-mono text-mono-sm text-primary select-none">$</span>
             <code class="edit-on-dblclick font-mono text-mono-sm text-on-surface break-all">${esc(row.command)}</code>
           </div>
@@ -1920,10 +1920,10 @@
     const codeLines = String(row.code ?? '').replace(/\r\n?/g, '\n').split('\n');
     const titleLine = ctx.next();
     const codeNumbers = codeLines.map(() => ctx.next());
-    return `<div class="group row-item grid grid-cols-[44px_1fr] items-start hover:bg-surface-container-low/40 searchable-row snippet-card" data-row-id="${esc(
+    return `<div class="group row-item grid grid-cols-[44px_1fr] items-start hover:bg-row-hover-bg searchable-row snippet-card" data-row-id="${esc(
       row.id
     )}" data-kind="snippet" data-tags="${esc(tagTextList(row.tags))}">
-      <div class="self-stretch py-2.5 pr-gutter-sm flex flex-col gap-gutter-sm bg-surface-container-low/60 border-r border-outline-variant select-none font-mono text-mono-sm text-on-surface-variant tabular-nums">
+      <div class="self-stretch py-2.5 pr-gutter-sm flex flex-col gap-gutter-sm bg-surface-container-low/60 border-r border-divider select-none font-mono text-mono-sm text-on-surface-variant tabular-nums">
         <div class="line-num h-7 flex items-center justify-end">${titleLine}</div>
         <div class="pt-[13px] flex flex-col leading-relaxed text-right">
           ${codeNumbers.map((line) => `<div class="line-num">${line}</div>`).join('')}
@@ -1943,7 +1943,7 @@
             ${rowUtilityButtons(row, `${row.title} snippet`)}
           </div>
         </div>
-        <pre class="snippet-code p-gutter-md rounded bg-surface-container-low border border-outline-variant font-mono text-mono-sm overflow-x-auto leading-relaxed">${highlightCode(
+        <pre class="snippet-code p-gutter-md rounded bg-code-bg text-code-text border border-divider font-mono text-mono-sm overflow-x-auto leading-relaxed">${highlightCode(
           row.code,
           row.lang
         )}</pre>
@@ -2020,7 +2020,7 @@
         return `<div class="inline-flex items-center rounded-sm border overflow-hidden ${
           isActive
             ? 'bg-primary text-on-primary border-primary'
-            : 'bg-surface-container text-on-surface-variant border-outline-variant hover:bg-surface-container-high'
+            : 'bg-surface-container text-on-surface-variant border-divider hover:bg-surface-container-high'
         }">
           <button type="button" data-action="api-select" data-section-id="${esc(section.id)}" data-request-id="${esc(
             entry.id
@@ -2036,7 +2036,7 @@
                   entry.id
                 )}" aria-label="Remove ${esc(apiRequestLabel(entry))}" title="Remove API"
                   class="inline-flex items-center justify-center w-6 h-6 border-l ${
-                    isActive ? 'border-on-primary/30 hover:bg-on-primary/15' : 'border-outline-variant hover:bg-surface-container-highest'
+                    isActive ? 'border-on-primary/30 hover:bg-on-primary/15' : 'border-divider hover:bg-surface-container-highest'
                   }">${ICON('close', 12)}</button>`
               : ''
           }
@@ -2044,17 +2044,17 @@
       })
       .join('');
 
-    return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change" data-section-id="${esc(
+    return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change bg-section-bg" data-section-id="${esc(
       section.id
     )}" data-kind="api">
       ${renderSectionHeader(section, ctx.next(), isFirstHeadingSection)}
-      <div class="grid grid-cols-[44px_1fr] items-center bg-surface-container-low/40 border-y border-outline-variant/60">
+      <div class="grid grid-cols-[44px_1fr] items-center bg-section-header-bg border-y border-section-border/60">
         ${emptyLineGutter('py-1.5')}
         <div class="px-gutter-lg py-1.5 flex flex-wrap items-center gap-gutter-xs">
           ${requestChips}
           <button type="button" data-action="api-add" data-section-id="${esc(
             section.id
-          )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-1 rounded font-label text-label-sm hover:bg-surface-container-high">
+          )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-1 rounded font-label text-label-sm hover:bg-surface-container-high">
             ${ICON('add', 13)}<span>Add API</span>
           </button>
         </div>
@@ -2066,7 +2066,7 @@
         <div class="px-gutter-lg py-3 flex flex-col gap-gutter-md">
           <div class="flex flex-wrap items-center gap-gutter-sm">
             <label for="api-method-${inputId}" class="sr-only">HTTP Method</label>
-            <select id="api-method-${inputId}" data-api-method class="px-gutter-md py-1.5 rounded bg-surface-container border border-outline-variant font-mono text-mono-sm font-medium text-primary focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+            <select id="api-method-${inputId}" data-api-method class="px-gutter-md py-1.5 rounded bg-surface-container border border-divider font-mono text-mono-sm font-medium text-primary focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
               ${['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
                 .map((verb) => `<option value="${verb}" ${request.method === verb ? 'selected' : ''}>${verb}</option>`)
                 .join('')}
@@ -2075,7 +2075,7 @@
             <input id="api-url-${inputId}" data-api-url type="url" spellcheck="false" value="${esc(request.url)}"
               placeholder="https://api.example.com/resource — or paste a cURL command"
               title="Paste a cURL command here to fill method, URL, headers and body"
-              class="flex-1 min-w-[260px] px-gutter-md py-1.5 rounded bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
+              class="flex-1 min-w-[260px] px-gutter-md py-1.5 rounded bg-surface-container-low border border-divider font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
             <button type="button" data-action="api-send" data-section-id="${esc(section.id)}"
               class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-1.5 rounded font-label text-label-lg hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
               ${ICON('send', 16)}<span>Send</span>
@@ -2083,7 +2083,7 @@
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md">
-            <div class="p-gutter-md rounded-md bg-surface-container-low border border-outline-variant flex flex-col gap-gutter-sm">
+            <div class="p-gutter-md rounded-md bg-surface-container-low border border-divider flex flex-col gap-gutter-sm">
               <div class="flex items-center justify-between">
                 <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Headers</span>
                 <button type="button" data-action="api-add-header" data-section-id="${esc(
@@ -2100,10 +2100,10 @@
                           (header, index) => `<div class="api-header-row flex items-center gap-gutter-xs min-w-0">
                       <input type="text" value="${esc(header.key)}" placeholder="X-Custom-Header" aria-label="Header key"
                         data-api-header-index="${index}" data-api-header-field="key"
-                        class="api-hdr-key w-28 shrink-0 px-gutter-sm py-1 rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
+                        class="api-hdr-key w-28 shrink-0 px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
                       <input type="text" value="${esc(header.value)}" placeholder="value" aria-label="Header value"
                         data-api-header-index="${index}" data-api-header-field="value"
-                        class="api-hdr-val flex-1 min-w-0 px-gutter-sm py-1 rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
+                        class="api-hdr-val flex-1 min-w-0 px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
                       <button type="button" data-action="api-del-header" data-section-id="${esc(
                         section.id
                       )}" data-index="${index}" aria-label="Remove header"
@@ -2119,10 +2119,10 @@
 
               ${
                 allowsBody
-                  ? `<div class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+                  ? `<div class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-divider">
                 <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
                   <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Body</span>
-                  <div class="inline-flex items-center border border-outline-variant overflow-hidden" role="group" aria-label="Request body type">
+                  <div class="inline-flex items-center border border-divider overflow-hidden" role="group" aria-label="Request body type">
                     ${[
                       { key: 'json', label: 'JSON' },
                       { key: 'text', label: 'Text' },
@@ -2151,7 +2151,7 @@
                         ? 'Plain text body'
                         : '{\n  "key": "value"\n}'
                   )}"
-                  class="w-full px-gutter-sm py-1 rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary resize-y">${esc(
+                  class="w-full px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary resize-y">${esc(
                     request.body || ''
                   )}</textarea>
                 ${
@@ -2164,13 +2164,13 @@
                     : ''
                 }
               </div>`
-                  : `<div class="pt-gutter-sm border-t border-outline-variant font-body text-label-sm text-on-surface-variant">Body is not sent for ${esc(
+                  : `<div class="pt-gutter-sm border-t border-divider font-body text-label-sm text-on-surface-variant">Body is not sent for ${esc(
                       method
                     )} requests. Switch the method to POST, PUT, PATCH or DELETE to add one.</div>`
               }
             </div>
 
-            <div class="p-gutter-md rounded-md bg-surface-container-low border border-outline-variant flex flex-col gap-gutter-sm">
+            <div class="p-gutter-md rounded-md bg-surface-container-low border border-divider flex flex-col gap-gutter-sm">
               <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
                 <div class="flex items-center gap-gutter-sm">
                   <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Response</span>
@@ -2183,11 +2183,11 @@
                 </div>
                 <button type="button" data-action="api-copy-json" data-section-id="${esc(
                   section.id
-                )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
+                )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
                   ${ICON('content_copy', 13)}<span>Copy JSON</span>
                 </button>
               </div>
-              <pre data-api-body class="p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm overflow-x-auto leading-relaxed">${runtime.bodyHtml}</pre>
+              <pre data-api-body class="p-gutter-sm rounded bg-code-bg text-code-text border border-divider font-mono text-mono-sm overflow-x-auto leading-relaxed">${runtime.bodyHtml}</pre>
             </div>
           </div>
         </div>
@@ -2197,25 +2197,22 @@
   }
 
   function renderSectionHeader(section, line, isFirst) {
-    const bg = ['credential', 'env', 'snippet', 'api', 'release'].includes(section.kind)
-      ? 'bg-surface-container-low/40'
-      : '';
     const badge = section.badge ? renderBadge(section.badge) : '';
     const accent = TAG_COLOR_KEYS.has(section.color) ? section.color : 'neutral';
     const accentBar = sectionAccentBar(accent);
 
     const titleMarkup =
       section.headingSize === 'lg'
-        ? `<span class="font-mono text-mono-sm text-on-surface-variant">##</span>
-           <h1 class="section-title edit-on-dblclick font-headline text-headline-md text-on-surface" title="Double-click to edit title">${esc(
+        ? `<span class="font-mono text-mono-sm text-section-header-text opacity-60">##</span>
+           <h1 class="section-title edit-on-dblclick font-headline text-headline-md text-section-header-text" title="Double-click to edit title">${esc(
              section.title
            )}</h1>`
         : section.headingSize === 'md'
-          ? `<span class="font-mono text-mono-sm text-on-surface-variant">##</span>
-             <h2 class="section-title edit-on-dblclick font-headline text-title-md text-on-surface" title="Double-click to edit title">${esc(
+          ? `<span class="font-mono text-mono-sm text-section-header-text opacity-60">##</span>
+             <h2 class="section-title edit-on-dblclick font-headline text-title-md text-section-header-text" title="Double-click to edit title">${esc(
                section.title
              )}</h2>`
-          : `<h2 class="section-title edit-on-dblclick font-title text-title-sm text-on-surface" title="Double-click to edit title">${esc(
+          : `<h2 class="section-title edit-on-dblclick font-title text-title-sm text-section-header-text" title="Double-click to edit title">${esc(
               section.title
             )}</h2>`;
 
@@ -2233,7 +2230,7 @@
                   class="env-filter-btn px-gutter-sm py-0.5 rounded-sm font-label text-label-sm ${
                     active
                       ? 'bg-primary text-on-primary'
-                      : 'bg-surface-container text-on-surface-variant border border-outline-variant hover:bg-surface-container-high'
+                      : 'bg-surface-container text-on-surface-variant border border-divider hover:bg-surface-container-high'
                   }">${filter.label}</button>`;
               })
               .join('')}
@@ -2266,7 +2263,7 @@
                   } ${
                     active
                       ? 'bg-primary text-on-primary'
-                      : 'bg-surface-container text-on-surface-variant border border-outline-variant hover:bg-surface-container-high'
+                      : 'bg-surface-container text-on-surface-variant border border-divider hover:bg-surface-container-high'
                   }">${esc(tag.label)}</button>`;
               })
               .join('')}
@@ -2286,7 +2283,7 @@
       <select id="release-${field}-filter-${esc(section.id)}" data-release-filter="${field}" data-section-id="${esc(
         section.id
       )}" aria-label="${esc(label)}"
-        class="h-7 px-gutter-sm rounded-sm bg-surface-container text-on-surface border border-outline-variant font-label text-label-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+        class="h-7 px-gutter-sm rounded-sm bg-surface-container text-on-surface border border-divider font-label text-label-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
         ${options
           .map(
             (option) =>
@@ -2315,7 +2312,7 @@
         ? `<div class="flex items-center gap-gutter-xs">
             <button type="button" data-action="env-add-toggle" data-section-id="${esc(
               section.id
-            )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
+            )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
               ${ICON('add', 13)}<span>Add variable</span>
             </button>
             <button type="button" data-action="env-export" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-on-primary-container">
@@ -2326,7 +2323,7 @@
           ? `<div class="flex items-center gap-gutter-xs">
               <button type="button" data-action="release-copy-active" data-section-id="${esc(
                 section.id
-              )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
+              )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
                 ${ICON('content_copy', 13)}<span>Copy active</span>
               </button>
               <button type="button" data-action="release-add" data-section-id="${esc(
@@ -2344,21 +2341,21 @@
                 </button>
                 <button type="button" data-action="api-copy-curl" data-section-id="${esc(
                   section.id
-                )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
+                )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
                   ${ICON('content_copy', 13)}<span>Copy cURL</span>
                 </button>
               </div>`
-            : `<span class="font-label text-label-sm text-on-surface-variant">${esc(section.meta || '')}</span>`;
+            : `<span class="font-label text-label-sm text-section-header-text/70">${esc(section.meta || '')}</span>`;
 
     const formOpen = section.controls === 'env' && state.ui.envFormSectionId === section.id;
 
-    return `<div class="group grid grid-cols-[44px_1fr] items-center ${bg} border-l-2 ${sectionAccentBorder(
+    return `<div class="group grid grid-cols-[44px_1fr] items-center bg-section-header-bg border-l-2 ${sectionAccentBorder(
       accent
-    )} hover:bg-surface-container-low/50">
+    )} hover:bg-row-hover-bg">
       ${line == null ? emptyLineGutter('py-1.5') : lineCell(line, 'py-1.5')}
       <div class="px-gutter-lg py-1.5 flex flex-wrap items-center justify-between gap-gutter-sm">
         <div class="flex flex-wrap items-center gap-gutter-sm">
-          <button type="button" class="drag-handle inline-flex items-center justify-center text-on-surface-variant hover:text-primary cursor-grab active:cursor-grabbing rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Drag to reorder ${esc(
+          <button type="button" class="drag-handle inline-flex items-center justify-center text-section-header-text/70 hover:text-primary cursor-grab active:cursor-grabbing rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Drag to reorder ${esc(
             section.title
           )} section" title="Drag to reorder section">
             ${ICON('drag_indicator', 16)}
@@ -2379,18 +2376,18 @@
     </div>
     ${
       formOpen
-        ? `<div class="grid grid-cols-[44px_1fr] items-center bg-surface-container-low/60 border-b border-outline-variant">
-            <div class="py-2 pr-gutter-sm self-stretch flex items-center justify-end font-mono text-mono-sm text-on-surface-variant border-r border-outline-variant select-none">+</div>
+        ? `<div class="grid grid-cols-[44px_1fr] items-center bg-section-header-bg/60 border-b border-section-border">
+            <div class="py-2 pr-gutter-sm self-stretch flex items-center justify-end font-mono text-mono-sm text-on-surface-variant border-r border-divider select-none">+</div>
             <div class="px-gutter-lg py-2 flex flex-wrap items-center gap-gutter-sm">
               <label for="new-env-key-${esc(section.id)}" class="sr-only">Variable key</label>
               <input id="new-env-key-${esc(section.id)}" data-env-new-key type="text" placeholder="API_KEY" spellcheck="false"
-                class="w-40 px-gutter-sm py-1 rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
+                class="w-40 px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
               <span class="font-mono text-mono-sm text-on-surface-variant">=</span>
               <label for="new-env-val-${esc(section.id)}" class="sr-only">Variable value</label>
               <input id="new-env-val-${esc(section.id)}" data-env-new-val type="text" placeholder="sk_test_..." spellcheck="false"
-                class="flex-1 min-w-[180px] px-gutter-sm py-1 rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
+                class="flex-1 min-w-[180px] px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
               <label for="new-env-scope-${esc(section.id)}" class="sr-only">Environment</label>
-              <select id="new-env-scope-${esc(section.id)}" data-env-new-scope class="px-gutter-sm py-1 rounded bg-surface-container-lowest border border-outline-variant font-label text-label-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+              <select id="new-env-scope-${esc(section.id)}" data-env-new-scope class="px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-label text-label-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
                 <option value="STAGING">STAGING</option>
                 <option value="PROD">PROD</option>
               </select>
@@ -2420,7 +2417,7 @@
       case 'release':
         return renderReleaseRow(row, ctx);
       default:
-        return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-surface-container-low/50 searchable-row" data-row-id="${esc(
+        return `<div class="group row-item grid grid-cols-[44px_1fr] items-center hover:bg-row-hover-bg searchable-row" data-row-id="${esc(
           row.id
         )}" data-kind="note">
           ${lineCell(ctx.next(), 'py-1.5')}
@@ -2450,7 +2447,7 @@
       class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded font-label text-label-sm border transition-colors duration-state-change ${
         hidden
           ? 'bg-primary text-on-primary border-primary'
-          : 'bg-surface-container text-on-surface border-outline-variant hover:bg-surface-container-high'
+          : 'bg-surface-container text-on-surface border-divider hover:bg-surface-container-high'
       }">
       ${ICON(hidden ? 'visibility_off' : 'visibility', 14)}<span>Metadata</span>
     </button>`;
@@ -2462,7 +2459,7 @@
       class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded font-label text-label-sm border transition-colors duration-state-change ${
         open
           ? 'bg-primary text-on-primary border-primary'
-          : 'bg-surface-container text-on-surface border-outline-variant hover:bg-surface-container-high'
+          : 'bg-surface-container text-on-surface border-divider hover:bg-surface-container-high'
       }">
       ${ICON('keyboard', 14)}<span>Shortcuts</span>
     </button>`;
@@ -2470,7 +2467,7 @@
 
   function shortcutsPanel() {
     if (!state.ui.shortcutsOpen) return '';
-    return `<div class="rounded border border-outline-variant bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm" role="region" aria-label="Raw editor shortcuts">
+    return `<div class="rounded border border-divider bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm" role="region" aria-label="Raw editor shortcuts">
       <div class="flex items-center justify-between gap-gutter-sm">
         <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Raw editor</span>
         <span class="font-body text-label-sm text-on-surface-variant">Cmd (macOS) works in place of Ctrl</span>
@@ -2483,7 +2480,7 @@
               .map(
                 ([keys, label]) => `<div class="flex items-center justify-between gap-gutter-sm min-w-0">
                   <span class="font-body text-body-sm text-on-surface-variant truncate" title="${esc(label)}">${esc(label)}</span>
-                  <kbd class="shrink-0 px-1.5 py-0.5 border border-outline-variant bg-surface-container-high font-mono text-mono-sm text-on-surface rounded-sm whitespace-nowrap">${esc(
+                  <kbd class="shrink-0 px-1.5 py-0.5 border border-divider bg-surface-container-high font-mono text-mono-sm text-on-surface rounded-sm whitespace-nowrap">${esc(
                     keys
                   )}</kbd>
                 </div>`
@@ -2505,12 +2502,12 @@
     const numbers = lines.map(() => ctx.next());
     const value = lines.map((entry) => entry.line).join('\n');
     const editorStyle = height ? ` style="height:${Number(height)}px;flex:0 0 auto"` : '';
-    return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change flex flex-col flex-1 min-h-[220px]" data-section-id="${esc(
+    return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change bg-section-bg flex flex-col flex-1 min-h-[220px]" data-section-id="${esc(
       section.id
     )}" data-kind="${esc(section.kind)}">
       ${header}
-      <div class="grid grid-cols-[44px_1fr] items-start flex-1 bg-surface-container-low/30">
-        <div data-raw-gutter data-line-start="${lineStart}" class="line-num py-2 pr-gutter-sm self-stretch flex flex-col items-end font-mono text-mono-sm text-on-surface-variant border-r border-outline-variant select-none tabular-nums leading-[20px]">${numbers
+      <div class="grid grid-cols-[44px_1fr] items-start flex-1 bg-section-bg">
+        <div data-raw-gutter data-line-start="${lineStart}" class="line-num py-2 pr-gutter-sm self-stretch flex flex-col items-end font-mono text-mono-sm text-on-surface-variant border-r border-divider select-none tabular-nums leading-[20px]">${numbers
           .map((line) => `<span>${line}</span>`)
           .join('')}</div>
         <div class="px-gutter-lg py-2 flex flex-col gap-gutter-sm h-full min-h-0">
@@ -2526,13 +2523,13 @@
               </button>
               <button type="button" data-action="toggle-section-view" data-section-id="${esc(
                 section.id
-              )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+              )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
                 ${ICON('data_object', 14)}<span>GUI</span>
               </button>
             </div>
           </div>
           ${shortcutsPanel()}
-          <div class="raw-editor relative flex flex-1 min-h-[112px] resize-y overflow-hidden bg-surface-container-lowest border border-outline-variant rounded focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
+          <div class="raw-editor relative flex flex-1 min-h-[112px] resize-y overflow-hidden bg-input-bg border border-input-border rounded focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
             data-raw-resize data-section-id="${esc(section.id)}"${editorStyle}>
             <div aria-hidden="true" class="raw-editor-highlight absolute inset-0 overflow-hidden pointer-events-none p-gutter-md font-mono text-mono-sm leading-[20px] whitespace-pre-wrap break-words text-on-surface">${rawHighlightHtml(
               lines
@@ -2558,7 +2555,7 @@
     // Reserve the header's line number before rows consume the counter.
     const header = renderSectionHeader(section, ctx.next(), index === 0);
 
-    return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change" data-section-id="${esc(
+    return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change bg-section-bg" data-section-id="${esc(
       section.id
     )}" data-kind="${esc(section.kind)}">
       ${header}
@@ -2570,7 +2567,7 @@
     const ctx = { line: 1, next() { return this.line++; } };
     const sections = tab.sections.map((section, index) => renderSection(section, index, ctx)).join('');
     return {
-      html: `<div class="divide-y divide-outline-variant/40 flex flex-col min-h-full">${sections}</div>
+      html: `<div class="divide-y divide-section-border/40 flex flex-col min-h-full">${sections}</div>
         <div id="no-results" class="hidden p-gutter-xl text-center font-body text-body-sm text-on-surface-variant">
           No tokens match the current filters.
         </div>`,
@@ -2600,12 +2597,12 @@
       class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded font-label text-label-sm border transition-colors duration-state-change ${
         preview
           ? 'bg-primary text-on-primary border-primary hover:bg-on-primary-container'
-          : 'bg-surface-container text-on-surface border-outline-variant hover:bg-surface-container-high'
+          : 'bg-surface-container text-on-surface border-divider hover:bg-surface-container-high'
       }">
       ${ICON(preview ? 'code' : 'description', 14)}<span>${preview ? 'Raw editor' : 'View as Markdown'}</span>
     </button>`;
     const editorPane = `<label for="raw-editor-textarea" class="sr-only">Raw Notepad++ text</label>
-        <div class="raw-editor relative flex flex-1 min-h-[320px] resize-y overflow-hidden bg-surface-container-low border border-outline-variant rounded-md focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
+        <div class="raw-editor relative flex flex-1 min-h-[320px] resize-y overflow-hidden bg-input-bg border border-input-border rounded-md focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
           data-raw-resize>
           <div aria-hidden="true" class="raw-editor-highlight absolute inset-0 overflow-hidden pointer-events-none p-gutter-md font-mono text-mono-md leading-[20px] whitespace-pre-wrap break-words text-on-surface">${rawHighlightHtml(
             lines
@@ -2619,7 +2616,7 @@
             14
           )}</span>
         </div>`;
-    const previewPane = `<div class="markdown-preview flex-1 min-h-[320px] overflow-auto rounded-md border border-outline-variant p-gutter-lg"
+    const previewPane = `<div class="markdown-preview flex-1 min-h-[320px] overflow-auto rounded-md border border-divider p-gutter-lg"
           data-markdown-preview tabindex="0" aria-label="Markdown preview">
           <div class="markdown-body max-w-3xl mx-auto">${
             previewSource.trim()
@@ -2638,19 +2635,19 @@
             ${preview ? copyButton(previewSource, 'Markdown', { labelText: 'Copy Markdown' }) : ''}
             ${preview ? '' : `${shortcutsButton()}${metaToggleButton()}`}
             <button type="button" data-action="format-raw" ${state.formatting ? 'disabled' : ''}
-              class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed">
+              class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed">
               ${ICON('format_quote', 14)}<span>${state.formatting ? 'Formatting…' : usingOllama ? 'Format with Ollama' : 'Auto-format'}</span>
             </button>
             ${
               draft
                 ? `<button type="button" data-action="undo-format"
-                    class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+                    class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
                     ${ICON('refresh', 14)}<span>Undo</span>
                   </button>`
                 : ''
             }
             <button type="button" data-action="rebuild-raw"
-              class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+              class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
               ${ICON('refresh', 14)}<span>Rebuild smart view</span>
             </button>
             <button type="button" data-action="save-raw"
@@ -2675,7 +2672,7 @@
         <div id="doc-overview" class="flex flex-col gap-gutter-sm">
           ${(tab.rows || [])
             .map(
-              (row) => `<div class="doc-row searchable-row p-gutter-md rounded-md bg-surface-container-low border border-outline-variant flex items-center justify-between gap-gutter-md">
+              (row) => `<div class="doc-row searchable-row p-gutter-md rounded-md bg-surface-container-low border border-divider flex items-center justify-between gap-gutter-md">
                 <code class="font-mono text-mono-sm text-on-surface break-all">${esc(row.code)}</code>
                 ${copyButton(row.code, 'line')}
               </div>`
@@ -2705,7 +2702,7 @@
                   class="lib-lang-btn px-gutter-sm py-0.5 rounded-sm font-label text-label-sm ${mono} ${
                     active
                       ? 'bg-primary text-on-primary'
-                      : 'bg-surface-container text-on-surface-variant border border-outline-variant hover:bg-surface-container-high'
+                      : 'bg-surface-container text-on-surface-variant border border-divider hover:bg-surface-container-high'
                   }">${esc(filter.label)}</button>`;
               })
               .join('')}
@@ -2715,7 +2712,7 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
           ${(tab.cards || [])
             .map(
-              (card) => `<div id="lib-card-${esc(card.id)}" class="lib-card searchable-row p-gutter-md rounded-md bg-surface-container-low border border-outline-variant flex flex-col gap-gutter-sm" data-lang="${esc(
+              (card) => `<div id="lib-card-${esc(card.id)}" class="lib-card searchable-row p-gutter-md rounded-md bg-surface-container-low border border-divider flex flex-col gap-gutter-sm" data-lang="${esc(
                 card.lang
               )}">
                 <div class="flex items-center justify-between gap-gutter-sm">
@@ -2727,7 +2724,7 @@
                   </div>
                   ${copyButton(card.code, `${card.title} snippet`)}
                 </div>
-                <pre class="snippet-code p-gutter-sm rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm overflow-x-auto leading-relaxed">${highlightCode(
+                <pre class="snippet-code p-gutter-sm rounded bg-code-bg text-code-text border border-divider font-mono text-mono-sm overflow-x-auto leading-relaxed">${highlightCode(
                   card.code,
                   card.lang
                 )}</pre>
@@ -2800,7 +2797,7 @@
     const roleSwatches = ['background', 'surface', 'primary', 'accent']
       .map(
         (role) =>
-          `<span class="w-3.5 h-3.5 shrink-0 border border-outline-variant" style="background:${esc(
+          `<span class="w-3.5 h-3.5 shrink-0 border border-divider" style="background:${esc(
             theme.roles[role]
           )}" title="${role}"></span>`
       )
@@ -2808,7 +2805,7 @@
     return `<div class="group flex flex-col border ${
       selected
         ? 'border-primary bg-primary-container/20'
-        : 'border-outline-variant bg-surface-container-low hover:bg-surface-container'
+        : 'border-divider bg-surface-container-low hover:bg-surface-container'
     }">
       <button type="button" data-action="theme-select" data-theme-id="${esc(
         theme.id
@@ -2826,7 +2823,7 @@
               : 'bg-surface-container-high text-on-surface-variant'
           }">${selected ? 'Active' : 'Use'}</span>
         </span>
-        <span class="flex h-7 border border-outline-variant overflow-hidden">${swatches}</span>
+        <span class="flex h-7 border border-divider overflow-hidden">${swatches}</span>
         <span class="flex items-center gap-gutter-xs min-w-0">
           ${roleSwatches}
           <span class="font-mono text-mono-sm text-on-surface-variant truncate">${esc(
@@ -2836,7 +2833,7 @@
       </button>
       ${
         custom
-          ? `<div class="flex items-center justify-end gap-gutter-xs px-gutter-md py-gutter-xs border-t border-outline-variant">
+          ? `<div class="flex items-center justify-end gap-gutter-xs px-gutter-md py-gutter-xs border-t border-divider">
               <button type="button" data-action="theme-edit" data-theme-id="${esc(
                 theme.id
               )}" aria-label="Edit ${esc(theme.name)} theme" title="Edit theme"
@@ -2880,7 +2877,7 @@
         </div>
         <div class="flex flex-wrap items-center gap-gutter-xs">
           <button type="button" data-action="theme-import-open"
-            class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+            class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
             ${ICON('download', 14)}<span>Import JSON</span>
           </button>
           <button type="button" data-action="theme-new"
@@ -2908,10 +2905,10 @@
                 customThemes,
                 true
               )}</div>`
-            : `<div class="border border-dashed border-outline-variant bg-surface-container-low p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+            : `<div class="border border-dashed border-divider bg-surface-container-low p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
                 <span class="font-body text-body-sm text-on-surface-variant">No custom themes yet. Start from a palette or paste theme JSON.</span>
                 <button type="button" data-action="theme-new"
-                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
                   ${ICON('add', 14)}<span>Create theme</span>
                 </button>
               </div>`
@@ -2931,6 +2928,90 @@
     }
   }
 
+  function normalizedThemeColorKey(key) {
+    return String(key || '').replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase());
+  }
+
+  function themeOverrideKey(colors, key) {
+    if (!colors || typeof colors !== 'object') return '';
+    return Object.keys(colors).find((entry) => normalizedThemeColorKey(entry) === key) || '';
+  }
+
+  function themeHasOverride(key) {
+    return Boolean(themeOverrideKey(state.themeDraft?.colors, key));
+  }
+
+  // Palette/mode changes drop derived colour overrides but keep component-level
+  // colour overrides the user picked explicitly.
+  function retainThemeUiOverrides(colors) {
+    const kept = {};
+    for (const [key, value] of Object.entries(colors || {})) {
+      if (THEMES.isUiTokenKey(key)) kept[normalizedThemeColorKey(key)] = value;
+    }
+    return Object.keys(kept).length ? kept : undefined;
+  }
+
+  function renderThemeUiFields() {
+    const host = $('#theme-ui-fields');
+    if (!host || !THEMES || !state.themeDraft) return;
+    const theme = THEMES.buildTheme({
+      ...state.themeDraft,
+      name: ($('#theme-name')?.value || state.themeDraft.name || 'Theme preview').trim(),
+    });
+    host.innerHTML = THEMES.UI_TOKEN_GROUPS.map(
+      (group) => `<section class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">${esc(group.label)}</span>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-xs">
+          ${group.tokens
+            .map((token) => {
+              const value = theme.colors[token.key] || '#000000';
+              const overridden = themeHasOverride(token.key);
+              return `<label class="flex items-center gap-gutter-xs border border-divider bg-surface-container-lowest px-2 py-1 cursor-pointer min-w-0" data-token-field="${token.key}" title="${esc(
+                `${token.label} — ${value}`
+              )}">
+                <input type="color" data-theme-token="${esc(token.key)}" value="${esc(value)}" aria-label="${esc(
+                  token.label
+                )}" class="theme-color-input w-6 h-6 p-0 border border-divider bg-transparent cursor-pointer shrink-0" />
+                <span class="flex flex-col min-w-0 flex-1">
+                  <span class="font-body text-label-sm text-on-surface truncate" title="${esc(
+                    token.label
+                  )}">${esc(token.label)}</span>
+                  <span class="font-mono text-mono-sm text-on-surface-variant truncate" data-theme-token-label="${esc(
+                    token.key
+                  )}">${esc(value)}</span>
+                </span>
+                <button type="button" data-action="theme-token-reset" data-token="${esc(token.key)}" title="Reset ${esc(
+                  token.label
+                )} to the derived colour" aria-label="Reset ${esc(token.label)}"
+                  class="inline-flex items-center justify-center w-5 h-5 rounded-sm text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface shrink-0 ${
+                    overridden ? '' : 'hidden'
+                  }">
+                  ${ICON('restart_alt', 12)}
+                </button>
+              </label>`;
+            })
+            .join('')}
+        </div>
+      </section>`
+    ).join('');
+  }
+
+  function syncThemeTokenInputs(theme) {
+    const host = $('#theme-ui-fields');
+    if (!host || !theme) return;
+    host.querySelectorAll('[data-token-field]').forEach((field) => {
+      const key = field.dataset.tokenField;
+      const value = theme.colors[key];
+      if (!value) return;
+      const input = field.querySelector('[data-theme-token]');
+      if (input && document.activeElement !== input) input.value = value;
+      const label = field.querySelector('[data-theme-token-label]');
+      if (label) label.textContent = value;
+      const reset = field.querySelector('[data-action="theme-token-reset"]');
+      if (reset) reset.classList.toggle('hidden', !themeHasOverride(key));
+    });
+  }
+
   function renderThemePreview() {
     const preview = $('#theme-preview');
     if (!preview || !THEMES || !state.themeDraft) return;
@@ -2940,20 +3021,49 @@
       name: (nameInput?.value || state.themeDraft.name || 'Theme preview').trim(),
     });
     const colors = theme.colors;
-    preview.innerHTML = `<div style="background:${colors.background};color:${colors.onBackground};border:1px solid ${colors.outlineVariant}" class="p-gutter-md flex flex-col gap-gutter-sm">
-      <div class="flex items-center justify-between gap-gutter-sm">
-        <span class="font-title text-title-sm">${esc(theme.name || 'Theme preview')}</span>
-        <span style="background:${colors.primaryContainer};color:${colors.onPrimaryContainer};border:1px solid ${colors.outline}" class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm">Badge</span>
+    preview.innerHTML = `<div style="background:${colors.background};color:${colors.onBackground};border:1px solid ${colors.divider}" class="flex flex-col overflow-hidden">
+      <div style="background:${colors.headerBg};color:${colors.headerText};border-bottom:1px solid ${colors.headerBorder}" class="px-gutter-sm py-1.5 flex items-center justify-between gap-gutter-sm">
+        <span class="font-title text-title-sm truncate">${esc(theme.name || 'Theme preview')}</span>
+        <span style="background:${colors.headerHover};color:${colors.headerMuted}" class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm shrink-0">${
+          theme.mode === 'light' ? 'Light' : 'Dark'
+        }</span>
       </div>
-      <div style="background:${colors.surface};border:1px solid ${colors.outlineVariant};color:${colors.onSurface}" class="p-gutter-sm flex items-center justify-between gap-gutter-sm">
-        <span class="font-body text-body-sm">Surface card</span>
-        <button type="button" style="background:${colors.primary};color:${colors.onPrimary}" class="px-gutter-sm py-1 rounded-none font-label text-label-sm">Action</button>
+      <div style="background:${colors.tabBarBg};border-bottom:1px solid ${colors.tabBarBorder}" class="px-gutter-xs pt-gutter-xs flex items-end gap-gutter-xs overflow-hidden">
+        <span style="background:${colors.tabActiveBg};color:${colors.tabActiveText};border-top:2px solid ${colors.tabActiveBorder};border-left:1px solid ${colors.tabBarBorder};border-right:1px solid ${colors.tabBarBorder}" class="px-gutter-sm py-1 font-label text-label-sm">example.md</span>
+        <span style="background:${colors.tabBg};color:${colors.tabText}" class="px-gutter-sm py-1 font-label text-label-sm">config.env</span>
       </div>
-      <div style="background:${colors.surfaceContainerLow};border:1px solid ${colors.outlineVariant};color:${colors.onSurfaceVariant}" class="p-gutter-sm font-mono text-mono-sm">surface-container-low</div>
-      <div class="flex flex-wrap items-center gap-gutter-xs">
-        <span style="background:${colors.successContainer};color:${colors.onSuccessContainer}" class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm">Success</span>
-        <span style="background:${colors.warningContainer};color:${colors.onWarningContainer}" class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm">Warning</span>
-        <span style="background:${colors.errorContainer};color:${colors.onErrorContainer}" class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm">Danger</span>
+      <div class="grid grid-cols-[96px_1fr]">
+        <div style="background:${colors.sidebarBg};color:${colors.sidebarText};border-right:1px solid ${colors.sidebarBorder}" class="p-gutter-xs flex flex-col gap-0.5">
+          <span style="color:${colors.sidebarMuted}" class="font-label text-label-sm uppercase tracking-wider">Notes</span>
+          <span style="background:${colors.menuActiveBg};color:${colors.menuActiveText}" class="px-gutter-xs py-0.5 font-body text-label-sm truncate">Active item</span>
+          <span style="color:${colors.menuText}" class="px-gutter-xs py-0.5 font-body text-label-sm truncate">Menu item</span>
+        </div>
+        <div style="background:${colors.sectionBg};color:${colors.editorText}" class="flex flex-col min-w-0">
+          <div style="background:${colors.sectionHeaderBg};color:${colors.sectionHeaderText};border-bottom:1px solid ${colors.sectionBorder}" class="px-gutter-sm py-1 font-title text-title-sm truncate">Section title</div>
+          <div class="p-gutter-sm flex flex-col gap-gutter-xs">
+            <div style="background:${colors.surface};border:1px solid ${colors.divider};color:${colors.onSurface}" class="p-gutter-xs flex items-center justify-between gap-gutter-sm">
+              <span class="font-body text-label-sm truncate">Surface card</span>
+              <button type="button" style="background:${colors.primary};color:${colors.onPrimary}" class="px-gutter-sm py-0.5 font-label text-label-sm shrink-0">Action</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-gutter-xs">
+              <span style="background:${colors.copyBg};color:${colors.copyText};border:1px solid ${colors.copyBorder}" class="px-gutter-sm py-0.5 font-label text-label-sm inline-flex items-center gap-1">${ICON(
+                'content_copy',
+                12
+              )}<span>Copy</span></span>
+              <span style="background:${colors.copyActiveBg};color:${colors.copyActiveText};border:1px solid ${colors.copyBorder}" class="px-gutter-sm py-0.5 font-label text-label-sm inline-flex items-center gap-1">${ICON(
+                'check',
+                12
+              )}<span>Copied</span></span>
+              <span style="color:${colors.icon}" class="material-symbols-outlined text-[14px]" aria-hidden="true">settings</span>
+              <span style="color:${colors.iconActive}" class="material-symbols-outlined text-[14px]" aria-hidden="true">rocket_launch</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-gutter-xs">
+              <span style="background:${colors.successContainer};color:${colors.onSuccessContainer}" class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm">Success</span>
+              <span style="background:${colors.warningContainer};color:${colors.onWarningContainer}" class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm">Warning</span>
+              <span style="background:${colors.errorContainer};color:${colors.onErrorContainer}" class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm">Danger</span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>`;
     for (let index = 0; index < 4; index += 1) {
@@ -2962,6 +3072,7 @@
       const input = $(`#theme-color-${index}`);
       if (input && document.activeElement !== input) input.value = state.themeDraft.palette[index] || '#000000';
     }
+    syncThemeTokenInputs(theme);
   }
 
   function openThemeModal(themeId = '', options = {}) {
@@ -2975,7 +3086,12 @@
     const fallback = THEMES.THEMES[0];
     state.themeEditingId = existing ? existing.id : '';
     state.themeDraft = existing
-      ? { ...existing, palette: [...existing.palette] }
+      ? {
+          ...existing,
+          palette: [...existing.palette],
+          ...(existing.roles ? { roles: { ...existing.roles } } : {}),
+          ...(existing.colors ? { colors: { ...existing.colors } } : {}),
+        }
       : {
           name: 'Custom theme',
           mode: current?.mode || fallback.mode,
@@ -2986,8 +3102,8 @@
     if (!modal) return;
     $('#theme-modal-title').textContent = existing ? 'Edit theme' : 'New theme';
     $('#theme-modal-subtitle').textContent = existing
-      ? 'Update the palette or mode, then save the theme.'
-      : 'Pick four colours and choose a mode. The rest of the scale is derived automatically.';
+      ? 'Update the palette, component colours or mode, then save the theme.'
+      : 'Pick four palette colours and fine-tune any component colour. Unset values are derived automatically.';
     $('#theme-save-label').textContent = existing ? 'Save changes' : 'Save theme';
     $('#theme-name').value = state.themeDraft.name;
     for (let index = 0; index < 4; index += 1) {
@@ -2999,6 +3115,7 @@
     if (details) details.open = Boolean(options.importMode);
     const json = $('#theme-json');
     if (json) json.value = '';
+    renderThemeUiFields();
     renderThemePreview();
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -3088,9 +3205,17 @@
       showToast('Invalid theme JSON');
       return;
     }
-    state.themeDraft = { ...spec, palette: [...spec.palette] };
+    const mergedColors = { ...(spec.ui || {}), ...(spec.colors || {}) };
+    state.themeDraft = {
+      name: spec.name,
+      mode: spec.mode,
+      palette: [...spec.palette],
+      ...(spec.roles ? { roles: { ...spec.roles } } : {}),
+      ...(Object.keys(mergedColors).length ? { colors: mergedColors } : {}),
+    };
     $('#theme-name').value = spec.name;
     syncThemeModeButtons();
+    renderThemeUiFields();
     renderThemePreview();
     showToast('Theme JSON loaded — review and save');
   }
@@ -3126,7 +3251,7 @@
             <h3 class="font-headline text-headline-md text-on-surface">Storage</h3>
             <p class="font-body text-body-sm text-on-surface-variant">Choose where exported files and app data live.</p>
           </div>
-          <div class="rounded-md border border-outline-variant bg-surface-container-low flex flex-col divide-y divide-outline-variant">
+          <div class="rounded-md border border-divider bg-surface-container-low flex flex-col divide-y divide-outline-variant">
             <div class="p-gutter-lg flex flex-wrap items-center justify-between gap-gutter-md">
               <div class="flex flex-col gap-0.5">
                 <span class="font-title text-title-sm text-on-surface">Default save folder</span>
@@ -3134,7 +3259,7 @@
               </div>
               <div class="flex items-center gap-gutter-xs">
                 <button type="button" data-action="settings-choose-folder"
-                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
                   ${ICON('folder', 14)}<span>Choose folder…</span>
                 </button>
                 ${
@@ -3148,7 +3273,7 @@
                 }
               </div>
             </div>
-            <div class="mx-gutter-lg mb-gutter-lg px-gutter-md py-2 rounded bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface-variant flex items-center gap-gutter-sm">
+            <div class="mx-gutter-lg mb-gutter-lg px-gutter-md py-2 rounded bg-input-bg border border-input-border font-mono text-mono-sm text-on-surface-variant flex items-center gap-gutter-sm">
               ${ICON('folder', 14, 'shrink-0')}
               <span class="break-all" title="${esc(dir)}">${esc(
                 dir ? displayPath(dir) : 'No folder selected — you will be asked on every export'
@@ -3163,7 +3288,7 @@
                 )}">${esc(displayPath(info.userData) || 'Unavailable')}</span>
               </div>
               <button type="button" data-action="settings-open-data"
-                class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+                class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
                 ${ICON('folder_open', 14)}<span>Open folder</span>
               </button>
             </div>
@@ -3172,14 +3297,14 @@
 
         <div id="settings-behavior" class="flex flex-col gap-gutter-md">
           <h3 class="font-headline text-headline-md text-on-surface">Behavior</h3>
-          <div class="rounded-md border border-outline-variant bg-surface-container-low flex flex-col divide-y divide-outline-variant">
+          <div class="rounded-md border border-divider bg-surface-container-low flex flex-col divide-y divide-outline-variant">
             <label class="flex items-center justify-between gap-gutter-md p-gutter-lg cursor-pointer select-none">
               <span class="flex flex-col gap-0.5">
                 <span class="font-title text-title-sm text-on-surface">Confirm before deleting</span>
                 <span class="font-body text-body-sm text-on-surface-variant">Ask before removing rows, sections or resetting data.</span>
               </span>
               <input type="checkbox" data-setting="confirmDelete" ${settings.confirmDelete ? 'checked' : ''}
-                class="w-4 h-4 rounded-sm border-outline-variant text-primary focus:ring-primary" />
+                class="w-4 h-4 rounded-sm border-divider text-primary focus:ring-primary" />
             </label>
             <label class="flex items-center justify-between gap-gutter-md p-gutter-lg cursor-pointer select-none">
               <span class="flex flex-col gap-0.5">
@@ -3187,7 +3312,7 @@
                 <span class="font-body text-body-sm text-on-surface-variant">Otherwise DevPad++ always starts on example.md.</span>
               </span>
               <input type="checkbox" data-setting="reopenLastNote" ${settings.reopenLastNote ? 'checked' : ''}
-                class="w-4 h-4 rounded-sm border-outline-variant text-primary focus:ring-primary" />
+                class="w-4 h-4 rounded-sm border-divider text-primary focus:ring-primary" />
             </label>
           </div>
         </div>
@@ -3197,14 +3322,14 @@
             <h3 class="font-headline text-headline-md text-on-surface">Local AI formatting</h3>
             <p class="font-body text-body-sm text-on-surface-variant">Optional Ollama integration for smarter note formatting. Everything stays on your machine.</p>
           </div>
-          <div class="rounded-md border border-outline-variant bg-surface-container-low flex flex-col divide-y divide-outline-variant">
+          <div class="rounded-md border border-divider bg-surface-container-low flex flex-col divide-y divide-outline-variant">
             <label class="flex items-center justify-between gap-gutter-md p-gutter-lg cursor-pointer select-none">
               <span class="flex flex-col gap-0.5">
                 <span class="font-title text-title-sm text-on-surface">Use Ollama for Auto-format</span>
                 <span class="font-body text-body-sm text-on-surface-variant">When enabled, Raw notepad → Auto-format asks your local Ollama model; the built-in formatter is used as fallback.</span>
               </span>
               <input type="checkbox" data-setting="ollamaEnabled" ${settings.ollamaEnabled ? 'checked' : ''}
-                class="w-4 h-4 rounded-sm border-outline-variant text-primary focus:ring-primary" />
+                class="w-4 h-4 rounded-sm border-divider text-primary focus:ring-primary" />
             </label>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md p-gutter-lg">
               <label class="flex flex-col gap-1">
@@ -3212,14 +3337,14 @@
                 <input id="ollama-url" data-setting-text="ollamaUrl" type="url" value="${esc(
                   settings.ollamaUrl
                 )}" placeholder="http://127.0.0.1:11434" autocomplete="off" spellcheck="false"
-                  class="bg-surface-container-lowest border border-outline-variant px-2 py-1.5 font-mono text-mono-md text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+                  class="bg-input-bg border border-input-border px-2 py-1.5 font-mono text-mono-md text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
               </label>
               <label class="flex flex-col gap-1">
                 <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Model</span>
                 <input id="ollama-model" data-setting-text="ollamaModel" type="text" value="${esc(
                   settings.ollamaModel
                 )}" placeholder="llama3.2" autocomplete="off" spellcheck="false"
-                  class="bg-surface-container-lowest border border-outline-variant px-2 py-1.5 font-mono text-mono-md text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+                  class="bg-input-bg border border-input-border px-2 py-1.5 font-mono text-mono-md text-on-surface focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
               </label>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-gutter-md p-gutter-lg">
@@ -3227,7 +3352,7 @@
                 state.ollama.message || 'Not checked'
               )}</span>
               <button type="button" data-action="settings-test-ollama"
-                class="inline-flex items-center gap-gutter-xs border border-outline-variant bg-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">
+                class="inline-flex items-center gap-gutter-xs border border-divider bg-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">
                 ${ICON('refresh', 14)}<span>Test connection</span>
               </button>
             </div>
@@ -3239,7 +3364,7 @@
 
         <div id="settings-updates" class="flex flex-col gap-gutter-md">
           <h3 class="font-headline text-headline-md text-on-surface">Updates</h3>
-          <div class="rounded-md border border-outline-variant bg-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
+          <div class="rounded-md border border-divider bg-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
             <div class="flex flex-wrap items-center justify-between gap-gutter-md">
               <div class="flex flex-col gap-0.5">
                 <span class="font-title text-title-sm text-on-surface">Current version</span>
@@ -3255,7 +3380,7 @@
               </div>
               <div class="flex flex-wrap items-center gap-gutter-xs">
                 <button type="button" data-action="settings-check-updates" ${update.state === 'checking' || update.portable ? 'disabled' : ''}
-                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed">
+                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed">
                   ${ICON('refresh', 14)}<span data-update-check-label>${updateCheckLabel()}</span>
                 </button>
                 <button type="button" data-action="settings-download-update"
@@ -3284,7 +3409,7 @@
                 )}%"></div>
               </div>
             </div>
-            <p class="font-body text-body-sm text-on-surface-variant border-t border-outline-variant pt-gutter-md">
+            <p class="font-body text-body-sm text-on-surface-variant border-t border-divider pt-gutter-md">
               Auto-update uses the feed configured for this build (<span class="font-mono text-mono-sm">build.publish</span>
               in package.json, or <span class="font-mono text-mono-sm">DEV_PAD_UPDATE_URL</span>). Installer builds update in
               place; portable builds do not auto-update.
@@ -3294,7 +3419,7 @@
 
         <div id="settings-about" class="flex flex-col gap-gutter-md">
           <h3 class="font-headline text-headline-md text-on-surface">About</h3>
-          <div class="rounded-md border border-outline-variant bg-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
+          <div class="rounded-md border border-divider bg-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
             <div class="flex items-center gap-gutter-md">
               <div class="w-10 h-10 rounded-lg bg-primary text-on-primary flex items-center justify-center">
                 ${ICON('terminal', 22)}
@@ -3331,10 +3456,10 @@
                 ${ICON('local_cafe', 15)}<span>Buy me a coffee</span>${ICON('open_in_new', 14)}
               </a>
             </div>
-            <div class="pt-gutter-md border-t border-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
+            <div class="pt-gutter-md border-t border-divider flex flex-wrap items-center justify-between gap-gutter-md">
               <span class="font-body text-body-sm text-on-surface-variant">Restore the built-in example note and snippets.</span>
               <button type="button" data-action="settings-reset-example"
-                class="inline-flex items-center gap-gutter-xs bg-surface-container text-error border border-outline-variant px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-error-container hover:text-on-error-container">
+                class="inline-flex items-center gap-gutter-xs bg-surface-container text-error border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-error-container hover:text-on-error-container">
                 ${ICON('refresh', 14)}<span>Reset example data</span>
               </button>
             </div>
@@ -3733,7 +3858,7 @@
       </div>`;
 
     if (line.kind === 'entry') {
-      return `<div class="env-line group flex items-center gap-gutter-xs border-b border-outline-variant/60 px-gutter-sm ${
+      return `<div class="env-line group flex items-center gap-gutter-xs border-b border-divider/60 px-gutter-sm ${
         line.commented ? 'bg-surface-container/60 is-commented' : 'hover:bg-surface-container/40'
       } transition-colors duration-state-change" data-env-line="${esc(line.id)}" data-env-search="${esc(
         envLineSearchText(line)
@@ -3747,13 +3872,13 @@
         }">#</span>
         <input type="text" data-env-line-id="${esc(line.id)}" data-env-field="key" value="${esc(
           line.key
-        )}" spellcheck="false" aria-label="Variable name" class="w-44 shrink-0 bg-transparent border border-transparent hover:border-outline-variant focus:border-primary focus:bg-surface-container-lowest px-1.5 py-1 font-mono text-mono-md ${
+        )}" spellcheck="false" aria-label="Variable name" class="w-44 shrink-0 bg-transparent border border-transparent hover:border-divider focus:border-primary focus:bg-surface-container-lowest px-1.5 py-1 font-mono text-mono-md ${
           line.commented ? 'italic text-on-surface-variant' : 'text-on-surface'
         } focus:outline-none" />
         <span class="shrink-0 font-mono text-mono-md text-on-surface-variant">=</span>
         <input type="text" data-env-line-id="${esc(line.id)}" data-env-field="value" value="${esc(
           line.value
-        )}" spellcheck="false" aria-label="Value for ${esc(line.key)}" class="min-w-0 flex-1 bg-transparent border border-transparent hover:border-outline-variant focus:border-primary focus:bg-surface-container-lowest px-1.5 py-1 font-mono text-mono-md ${
+        )}" spellcheck="false" aria-label="Value for ${esc(line.key)}" class="min-w-0 flex-1 bg-transparent border border-transparent hover:border-divider focus:border-primary focus:bg-surface-container-lowest px-1.5 py-1 font-mono text-mono-md ${
           line.commented ? 'italic text-on-surface-variant' : 'text-on-surface'
         } focus:outline-none" />
         ${
@@ -3783,7 +3908,7 @@
           : `<span class="min-w-0 flex-1 truncate font-mono text-mono-sm text-warning" title="${esc(
               line.raw
             )}">${esc(line.raw)}</span>`;
-    return `<div class="env-line group flex items-center gap-gutter-xs border-b border-outline-variant/40 px-gutter-sm py-1.5 ${
+    return `<div class="env-line group flex items-center gap-gutter-xs border-b border-divider/40 px-gutter-sm py-1.5 ${
       line.kind === 'comment' ? 'bg-surface-container/40' : ''
     }" data-env-line="${esc(line.id)}" data-env-search="${esc(envLineSearchText(line))}">
       ${lineNo}
@@ -3809,14 +3934,14 @@
     const pathTitle = pathLabel;
     const envStatus = envStatusLabel(env, project);
 
-    const header = `<section id="env-file" class="border-b border-outline-variant bg-gradient-to-r from-primary-container/60 via-surface-container-low to-surface-container-lowest">
+    const header = `<section id="env-file" class="border-b border-divider bg-gradient-to-r from-primary-container/60 via-surface-container-low to-surface-container-lowest">
       <div class="flex flex-wrap items-start justify-between gap-gutter-md px-gutter-xl py-gutter-lg">
         <div class="flex items-start gap-gutter-md min-w-0">
           <span class="material-symbols-outlined inline-flex items-center justify-center w-11 h-11 shrink-0 bg-primary text-on-primary text-[22px]" aria-hidden="true">key</span>
           <div class="min-w-0 flex flex-col gap-0.5">
             <div class="flex flex-wrap items-center gap-gutter-sm">
               <h1 class="font-headline text-headline-md text-on-surface">Environment</h1>
-              <span class="rounded-full border border-outline-variant bg-surface-container px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">.env</span>
+              <span class="rounded-full border border-divider bg-surface-container px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">.env</span>
               <span id="env-dirty-indicator" class="font-label text-label-sm ${
                 envStatus === 'Unsaved changes' || envStatus === 'Not loaded' ? 'text-warning' : 'text-on-surface-variant'
               }">${esc(envStatus)}</span>
@@ -3830,14 +3955,14 @@
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-gutter-sm">
-          <button type="button" data-action="env-choose-file" class="inline-flex items-center gap-gutter-xs border border-outline-variant bg-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">${ICON(
+          <button type="button" data-action="env-choose-file" class="inline-flex items-center gap-gutter-xs border border-divider bg-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">${ICON(
             'folder_open',
             15
           )}<span>Choose .env</span></button>
-          <button type="button" data-action="env-refresh" class="inline-flex items-center gap-gutter-xs border border-outline-variant bg-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high disabled:opacity-40 disabled:pointer-events-none" ${
+          <button type="button" data-action="env-refresh" class="inline-flex items-center gap-gutter-xs border border-divider bg-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high disabled:opacity-40 disabled:pointer-events-none" ${
             project.envPath || env.loaded ? '' : 'disabled'
           }>${ICON('refresh', 15)}<span>Reload</span></button>
-          <button type="button" data-action="env-open-file" class="inline-flex items-center gap-gutter-xs border border-outline-variant bg-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high disabled:opacity-40 disabled:pointer-events-none" ${
+          <button type="button" data-action="env-open-file" class="inline-flex items-center gap-gutter-xs border border-divider bg-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high disabled:opacity-40 disabled:pointer-events-none" ${
             project.envPath ? '' : 'disabled'
           }>${ICON('open_in_new', 15)}<span>Open file</span></button>
           <button type="button" data-action="env-save-file" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-1.5 font-label text-label-sm hover:bg-on-primary-container disabled:opacity-40 disabled:pointer-events-none" ${
@@ -3846,41 +3971,41 @@
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-gutter-sm px-gutter-xl pb-gutter-md">
-        <span class="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">${ICON(
+        <span class="inline-flex items-center gap-1 rounded-full border border-divider bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">${ICON(
           'data_object',
           12
         )}${stats.active} active</span>
-        <span class="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">${ICON(
+        <span class="inline-flex items-center gap-1 rounded-full border border-divider bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">${ICON(
           'format_quote',
           12
         )}${stats.commented} commented</span>
-        <span class="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">${ICON(
+        <span class="inline-flex items-center gap-1 rounded-full border border-divider bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">${ICON(
           'notes',
           12
         )}${stats.comments} comment${stats.comments === 1 ? '' : 's'}</span>
-        <span class="inline-flex items-center gap-1 rounded-full border border-outline-variant bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">${stats.lines} line${
+        <span class="inline-flex items-center gap-1 rounded-full border border-divider bg-surface-container-lowest px-2 py-0.5 font-mono text-mono-sm text-on-surface-variant">${stats.lines} line${
           stats.lines === 1 ? '' : 's'
         }</span>
       </div>
     </section>`;
 
-    const toolbar = `<div class="flex flex-wrap items-center gap-gutter-sm px-gutter-xl py-gutter-md border-b border-outline-variant bg-surface-container-lowest">
+    const toolbar = `<div class="flex flex-wrap items-center gap-gutter-sm px-gutter-xl py-gutter-md border-b border-divider bg-surface-container-lowest">
       <div class="relative flex-1 min-w-[200px]">
         <label for="env-search" class="sr-only">Filter environment variables</label>
         <span class="material-symbols-outlined absolute left-2 top-1.5 text-[16px] text-on-surface-variant" aria-hidden="true">search</span>
         <input id="env-search" type="search" value="${esc(
           state.ui.envSearch
-        )}" placeholder="Filter keys, values, or comments..." autocomplete="off" spellcheck="false" class="w-full pl-8 pr-2 py-1.5 bg-surface-container-lowest border border-outline-variant font-body text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+        )}" placeholder="Filter keys, values, or comments..." autocomplete="off" spellcheck="false" class="w-full pl-8 pr-2 py-1.5 bg-input-bg border border-input-border font-body text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
       </div>
       <div class="flex items-center gap-gutter-sm">
         <span id="env-selection-count" class="font-mono text-mono-sm text-on-surface-variant">${env.selected.size} selected</span>
-        <button type="button" data-action="env-select-all" class="border border-outline-variant bg-surface-container px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">Select all</button>
-        <button type="button" data-action="env-clear-selection" class="border border-outline-variant bg-surface-container px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">Clear</button>
-        <button type="button" data-action="env-copy-selected" class="inline-flex items-center gap-1 border border-outline-variant bg-surface-container px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">${ICON(
+        <button type="button" data-action="env-select-all" class="border border-divider bg-surface-container px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">Select all</button>
+        <button type="button" data-action="env-clear-selection" class="border border-divider bg-surface-container px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">Clear</button>
+        <button type="button" data-action="env-copy-selected" class="inline-flex items-center gap-1 border border-divider bg-surface-container px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">${ICON(
           'content_copy',
           14
         )}<span>Copy selected</span></button>
-        <button type="button" data-action="env-copy-all" class="inline-flex items-center gap-1 border border-outline-variant bg-surface-container px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">${ICON(
+        <button type="button" data-action="env-copy-all" class="inline-flex items-center gap-1 border border-divider bg-surface-container px-gutter-sm py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">${ICON(
           'file_copy',
           14
         )}<span>Copy all</span></button>
@@ -3904,12 +4029,12 @@
           </div>
         </div>
         <div class="flex items-center gap-gutter-sm">
-          <button type="button" data-action="env-refresh" class="border border-outline-variant bg-surface-container px-gutter-sm py-1 font-label text-label-sm text-on-surface hover:bg-surface-container-high">Retry</button>
+          <button type="button" data-action="env-refresh" class="border border-divider bg-surface-container px-gutter-sm py-1 font-label text-label-sm text-on-surface hover:bg-surface-container-high">Retry</button>
           <button type="button" data-action="env-choose-file" class="bg-primary text-on-primary px-gutter-sm py-1 font-label text-label-sm hover:bg-on-primary-container">Choose file</button>
         </div>
       </div>`;
     } else if (!project.envPath && !env.loaded) {
-      body = `<div class="m-gutter-xl border border-dashed border-outline-variant bg-surface-container-lowest px-gutter-xl py-10 flex flex-col items-center text-center gap-gutter-md">
+      body = `<div class="m-gutter-xl border border-dashed border-divider bg-surface-container-lowest px-gutter-xl py-10 flex flex-col items-center text-center gap-gutter-md">
         <span class="material-symbols-outlined inline-flex items-center justify-center w-14 h-14 bg-surface-container-high text-on-surface-variant text-[28px]" aria-hidden="true">key_off</span>
         <div class="flex flex-col gap-1 max-w-md">
           <h2 class="font-headline text-title-md text-on-surface">Point this project at a .env file</h2>
@@ -3920,7 +4045,7 @@
             'folder_open',
             15
           )}<span>Choose .env</span></button>
-          <button type="button" data-action="env-project-settings" class="inline-flex items-center gap-gutter-xs border border-outline-variant bg-surface-container px-gutter-md py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">${ICON(
+          <button type="button" data-action="env-project-settings" class="inline-flex items-center gap-gutter-xs border border-divider bg-surface-container px-gutter-md py-1.5 font-label text-label-sm text-on-surface hover:bg-surface-container-high">${ICON(
             'tune',
             15
           )}<span>Project settings</span></button>
@@ -3928,17 +4053,17 @@
       </div>`;
     } else {
       const rows = env.lines.map((line, index) => renderEnvLine(line, index, env)).join('');
-      body = `<div id="env-add" class="flex flex-wrap items-center gap-gutter-sm px-gutter-xl py-gutter-md border-b border-outline-variant bg-surface-container/40">
+      body = `<div id="env-add" class="flex flex-wrap items-center gap-gutter-sm px-gutter-xl py-gutter-md border-b border-divider bg-surface-container/40">
         <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Add variable</span>
-        <input id="env-new-key" type="text" placeholder="NEW_KEY" aria-label="New variable name" autocomplete="off" spellcheck="false" class="w-44 bg-surface-container-lowest border border-outline-variant px-2 py-1 font-mono text-mono-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+        <input id="env-new-key" type="text" placeholder="NEW_KEY" aria-label="New variable name" autocomplete="off" spellcheck="false" class="w-44 bg-input-bg border border-input-border px-2 py-1 font-mono text-mono-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
         <span class="font-mono text-mono-md text-on-surface-variant">=</span>
-        <input id="env-new-value" type="text" placeholder="value" aria-label="New variable value" autocomplete="off" spellcheck="false" class="min-w-[160px] flex-1 bg-surface-container-lowest border border-outline-variant px-2 py-1 font-mono text-mono-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+        <input id="env-new-value" type="text" placeholder="value" aria-label="New variable value" autocomplete="off" spellcheck="false" class="min-w-[160px] flex-1 bg-input-bg border border-input-border px-2 py-1 font-mono text-mono-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
         <button type="button" data-action="env-add-entry" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-1.5 font-label text-label-sm hover:bg-on-primary-container">${ICON(
           'add',
           15
         )}<span>Add variable</span></button>
       </div>
-      <div class="flex items-center gap-gutter-sm px-gutter-xl py-1.5 bg-surface-container border-b border-outline-variant font-label text-label-sm text-on-surface-variant uppercase tracking-wider">
+      <div class="flex items-center gap-gutter-sm px-gutter-xl py-1.5 bg-surface-container border-b border-divider font-label text-label-sm text-on-surface-variant uppercase tracking-wider">
         <span class="w-10 text-right pr-2">Line</span>
         <span class="w-3.5"></span>
         <span class="w-3"></span>
@@ -5957,7 +6082,7 @@
   }
 
   function editFieldClasses(field) {
-    return `w-full px-gutter-md py-2 rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary ${
+    return `w-full px-gutter-md py-2 rounded-md bg-input-bg border border-input-border text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary ${
       field.mono ? 'font-mono text-mono-sm' : 'font-body text-body-sm'
     }`;
   }
@@ -5969,9 +6094,9 @@
         : '';
 
     if (field.type === 'checkbox') {
-      return `<label class="${spansTwo} flex items-center gap-gutter-sm rounded-md border border-outline-variant bg-surface-container-lowest px-gutter-md py-2 cursor-pointer select-none">
+      return `<label class="${spansTwo} flex items-center gap-gutter-sm rounded-md border border-divider bg-surface-container-lowest px-gutter-md py-2 cursor-pointer select-none">
         <input type="checkbox" data-edit-field="${esc(field.key)}" ${field.value ? 'checked' : ''}
-          class="rounded-sm border-outline-variant text-primary focus:ring-primary" />
+          class="rounded-sm border-divider text-primary focus:ring-primary" />
         <span class="font-label text-label-lg text-on-surface">${esc(field.label)}</span>
       </label>`;
     }
@@ -6102,7 +6227,7 @@
     $('#edit-fields').innerHTML = groups
       .map((group) => {
         const meta = EDIT_FIELD_GROUPS[group.name] || { icon: 'tune', label: group.name };
-        return `<section class="rounded-lg border border-outline-variant bg-surface-container-low p-gutter-md flex flex-col gap-gutter-md">
+        return `<section class="rounded-lg border border-divider bg-surface-container-low p-gutter-md flex flex-col gap-gutter-md">
           <div class="flex items-center gap-gutter-sm">
             ${ICON(meta.icon, 16, 'text-primary')}
             <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">${esc(
@@ -6680,15 +6805,15 @@
     const menu = $('#tab-menu');
     menu.innerHTML = items
       .map((item) => {
-        if (item.separator) return '<div class="my-1 border-t border-outline-variant"></div>';
+        if (item.separator) return '<div class="my-1 border-t border-menu-border"></div>';
         return `<button type="button" role="menuitem" data-action="${item.action}" data-tab-id="${esc(tabId)}" ${
           item.disabled ? 'disabled' : ''
         } class="w-full flex items-center gap-gutter-sm px-gutter-md py-1.5 font-label text-label-lg text-left ${
           item.danger
             ? 'text-error hover:bg-error-container hover:text-on-error-container'
-            : 'text-on-surface hover:bg-surface-container'
+            : 'text-menu-text hover:bg-menu-hover-bg hover:text-menu-hover-text'
         } disabled:opacity-40 disabled:cursor-not-allowed">
-          ${ICON(item.icon, 16)}<span>${esc(item.label)}</span>
+          ${ICON(item.icon, 16, item.danger ? '' : 'text-icon')}<span>${esc(item.label)}</span>
         </button>`;
       })
       .join('');
@@ -7172,11 +7297,31 @@
         if (!state.themeDraft) break;
         if (state.themeDraft.mode !== (target.dataset.mode === 'light' ? 'light' : 'dark')) {
           delete state.themeDraft.roles;
-          delete state.themeDraft.colors;
+          const keptUi = retainThemeUiOverrides(state.themeDraft.colors);
+          if (keptUi) state.themeDraft.colors = keptUi;
+          else delete state.themeDraft.colors;
         }
         state.themeDraft.mode = target.dataset.mode === 'light' ? 'light' : 'dark';
         syncThemeModeButtons();
         renderThemePreview();
+        break;
+      case 'theme-token-reset': {
+        if (!state.themeDraft) break;
+        const key = target.dataset.token;
+        const colors = state.themeDraft.colors;
+        const existingKey = themeOverrideKey(colors, key);
+        if (existingKey) {
+          delete colors[existingKey];
+          if (!Object.keys(colors).length) delete state.themeDraft.colors;
+        }
+        renderThemePreview();
+        break;
+      }
+      case 'theme-reset-colors':
+        if (!state.themeDraft) break;
+        delete state.themeDraft.colors;
+        renderThemePreview();
+        showToast('Colour overrides reset to the derived palette');
         break;
       case 'theme-import-apply':
         importThemeJson();
@@ -7285,10 +7430,10 @@
           const nav = target.closest('.outline-nav');
           if (nav) {
             $$('a', nav).forEach((link) => {
-              link.classList.toggle('text-on-surface', link === target);
-              link.classList.toggle('bg-surface-container', link === target);
+              link.classList.toggle('text-menu-active-text', link === target);
+              link.classList.toggle('bg-menu-active-bg', link === target);
               link.classList.toggle('font-medium', link === target);
-              link.classList.toggle('text-on-surface-variant', link !== target);
+              link.classList.toggle('text-sidebar-muted', link !== target);
             });
           }
         }
@@ -7304,19 +7449,19 @@
             const iconEl = target.querySelector('.material-symbols-outlined');
             const originalIcon = iconEl ? iconEl.textContent : '';
             if (iconEl) iconEl.textContent = 'check';
-            target.classList.add('bg-secondary-container', 'text-on-secondary-container', 'border-secondary');
+            target.classList.add('bg-copy-active-bg', 'text-copy-active-text', 'border-copy-border');
             setTimeout(() => {
               if (iconEl && originalIcon) iconEl.textContent = originalIcon;
-              target.classList.remove('bg-secondary-container', 'text-on-secondary-container', 'border-secondary');
+              target.classList.remove('bg-copy-active-bg', 'text-copy-active-text', 'border-copy-border');
             }, 1400);
             return;
           }
           const original = textSpan.textContent;
           textSpan.textContent = 'Copied';
-          target.classList.add('bg-secondary-container', 'text-on-secondary-container', 'border-secondary');
+          target.classList.add('bg-copy-active-bg', 'text-copy-active-text', 'border-copy-border');
           setTimeout(() => {
             textSpan.textContent = original;
-            target.classList.remove('bg-secondary-container', 'text-on-secondary-container', 'border-secondary');
+            target.classList.remove('bg-copy-active-bg', 'text-copy-active-text', 'border-copy-border');
           }, 1400);
         });
         break;
@@ -7742,7 +7887,19 @@
         const hex = THEMES.normalizeHex(target.value);
         if (hex) state.themeDraft.palette[index] = hex;
         delete state.themeDraft.roles;
-        delete state.themeDraft.colors;
+        const keptUi = retainThemeUiOverrides(state.themeDraft.colors);
+        if (keptUi) state.themeDraft.colors = keptUi;
+        else delete state.themeDraft.colors;
+        renderThemePreview();
+        return;
+      }
+      if (target.matches('[data-theme-token]')) {
+        const key = target.dataset.themeToken;
+        const hex = THEMES.normalizeHex(target.value) || target.value;
+        if (!state.themeDraft.colors) state.themeDraft.colors = {};
+        const existingKey = themeOverrideKey(state.themeDraft.colors, key);
+        if (existingKey && existingKey !== key) delete state.themeDraft.colors[existingKey];
+        state.themeDraft.colors[key] = hex;
         renderThemePreview();
         return;
       }

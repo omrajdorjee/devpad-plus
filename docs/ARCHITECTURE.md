@@ -201,11 +201,20 @@ comments, blank lines, `export`, quoting, inline comments and CRLF/LF endings; t
   themes all derive the same Material-style token set.
 - `buildTheme()` resolves roles from the palette (or explicit `roles`/`colors` overrides), then
   derives containers, outlines, inverse colours and success/warning/error tokens with WCAG
-  contrast safeguards. `applyTheme()` writes the tokens to `<html>` as `R G B` CSS custom
-  properties.
+  contrast safeguards. It then derives the 56 component tokens from those Material tokens (see
+  `UI_TOKEN_GROUPS` / `createUiTokens()` — header, tabs, sidebar, menus, sections, copy buttons,
+  icons, inputs, borders), applies overrides from `colors`, `ui` or `components`, and merges
+  everything into one token set. `applyTheme()` writes the tokens to `<html>` as `R G B` CSS
+  custom properties.
 - Tailwind colours in `tailwind.config.js` reference those variables with
-  `rgb(var(--color-…) / <alpha-value>)`; custom component CSS does the same. A theme change
-  therefore repaints every utility class without a rebuild.
+  `rgb(var(--color-…) / <alpha-value>)` (including `header-bg`, `tab-active-bg`, `sidebar-bg`,
+  `menu-active-bg`, `section-header-bg`, `divider`, `copy-bg`, `icon`, `input-bg`, …); custom
+  component CSS does the same. A theme change therefore repaints every utility class without a
+  rebuild.
+- The theme dialog edits the palette/mode plus the component tokens (`renderThemeUiFields()`);
+  explicit component overrides survive palette/mode changes, per-token reset buttons remove a
+  single override, **Reset overrides** clears them all, and **Copy JSON** exports the resolved
+  token set via `serializeTheme()`.
 - Custom themes are stored in `settings.customThemes`; `settings.themeId` selects either a
   built-in id or a custom id. `theme-boot.js` applies `localStorage['devpad.theme-cache']` before
   the renderer boots, then `app.js` applies the workspace theme and refreshes the cache.

@@ -9,25 +9,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DevPad++ — Smart Notes</title>
     <!-- Bump this asset revision when renderer CSS/JS changes must bypass the local file cache. -->
-    <link rel="stylesheet" href="./styles/app.css?v=20261222-1" />
-    <script src="./themes.js?v=20261222-1"></script>
-    <script src="./theme-boot.js?v=20261222-1"></script>
+    <link rel="stylesheet" href="./styles/app.css?v=20261224-1" />
+    <script src="./themes.js?v=20261224-1"></script>
+    <script src="./theme-boot.js?v=20261224-1"></script>
   </head>
   <body class="bg-surface text-on-surface font-body text-body-md antialiased">
     <div id="app" class="app-shell h-screen flex flex-col bg-surface">
       <!-- Top Application Bar -->
       <header
-        class="app-drag flex items-center justify-between gap-gutter-lg pl-gutter-lg pr-1 py-gutter-sm bg-surface-container-low border-b border-outline-variant shrink-0"
+        class="app-drag flex items-center justify-between gap-gutter-lg pl-gutter-lg pr-1 py-gutter-sm bg-header-bg border-b border-header-border text-header-text shrink-0"
       >
         <div class="flex items-center gap-gutter-md shrink-0">
           <div class="flex items-center gap-gutter-sm">
             <div class="w-7 h-7 rounded bg-primary text-on-primary flex items-center justify-center">
               <span class="material-symbols-outlined text-[18px]" aria-hidden="true">terminal</span>
             </div>
-            <span class="font-headline text-title-md text-on-surface">DevPad++</span>
+            <span class="font-headline text-title-md text-header-text">DevPad++</span>
           </div>
           <span
-            class="hidden sm:inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-surface-container text-on-surface-variant font-mono text-mono-sm border border-outline-variant"
+            class="hidden sm:inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-header-hover text-header-muted font-mono text-mono-sm border border-header-border"
             >v2.4</span
           >
         </div>
@@ -37,7 +37,7 @@
           <label for="global-search" class="sr-only">Search notes, emails, links, or commands</label>
           <div class="relative flex items-center">
             <span
-              class="material-symbols-outlined text-[16px] text-on-surface-variant absolute left-2.5 pointer-events-none"
+              class="material-symbols-outlined text-[16px] text-header-muted absolute left-2.5 pointer-events-none"
               aria-hidden="true"
               >search</span
             >
@@ -47,10 +47,10 @@
               placeholder="Filter credentials, links, or commands..."
               autocomplete="off"
               spellcheck="false"
-              class="w-full pl-8 pr-14 py-1.5 bg-surface-container-lowest border border-outline-variant rounded font-body text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+              class="w-full pl-8 pr-14 py-1.5 bg-input-bg border border-input-border rounded font-body text-body-sm text-input-text placeholder:text-header-muted focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
             />
             <span
-              class="absolute right-2 px-1.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-mono text-mono-sm border border-outline-variant pointer-events-none"
+              class="absolute right-2 px-1.5 py-0.5 rounded-full bg-header-hover text-header-muted font-mono text-mono-sm border border-header-border pointer-events-none"
               >Ctrl+K</span
             >
           </div>
@@ -76,7 +76,7 @@
             data-action="open-settings"
             aria-label="Settings"
             title="Settings (Ctrl+,)"
-            class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
+            class="inline-flex items-center justify-center w-8 h-8 rounded text-header-muted hover:bg-header-hover hover:text-header-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
           >
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">settings</span>
           </button>
@@ -94,14 +94,14 @@
             data-action="open-new-note-dialog"
             aria-label="New note from pasted text"
             title="Paste text and parse it into a note"
-            class="inline-flex items-center justify-center w-8 h-8 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
+            class="inline-flex items-center justify-center w-8 h-8 rounded text-header-muted hover:bg-header-hover hover:text-header-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change"
           >
             <span class="material-symbols-outlined text-[18px]" aria-hidden="true">note_add</span>
           </button>
 
           <div
             id="window-controls"
-            class="hidden items-center border-l border-outline-variant pl-gutter-xs ml-gutter-xs"
+            class="hidden items-center border-l border-header-border pl-gutter-xs ml-gutter-xs"
           >
             <button type="button" data-action="win-min" class="win-control" aria-label="Minimize window" title="Minimize">
               <span class="material-symbols-outlined text-[16px]" aria-hidden="true">remove</span>
@@ -124,7 +124,7 @@
 
       <!-- Notepad++ Tab Strip -->
       <div
-        class="bg-surface-container-low border-b border-outline-variant px-gutter-sm pt-gutter-xs flex items-end shrink-0"
+        class="bg-tab-bar-bg border-b border-tab-bar-border px-gutter-sm pt-gutter-xs flex items-end shrink-0"
       >
         <div class="flex-1 min-w-0 overflow-x-auto">
           <div id="tab-list" role="tablist" aria-label="Open project notes" class="flex items-end gap-gutter-xs"></div>
@@ -136,23 +136,23 @@
         <!-- Slim Project Tree Sidebar -->
         <aside
           aria-label="Project outline and workspace files"
-          class="sidebar-scroll bg-surface-container-low border-b lg:border-b-0 lg:border-r border-outline-variant p-gutter-md flex flex-col justify-between gap-gutter-lg overflow-y-auto min-h-0"
+          class="sidebar-scroll bg-sidebar-bg text-sidebar-text border-b lg:border-b-0 lg:border-r border-sidebar-border p-gutter-md flex flex-col justify-between gap-gutter-lg overflow-y-auto min-h-0"
         >
           <div class="flex flex-col gap-gutter-md">
             <div id="workspace-switcher"></div>
-            <div id="projects-panel" class="pt-gutter-md border-t border-outline-variant"></div>
-            <div id="workspace-panel" class="pt-gutter-md border-t border-outline-variant"></div>
-            <div id="outline-panel" class="pt-gutter-md border-t border-outline-variant"></div>
+            <div id="projects-panel" class="pt-gutter-md border-t border-divider"></div>
+            <div id="workspace-panel" class="pt-gutter-md border-t border-divider"></div>
+            <div id="outline-panel" class="pt-gutter-md border-t border-divider"></div>
           </div>
 
-          <div class="pt-gutter-md border-t border-outline-variant flex items-center justify-between text-label-sm font-label text-on-surface-variant">
+          <div class="pt-gutter-md border-t border-divider flex items-center justify-between text-label-sm font-label text-sidebar-muted">
             <span>Auto-parsed tokens</span>
             <span class="font-mono text-mono-sm text-secondary">Active</span>
           </div>
         </aside>
 
         <!-- Smart Editor Canvas -->
-        <main class="bg-surface-container-lowest flex flex-col min-h-0 min-w-0">
+        <main class="bg-editor-bg text-editor-text flex flex-col min-h-0 min-w-0">
           <div id="subtoolbar"></div>
           <div id="editor-scroll" class="editor-scroll flex-1 min-h-0 overflow-y-auto flex flex-col">
             <div id="editor-content" role="tabpanel" tabindex="0" aria-label="Note editor" class="min-h-full flex-1 focus:outline-none"></div>
@@ -162,7 +162,7 @@
 
       <!-- Bottom Status Bar -->
       <footer
-        class="px-gutter-lg py-1 bg-surface-container-low border-t border-outline-variant flex items-center justify-between font-mono text-mono-sm text-on-surface-variant shrink-0"
+        class="px-gutter-lg py-1 bg-status-bar-bg border-t border-status-bar-border flex items-center justify-between font-mono text-mono-sm text-status-bar-text shrink-0"
       >
         <div id="status-left" class="flex items-center gap-gutter-md"></div>
         <div id="status-right" class="flex items-center gap-gutter-md">
@@ -177,7 +177,7 @@
     <!-- Floating Copy Toast -->
     <div id="copy-toast" class="fixed bottom-8 right-6 z-50 hidden" role="status" aria-live="polite">
       <div
-        class="toast-enter inline-flex items-center gap-gutter-md bg-inverse-surface text-inverse-on-surface px-gutter-md py-gutter-sm rounded-md shadow-lg border border-outline-variant"
+        class="toast-enter inline-flex items-center gap-gutter-md bg-inverse-surface text-inverse-on-surface px-gutter-md py-gutter-sm rounded-md shadow-lg border border-divider"
       >
         <span class="material-symbols-outlined text-[18px] text-secondary-container" aria-hidden="true">check_circle</span>
         <span id="toast-message" class="font-body text-body-sm">Copied to clipboard</span>
@@ -201,10 +201,10 @@
       aria-labelledby="smart-paste-title"
     >
       <div
-        class="modal-enter w-full max-w-xl max-h-[92vh] overflow-hidden bg-surface-container-lowest border border-outline-variant rounded-xl shadow-2xl flex flex-col"
+        class="modal-enter w-full max-w-xl max-h-[92vh] overflow-hidden bg-surface-container-lowest border border-divider rounded-xl shadow-2xl flex flex-col"
       >
         <div
-          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-outline-variant bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
+          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-divider bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
         >
           <span
             class="material-symbols-outlined w-11 h-11 rounded-lg bg-primary text-on-primary text-[22px] shadow-sm inline-flex items-center justify-center shrink-0"
@@ -236,7 +236,7 @@
               value="qa-sprint-14.md"
               autocomplete="off"
               spellcheck="false"
-              class="w-full px-gutter-md py-2 rounded-md bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+              class="w-full px-gutter-md py-2 rounded-md bg-surface-container-low border border-divider font-mono text-mono-sm text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
             />
           </label>
           <label class="flex flex-col gap-gutter-xs">
@@ -250,7 +250,7 @@
               id="smart-paste-input"
               rows="7"
               spellcheck="false"
-              class="w-full p-gutter-md rounded-md bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary resize-y"
+              class="w-full p-gutter-md rounded-md bg-surface-container-low border border-divider font-mono text-mono-sm text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary resize-y"
             >make migrate
 https://api.example.com/admin
 qa@example.com
@@ -260,7 +260,7 @@ Password - Password123!</textarea
         </div>
 
         <div
-          class="flex flex-wrap items-center justify-between gap-gutter-md px-gutter-xl py-gutter-md border-t border-outline-variant bg-surface-container-low shrink-0"
+          class="flex flex-wrap items-center justify-between gap-gutter-md px-gutter-xl py-gutter-md border-t border-divider bg-surface-container-low shrink-0"
         >
           <span class="inline-flex items-center gap-gutter-xs font-body text-label-sm text-on-surface-variant">
             <span class="material-symbols-outlined text-[14px]" aria-hidden="true">info</span>
@@ -270,7 +270,7 @@ Password - Password123!</textarea
             <button
               type="button"
               data-action="close-new-note"
-              class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
+              class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-divider font-label text-label-lg hover:bg-surface-container-high"
             >
               Cancel
             </button>
@@ -296,10 +296,10 @@ Password - Password123!</textarea
       aria-labelledby="env-export-title"
     >
       <div
-        class="modal-enter w-full max-w-lg overflow-hidden bg-surface-container-lowest border border-outline-variant rounded-xl shadow-2xl flex flex-col"
+        class="modal-enter w-full max-w-lg overflow-hidden bg-surface-container-lowest border border-divider rounded-xl shadow-2xl flex flex-col"
       >
         <div
-          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-outline-variant bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
+          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-divider bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
         >
           <span
             class="material-symbols-outlined w-11 h-11 rounded-lg bg-primary text-on-primary text-[22px] shadow-sm inline-flex items-center justify-center shrink-0"
@@ -331,17 +331,17 @@ Password - Password123!</textarea
               rows="7"
               readonly
               spellcheck="false"
-              class="w-full p-gutter-md rounded-md bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary resize-y"
+              class="w-full p-gutter-md rounded-md bg-surface-container-low border border-divider font-mono text-mono-sm text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary resize-y"
             ></textarea>
           </label>
         </div>
         <div
-          class="flex flex-wrap items-center justify-end gap-gutter-sm px-gutter-xl py-gutter-md border-t border-outline-variant bg-surface-container-low shrink-0"
+          class="flex flex-wrap items-center justify-end gap-gutter-sm px-gutter-xl py-gutter-md border-t border-divider bg-surface-container-low shrink-0"
         >
           <button
             type="button"
             data-action="env-save-file"
-            class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
+            class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-divider font-label text-label-lg hover:bg-surface-container-high"
           >
             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>
             <span>Save file…</span>
@@ -361,7 +361,7 @@ Password - Password123!</textarea
     <!-- Tab context menu -->
     <div
       id="tab-menu"
-      class="fixed z-[70] hidden min-w-[220px] rounded-md border border-outline-variant bg-surface-container-lowest shadow-xl py-1"
+      class="fixed z-[70] hidden min-w-[220px] rounded-md border border-menu-border bg-menu-bg text-menu-text shadow-xl py-1"
       role="menu"
       aria-label="Tab actions"
     ></div>
@@ -375,10 +375,10 @@ Password - Password123!</textarea
       aria-labelledby="rename-title"
     >
       <div
-        class="modal-enter w-full max-w-md overflow-hidden bg-surface-container-lowest border border-outline-variant rounded-xl shadow-2xl flex flex-col"
+        class="modal-enter w-full max-w-md overflow-hidden bg-surface-container-lowest border border-divider rounded-xl shadow-2xl flex flex-col"
       >
         <div
-          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-outline-variant bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
+          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-divider bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
         >
           <span
             class="material-symbols-outlined w-11 h-11 rounded-lg bg-primary text-on-primary text-[22px] shadow-sm inline-flex items-center justify-center shrink-0"
@@ -406,17 +406,17 @@ Password - Password123!</textarea
               type="text"
               autocomplete="off"
               spellcheck="false"
-              class="w-full px-gutter-md py-2 rounded-md bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+              class="w-full px-gutter-md py-2 rounded-md bg-surface-container-low border border-divider font-mono text-mono-sm text-on-surface shadow-sm focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
             />
           </label>
         </div>
         <div
-          class="flex items-center justify-end gap-gutter-sm px-gutter-xl py-gutter-md border-t border-outline-variant bg-surface-container-low shrink-0"
+          class="flex items-center justify-end gap-gutter-sm px-gutter-xl py-gutter-md border-t border-divider bg-surface-container-low shrink-0"
         >
           <button
             type="button"
             data-action="close-rename"
-            class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
+            class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-divider font-label text-label-lg hover:bg-surface-container-high"
           >
             Cancel
           </button>
@@ -441,10 +441,10 @@ Password - Password123!</textarea
       aria-labelledby="edit-modal-title"
     >
       <div
-        class="modal-enter w-full max-w-4xl max-h-[92vh] overflow-hidden bg-surface-container-lowest border border-outline-variant rounded-xl shadow-2xl flex flex-col"
+        class="modal-enter w-full max-w-4xl max-h-[92vh] overflow-hidden bg-surface-container-lowest border border-divider rounded-xl shadow-2xl flex flex-col"
       >
         <div
-          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-outline-variant bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
+          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-divider bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
         >
           <span
             id="edit-modal-icon"
@@ -469,7 +469,7 @@ Password - Password123!</textarea
         <div class="flex-1 min-h-0 overflow-y-auto px-gutter-xl py-gutter-lg grid grid-cols-1 lg:grid-cols-[minmax(0,_1fr)_320px] gap-gutter-lg items-start" id="edit-modal-body">
           <div id="edit-fields" class="flex flex-col gap-gutter-md"></div>
 
-          <section class="rounded-lg border border-outline-variant bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm lg:sticky lg:top-0">
+          <section class="rounded-lg border border-divider bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm lg:sticky lg:top-0">
             <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
               <div class="flex items-center gap-gutter-sm">
                 <span class="material-symbols-outlined text-[17px] text-primary" aria-hidden="true">tag</span>
@@ -478,7 +478,7 @@ Password - Password123!</textarea
               <span class="font-body text-label-sm text-on-surface-variant">Colour + icon labels for faster scanning</span>
             </div>
             <div id="edit-tags" class="flex flex-wrap items-center gap-gutter-xs min-h-[26px]"></div>
-            <div class="rounded-md border border-outline-variant bg-surface-container-lowest p-gutter-sm flex flex-col gap-gutter-sm">
+            <div class="rounded-md border border-divider bg-surface-container-lowest p-gutter-sm flex flex-col gap-gutter-sm">
               <div class="flex flex-wrap items-center gap-gutter-xs">
                 <label for="edit-tag-text" class="sr-only">Tag name</label>
                 <input
@@ -487,12 +487,12 @@ Password - Password123!</textarea
                   placeholder="Tag name, e.g. billing"
                   autocomplete="off"
                   spellcheck="false"
-                  class="flex-1 min-w-[170px] px-gutter-md py-1.5 rounded-md bg-surface-container-low border border-outline-variant font-body text-body-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+                  class="flex-1 min-w-[170px] px-gutter-md py-1.5 rounded-md bg-surface-container-low border border-divider font-body text-body-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
                 />
                 <button
                   type="button"
                   data-action="edit-tag-add"
-                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-md py-1.5 rounded-md font-label text-label-sm hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-md py-1.5 rounded-md font-label text-label-sm hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <span class="material-symbols-outlined text-[14px]" aria-hidden="true">add</span><span>Add tag</span>
                 </button>
@@ -508,7 +508,7 @@ Password - Password123!</textarea
                   <div id="edit-tag-icon-picker" class="icon-picker" data-picker="tag-icon"></div>
                 </div>
               </div>
-              <div class="flex items-center gap-gutter-sm pt-gutter-xs border-t border-outline-variant/70">
+              <div class="flex items-center gap-gutter-sm pt-gutter-xs border-t border-divider/70">
                 <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Preview</span>
                 <span id="edit-tag-preview" class="flex flex-wrap items-center gap-gutter-xs"></span>
               </div>
@@ -517,7 +517,7 @@ Password - Password123!</textarea
         </div>
 
         <div
-          class="flex flex-wrap items-center justify-between gap-gutter-md px-gutter-xl py-gutter-md border-t border-outline-variant bg-surface-container-low shrink-0"
+          class="flex flex-wrap items-center justify-between gap-gutter-md px-gutter-xl py-gutter-md border-t border-divider bg-surface-container-low shrink-0"
         >
           <span class="inline-flex items-center gap-gutter-xs font-body text-label-sm text-on-surface-variant">
             <span class="material-symbols-outlined text-[14px]" aria-hidden="true">info</span>
@@ -527,7 +527,7 @@ Password - Password123!</textarea
             <button
               type="button"
               data-action="close-edit"
-              class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
+              class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-divider font-label text-label-lg hover:bg-surface-container-high"
             >
               Cancel
             </button>
@@ -553,10 +553,10 @@ Password - Password123!</textarea
       aria-labelledby="theme-modal-title"
     >
       <div
-        class="modal-enter w-full max-w-3xl max-h-[92vh] overflow-hidden bg-surface-container-lowest border border-outline-variant rounded-xl shadow-2xl flex flex-col"
+        class="modal-enter w-full max-w-3xl max-h-[92vh] overflow-hidden bg-surface-container-lowest border border-divider rounded-xl shadow-2xl flex flex-col"
       >
         <div
-          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-outline-variant bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
+          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-divider bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
         >
           <span
             id="theme-modal-icon"
@@ -591,7 +591,7 @@ Password - Password123!</textarea
                   autocomplete="off"
                   spellcheck="false"
                   placeholder="My theme"
-                  class="w-full px-gutter-md py-2 rounded-md bg-surface-container-low border border-outline-variant font-body text-body-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+                  class="w-full px-gutter-md py-2 rounded-md bg-surface-container-low border border-divider font-body text-body-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
                 />
               </label>
 
@@ -603,7 +603,7 @@ Password - Password123!</textarea
                     id="theme-mode-light"
                     data-action="theme-mode"
                     data-mode="light"
-                    class="theme-mode-btn inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-md border border-outline-variant bg-surface-container text-on-surface-variant font-label text-label-sm hover:bg-surface-container-high"
+                    class="theme-mode-btn inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-md border border-divider bg-surface-container text-on-surface-variant font-label text-label-sm hover:bg-surface-container-high"
                   >
                     <span>Light</span>
                   </button>
@@ -612,7 +612,7 @@ Password - Password123!</textarea
                     id="theme-mode-dark"
                     data-action="theme-mode"
                     data-mode="dark"
-                    class="theme-mode-btn inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-md border border-outline-variant bg-surface-container text-on-surface-variant font-label text-label-sm hover:bg-surface-container-high"
+                    class="theme-mode-btn inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-md border border-divider bg-surface-container text-on-surface-variant font-label text-label-sm hover:bg-surface-container-high"
                   >
                     <span>Dark</span>
                   </button>
@@ -625,29 +625,29 @@ Password - Password123!</textarea
                   <span class="font-body text-label-sm text-on-surface-variant">Roles are derived automatically</span>
                 </div>
                 <div id="theme-palette-fields" class="grid grid-cols-2 gap-gutter-sm">
-                  <label class="theme-color-field flex items-center gap-gutter-sm border border-outline-variant bg-surface-container-low p-2 cursor-pointer">
-                    <input type="color" id="theme-color-0" data-theme-color="0" class="theme-color-input w-8 h-8 p-0 border border-outline-variant bg-transparent cursor-pointer" />
+                  <label class="theme-color-field flex items-center gap-gutter-sm border border-divider bg-surface-container-low p-2 cursor-pointer">
+                    <input type="color" id="theme-color-0" data-theme-color="0" class="theme-color-input w-8 h-8 p-0 border border-divider bg-transparent cursor-pointer" />
                     <span class="flex flex-col min-w-0">
                       <span class="font-label text-label-sm text-on-surface-variant">Colour 1</span>
                       <span id="theme-color-label-0" class="font-mono text-mono-sm text-on-surface truncate">#37353E</span>
                     </span>
                   </label>
-                  <label class="theme-color-field flex items-center gap-gutter-sm border border-outline-variant bg-surface-container-low p-2 cursor-pointer">
-                    <input type="color" id="theme-color-1" data-theme-color="1" class="theme-color-input w-8 h-8 p-0 border border-outline-variant bg-transparent cursor-pointer" />
+                  <label class="theme-color-field flex items-center gap-gutter-sm border border-divider bg-surface-container-low p-2 cursor-pointer">
+                    <input type="color" id="theme-color-1" data-theme-color="1" class="theme-color-input w-8 h-8 p-0 border border-divider bg-transparent cursor-pointer" />
                     <span class="flex flex-col min-w-0">
                       <span class="font-label text-label-sm text-on-surface-variant">Colour 2</span>
                       <span id="theme-color-label-1" class="font-mono text-mono-sm text-on-surface truncate">#44444E</span>
                     </span>
                   </label>
-                  <label class="theme-color-field flex items-center gap-gutter-sm border border-outline-variant bg-surface-container-low p-2 cursor-pointer">
-                    <input type="color" id="theme-color-2" data-theme-color="2" class="theme-color-input w-8 h-8 p-0 border border-outline-variant bg-transparent cursor-pointer" />
+                  <label class="theme-color-field flex items-center gap-gutter-sm border border-divider bg-surface-container-low p-2 cursor-pointer">
+                    <input type="color" id="theme-color-2" data-theme-color="2" class="theme-color-input w-8 h-8 p-0 border border-divider bg-transparent cursor-pointer" />
                     <span class="flex flex-col min-w-0">
                       <span class="font-label text-label-sm text-on-surface-variant">Colour 3</span>
                       <span id="theme-color-label-2" class="font-mono text-mono-sm text-on-surface truncate">#715A5A</span>
                     </span>
                   </label>
-                  <label class="theme-color-field flex items-center gap-gutter-sm border border-outline-variant bg-surface-container-low p-2 cursor-pointer">
-                    <input type="color" id="theme-color-3" data-theme-color="3" class="theme-color-input w-8 h-8 p-0 border border-outline-variant bg-transparent cursor-pointer" />
+                  <label class="theme-color-field flex items-center gap-gutter-sm border border-divider bg-surface-container-low p-2 cursor-pointer">
+                    <input type="color" id="theme-color-3" data-theme-color="3" class="theme-color-input w-8 h-8 p-0 border border-divider bg-transparent cursor-pointer" />
                     <span class="flex flex-col min-w-0">
                       <span class="font-label text-label-sm text-on-surface-variant">Colour 4</span>
                       <span id="theme-color-label-3" class="font-mono text-mono-sm text-on-surface truncate">#D3DAD9</span>
@@ -659,31 +659,51 @@ Password - Password123!</textarea
 
             <div class="flex flex-col gap-gutter-sm">
               <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Preview</span>
-              <div id="theme-preview" class="border border-outline-variant p-gutter-md flex flex-col gap-gutter-md"></div>
+              <div id="theme-preview" class="border border-divider p-gutter-md flex flex-col gap-gutter-md"></div>
               <p class="font-body text-label-sm text-on-surface-variant">
                 The palette is converted into background, surface, primary, accent and text roles. Your selection applies instantly.
               </p>
             </div>
           </div>
 
-          <details id="theme-import-details" class="border border-outline-variant bg-surface-container-low">
+          <section class="border border-divider bg-surface-container-low flex flex-col">
+            <div class="flex flex-wrap items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm border-b border-divider">
+              <div class="flex flex-col gap-0.5">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Component colours</span>
+                <span class="font-body text-label-sm text-on-surface-variant">
+                  Override the header, tabs, sidebar, menu items, sections, copy buttons, icons, inputs and borders. Unset values are derived from the palette.
+                </span>
+              </div>
+              <button
+                type="button"
+                data-action="theme-reset-colors"
+                class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-1 rounded font-label text-label-sm hover:bg-surface-container-high"
+              >
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">restart_alt</span>
+                <span>Reset overrides</span>
+              </button>
+            </div>
+            <div id="theme-ui-fields" class="p-gutter-md grid grid-cols-1 md:grid-cols-2 gap-gutter-md"></div>
+          </section>
+
+          <details id="theme-import-details" class="border border-divider bg-surface-container-low">
             <summary class="px-gutter-md py-gutter-sm cursor-pointer font-label text-label-sm text-on-surface-variant uppercase tracking-wider select-none">
               Import / paste theme JSON
             </summary>
-            <div class="p-gutter-md border-t border-outline-variant flex flex-col gap-gutter-sm">
+            <div class="p-gutter-md border-t border-divider flex flex-col gap-gutter-sm">
               <label for="theme-json" class="sr-only">Theme JSON</label>
               <textarea
                 id="theme-json"
                 rows="6"
                 spellcheck="false"
-                class="w-full px-gutter-md py-2 rounded-md bg-surface-container-lowest border border-outline-variant font-mono text-mono-sm text-on-surface resize-y focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+                class="w-full px-gutter-md py-2 rounded-md bg-surface-container-lowest border border-divider font-mono text-mono-sm text-on-surface resize-y focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
               ></textarea>
               <div class="flex items-center justify-between gap-gutter-md">
                 <span class="font-body text-label-sm text-on-surface-variant">Supports palette JSON, roles and full color overrides.</span>
                 <button
                   type="button"
                   data-action="theme-import-apply"
-                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-md py-1.5 rounded-md font-label text-label-sm hover:bg-surface-container-high"
+                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-md py-1.5 rounded-md font-label text-label-sm hover:bg-surface-container-high"
                 >
                   <span class="material-symbols-outlined text-[14px]" aria-hidden="true">download</span>
                   <span>Load JSON</span>
@@ -694,12 +714,12 @@ Password - Password123!</textarea
         </div>
 
         <div
-          class="flex flex-wrap items-center justify-between gap-gutter-md px-gutter-xl py-gutter-md border-t border-outline-variant bg-surface-container-low shrink-0"
+          class="flex flex-wrap items-center justify-between gap-gutter-md px-gutter-xl py-gutter-md border-t border-divider bg-surface-container-low shrink-0"
         >
           <button
             type="button"
             data-action="theme-copy-json"
-            class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-outline-variant px-gutter-sm py-gutter-sm rounded-md font-label text-label-sm hover:bg-surface-container-high"
+            class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-sm rounded-md font-label text-label-sm hover:bg-surface-container-high"
           >
             <span class="material-symbols-outlined text-[14px]" aria-hidden="true">content_copy</span>
             <span>Copy JSON</span>
@@ -708,7 +728,7 @@ Password - Password123!</textarea
             <button
               type="button"
               data-action="close-theme"
-              class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
+              class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-divider font-label text-label-lg hover:bg-surface-container-high"
             >
               Cancel
             </button>
@@ -733,8 +753,8 @@ Password - Password123!</textarea
       aria-modal="true"
       aria-labelledby="workspace-modal-title"
     >
-      <div class="modal-enter w-full max-w-lg max-h-[92vh] overflow-y-auto bg-surface-container-lowest border border-outline-variant shadow-2xl flex flex-col">
-        <div class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-outline-variant bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest">
+      <div class="modal-enter w-full max-w-lg max-h-[92vh] overflow-y-auto bg-surface-container-lowest border border-divider shadow-2xl flex flex-col">
+        <div class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-divider bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest">
           <span class="material-symbols-outlined w-11 h-11 bg-primary text-on-primary text-[22px] inline-flex items-center justify-center shrink-0" aria-hidden="true" id="workspace-modal-icon">workspaces</span>
           <div class="flex flex-col gap-0.5 min-w-0 flex-1">
             <h2 id="workspace-modal-title" class="font-headline text-headline-md text-on-surface">New workspace</h2>
@@ -747,26 +767,26 @@ Password - Password123!</textarea
         <div class="px-gutter-xl py-gutter-lg flex flex-col gap-gutter-lg">
           <label class="flex flex-col gap-gutter-xs">
             <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Name</span>
-            <input id="workspace-name" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="My workspace" class="w-full px-gutter-md py-gutter-sm bg-surface-container-lowest border border-outline-variant font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+            <input id="workspace-name" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="My workspace" class="w-full px-gutter-md py-gutter-sm bg-surface-container-lowest border border-divider font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
           </label>
           <div id="workspace-env-field" class="hidden flex-col gap-gutter-xs">
             <label for="workspace-env-path" class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Environment file</label>
             <div class="flex items-center gap-gutter-sm">
-              <input id="workspace-env-path" type="text" autocomplete="off" spellcheck="false" placeholder="C:\path\to\project\.env" class="min-w-0 flex-1 px-gutter-md py-gutter-sm bg-surface-container-lowest border border-outline-variant font-mono text-mono-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
-              <button type="button" data-action="workspace-pick-env" class="inline-flex items-center gap-gutter-xs border border-outline-variant bg-surface-container px-gutter-sm py-gutter-sm font-label text-label-sm text-on-surface hover:bg-surface-container-high">
+              <input id="workspace-env-path" type="text" autocomplete="off" spellcheck="false" placeholder="C:\path\to\project\.env" class="min-w-0 flex-1 px-gutter-md py-gutter-sm bg-surface-container-lowest border border-divider font-mono text-mono-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+              <button type="button" data-action="workspace-pick-env" class="inline-flex items-center gap-gutter-xs border border-divider bg-surface-container px-gutter-sm py-gutter-sm font-label text-label-sm text-on-surface hover:bg-surface-container-high">
                 <span class="material-symbols-outlined text-[15px]" aria-hidden="true">folder_open</span>
                 <span>Browse</span>
               </button>
             </div>
             <p class="font-body text-body-sm text-on-surface-variant">DevPad reads this file directly. You can change or clear the path later from the project settings.</p>
           </div>
-          <div id="workspace-dialog-note" class="flex items-start gap-gutter-sm border border-outline-variant bg-surface-container-low px-gutter-md py-gutter-sm font-body text-body-sm text-on-surface-variant">
+          <div id="workspace-dialog-note" class="flex items-start gap-gutter-sm border border-divider bg-surface-container-low px-gutter-md py-gutter-sm font-body text-body-sm text-on-surface-variant">
             <span class="material-symbols-outlined text-[16px] text-primary shrink-0" aria-hidden="true">info</span>
             <span id="workspace-dialog-note-text">A starter note will be created for the new project.</span>
           </div>
         </div>
-        <div class="flex items-center justify-end gap-gutter-sm px-gutter-xl py-gutter-md border-t border-outline-variant bg-surface-container-low">
-          <button type="button" data-action="close-workspace" class="px-gutter-md py-gutter-sm bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high">Cancel</button>
+        <div class="flex items-center justify-end gap-gutter-sm px-gutter-xl py-gutter-md border-t border-divider bg-surface-container-low">
+          <button type="button" data-action="close-workspace" class="px-gutter-md py-gutter-sm bg-surface-container text-on-surface border border-divider font-label text-label-lg hover:bg-surface-container-high">Cancel</button>
           <button type="button" data-action="save-workspace" class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm bg-primary text-on-primary font-label text-label-lg hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
             <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>
             <span id="workspace-save-label">Create workspace</span>
@@ -785,7 +805,7 @@ Password - Password123!</textarea
       aria-modal="true"
       aria-labelledby="confirm-title"
     >
-      <div class="modal-enter w-full max-w-md bg-surface-container-lowest border border-outline-variant rounded-xl shadow-2xl p-gutter-xl flex flex-col gap-gutter-md">
+      <div class="modal-enter w-full max-w-md bg-surface-container-lowest border border-divider rounded-xl shadow-2xl p-gutter-xl flex flex-col gap-gutter-md">
         <div class="flex items-start gap-gutter-md">
           <span class="inline-flex items-center justify-center w-11 h-11 rounded-lg bg-error-container text-on-error-container shrink-0" aria-hidden="true">
             <span class="material-symbols-outlined text-[22px]">delete</span>
@@ -795,11 +815,11 @@ Password - Password123!</textarea
             <p id="confirm-message" class="font-body text-body-sm text-on-surface-variant">This action cannot be undone.</p>
           </div>
         </div>
-        <div class="flex items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-outline-variant">
+        <div class="flex items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-divider">
           <button
             type="button"
             data-action="confirm-cancel"
-            class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-high"
+            class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-divider font-label text-label-lg hover:bg-surface-container-high"
           >
             Cancel
           </button>
@@ -816,7 +836,7 @@ Password - Password123!</textarea
     </div>
 
     <!-- Keep the revision token in sync with the stylesheet/head scripts above. -->
-    <script src="./model.js?v=20261222-1"></script>
-    <script src="./app.js?v=20261222-1"></script>
+    <script src="./model.js?v=20261224-1"></script>
+    <script src="./app.js?v=20261224-1"></script>
   </body>
 </html>

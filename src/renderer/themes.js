@@ -302,20 +302,185 @@
     };
   }
 
+  // Component-level UI tokens derived from the Material tokens above. Themes can
+  // override any of them (flat `colors` keys or grouped under `ui`/`components`)
+  // to recolour the app chrome independently from the base palette.
+  const UI_TOKEN_GROUPS = [
+    {
+      id: 'chrome',
+      label: 'Header, tabs & chrome',
+      tokens: [
+        { key: 'headerBg', label: 'Header background' },
+        { key: 'headerText', label: 'Header text' },
+        { key: 'headerMuted', label: 'Header muted text & icons' },
+        { key: 'headerBorder', label: 'Header border' },
+        { key: 'headerHover', label: 'Header button hover' },
+        { key: 'tabBarBg', label: 'Tab bar background' },
+        { key: 'tabBarBorder', label: 'Tab bar border' },
+        { key: 'tabBg', label: 'Tab background' },
+        { key: 'tabText', label: 'Tab text' },
+        { key: 'tabHoverBg', label: 'Tab hover background' },
+        { key: 'tabActiveBg', label: 'Active tab background' },
+        { key: 'tabActiveText', label: 'Active tab text' },
+        { key: 'tabActiveBorder', label: 'Active tab accent border' },
+        { key: 'toolbarBg', label: 'Subtoolbar background' },
+        { key: 'toolbarText', label: 'Subtoolbar text' },
+        { key: 'toolbarBorder', label: 'Subtoolbar border' },
+        { key: 'statusBarBg', label: 'Status bar background' },
+        { key: 'statusBarText', label: 'Status bar text' },
+        { key: 'statusBarBorder', label: 'Status bar border' },
+        { key: 'editorBg', label: 'Editor canvas background' },
+        { key: 'editorText', label: 'Editor canvas text' },
+      ],
+    },
+    {
+      id: 'sidebar',
+      label: 'Sidebar & menus',
+      tokens: [
+        { key: 'sidebarBg', label: 'Sidebar background' },
+        { key: 'sidebarBorder', label: 'Sidebar border' },
+        { key: 'sidebarText', label: 'Sidebar text' },
+        { key: 'sidebarMuted', label: 'Sidebar muted text & icons' },
+        { key: 'menuBg', label: 'Menu background' },
+        { key: 'menuText', label: 'Menu item text' },
+        { key: 'menuHoverBg', label: 'Menu item hover background' },
+        { key: 'menuHoverText', label: 'Menu item hover text' },
+        { key: 'menuActiveBg', label: 'Menu item active background' },
+        { key: 'menuActiveText', label: 'Menu item active text' },
+        { key: 'menuBorder', label: 'Menu border' },
+      ],
+    },
+    {
+      id: 'sections',
+      label: 'Sections, rows & borders',
+      tokens: [
+        { key: 'sectionBg', label: 'Section background' },
+        { key: 'sectionHeaderBg', label: 'Section title background' },
+        { key: 'sectionHeaderText', label: 'Section title text' },
+        { key: 'sectionBorder', label: 'Section border' },
+        { key: 'rowHoverBg', label: 'Row hover background' },
+        { key: 'divider', label: 'Border separators' },
+      ],
+    },
+    {
+      id: 'copy',
+      label: 'Copy buttons',
+      tokens: [
+        { key: 'copyBg', label: 'Copy button background' },
+        { key: 'copyText', label: 'Copy button text & icon' },
+        { key: 'copyBorder', label: 'Copy button border' },
+        { key: 'copyHoverBg', label: 'Copy button hover background' },
+        { key: 'copyHoverText', label: 'Copy button hover text' },
+        { key: 'copyActiveBg', label: 'Copied state background' },
+        { key: 'copyActiveText', label: 'Copied state text' },
+      ],
+    },
+    {
+      id: 'details',
+      label: 'Icons, inputs & highlights',
+      tokens: [
+        { key: 'icon', label: 'Icons (muted)' },
+        { key: 'iconActive', label: 'Icons (accent)' },
+        { key: 'inputBg', label: 'Input background' },
+        { key: 'inputText', label: 'Input text' },
+        { key: 'inputBorder', label: 'Input border' },
+        { key: 'scrollbar', label: 'Scrollbar thumb' },
+        { key: 'scrollbarHover', label: 'Scrollbar thumb hover' },
+        { key: 'selectionBg', label: 'Text selection background' },
+        { key: 'selectionText', label: 'Text selection text' },
+        { key: 'codeBg', label: 'Code block background' },
+        { key: 'codeText', label: 'Code block text' },
+      ],
+    },
+  ];
+
+  const UI_TOKEN_KEYS = UI_TOKEN_GROUPS.flatMap((group) => group.tokens.map((token) => token.key));
+  const UI_TOKEN_KEY_SET = new Set(UI_TOKEN_KEYS);
+
+  function createUiTokens(colors) {
+    return {
+      headerBg: colors.surfaceContainerLow,
+      headerText: colors.onSurface,
+      headerMuted: colors.onSurfaceVariant,
+      headerBorder: colors.outlineVariant,
+      headerHover: colors.surfaceContainer,
+      tabBarBg: colors.surfaceContainerLow,
+      tabBarBorder: colors.outlineVariant,
+      tabBg: colors.surfaceContainerLow,
+      tabText: colors.onSurfaceVariant,
+      tabHoverBg: colors.surfaceContainer,
+      tabActiveBg: colors.surfaceContainerLowest,
+      tabActiveText: colors.onSurface,
+      tabActiveBorder: colors.primary,
+      toolbarBg: colors.surfaceContainerLowest,
+      toolbarText: colors.onSurfaceVariant,
+      toolbarBorder: colors.outlineVariant,
+      statusBarBg: colors.surfaceContainerLow,
+      statusBarText: colors.onSurfaceVariant,
+      statusBarBorder: colors.outlineVariant,
+      editorBg: colors.surfaceContainerLowest,
+      editorText: colors.onSurface,
+      sidebarBg: colors.surfaceContainerLow,
+      sidebarBorder: colors.outlineVariant,
+      sidebarText: colors.onSurface,
+      sidebarMuted: colors.onSurfaceVariant,
+      menuBg: colors.surfaceContainerLowest,
+      menuText: colors.onSurface,
+      menuHoverBg: colors.surfaceContainer,
+      menuHoverText: colors.onSurface,
+      menuActiveBg: colors.surfaceContainerHigh,
+      menuActiveText: colors.onSurface,
+      menuBorder: colors.outlineVariant,
+      sectionBg: colors.surfaceContainerLowest,
+      sectionHeaderBg: colors.surfaceContainerLow,
+      sectionHeaderText: colors.onSurface,
+      sectionBorder: colors.outlineVariant,
+      rowHoverBg: colors.surfaceContainerLow,
+      divider: colors.outlineVariant,
+      copyBg: colors.surfaceContainer,
+      copyText: colors.onSurface,
+      copyBorder: colors.outlineVariant,
+      copyHoverBg: colors.surfaceContainerHigh,
+      copyHoverText: colors.onSurface,
+      copyActiveBg: colors.secondaryContainer,
+      copyActiveText: colors.onSecondaryContainer,
+      icon: colors.onSurfaceVariant,
+      iconActive: colors.primary,
+      inputBg: colors.surfaceContainerLowest,
+      inputText: colors.onSurface,
+      inputBorder: colors.outlineVariant,
+      scrollbar: colors.outlineVariant,
+      scrollbarHover: colors.outline,
+      selectionBg: colors.primary,
+      selectionText: colors.onPrimary,
+      codeBg: colors.surfaceContainerLow,
+      codeText: colors.onSurface,
+    };
+  }
+
   function buildTheme(spec) {
     const palette = normalizePalette(spec?.palette);
     const mode = spec?.mode === 'light' ? 'light' : 'dark';
     const roles = resolveRoles({ ...spec, palette, mode });
     const colors = createTokens(roles, mode);
 
+    const overrideSources = [];
+    if (spec?.ui && typeof spec.ui === 'object') overrideSources.push(spec.ui);
+    if (spec?.components && typeof spec.components === 'object') overrideSources.push(spec.components);
+    if (spec?.colors && typeof spec.colors === 'object') overrideSources.push(spec.colors);
+
     const overrides = new Set();
-    if (spec?.colors && typeof spec.colors === 'object') {
-      for (const [key, value] of Object.entries(spec.colors)) {
+    const uiOverrides = new Map();
+    for (const source of overrideSources) {
+      for (const [key, value] of Object.entries(source)) {
         const normalizedKey = key.replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase());
         const hex = normalizeHex(value);
-        if (hex && Object.prototype.hasOwnProperty.call(colors, normalizedKey)) {
+        if (!hex) continue;
+        if (Object.prototype.hasOwnProperty.call(colors, normalizedKey)) {
           colors[normalizedKey] = hex;
           overrides.add(normalizedKey);
+        } else if (UI_TOKEN_KEY_SET.has(normalizedKey)) {
+          uiOverrides.set(normalizedKey, hex);
         }
       }
     }
@@ -342,6 +507,10 @@
     syncFill('error', 'errorContainer', 'onError', 'onErrorContainer');
     syncFill('success', 'successContainer', 'onSuccess', 'onSuccessContainer');
     syncFill('warning', 'warningContainer', 'onWarning', 'onWarningContainer');
+
+    const uiTokens = createUiTokens(colors);
+    for (const [key, hex] of uiOverrides) uiTokens[key] = hex;
+    Object.assign(colors, uiTokens);
 
     return {
       id: String(spec?.id || ''),
@@ -562,33 +731,50 @@
 
     const roles = normalizeRoles(data.roles);
     const colors = data.colors && typeof data.colors === 'object' ? data.colors : undefined;
+    const ui = {};
+    for (const source of [data.ui, data.components]) {
+      if (!source || typeof source !== 'object') continue;
+      for (const [key, value] of Object.entries(source)) {
+        if (normalizeHex(value)) ui[key] = value;
+      }
+    }
     return {
       name: String(data.name || 'Imported theme').slice(0, 80),
       mode: data.mode === 'light' ? 'light' : 'dark',
       palette: palette.slice(0, 4),
       ...(roles ? { roles } : {}),
       ...(colors ? { colors } : {}),
+      ...(Object.keys(ui).length ? { ui } : {}),
     };
   }
 
   function serializeTheme(themeOrSpec) {
-    const spec = themeOrSpec && themeOrSpec.colors ? themeOrSpec : buildTheme(themeOrSpec || {});
+    const built = buildTheme(themeOrSpec || {});
     return JSON.stringify(
       {
-        name: spec.name,
-        mode: spec.mode,
-        palette: spec.palette,
-        ...(spec.roles ? { roles: spec.roles } : {}),
-        ...(spec.colors ? { colors: spec.colors } : {}),
+        name: built.name,
+        mode: built.mode,
+        palette: built.palette,
+        ...(built.roles ? { roles: built.roles } : {}),
+        colors: built.colors,
       },
       null,
       2
     );
   }
 
+  function isUiTokenKey(key) {
+    const normalized = String(key || '').replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase());
+    return UI_TOKEN_KEY_SET.has(normalized);
+  }
+
   DevPad.themes = {
     THEMES,
     DEFAULT_THEME_ID,
+    UI_TOKEN_GROUPS,
+    UI_TOKEN_KEYS,
+    isUiTokenKey,
+    createUiTokens,
     buildTheme,
     customThemes,
     resolveTheme,

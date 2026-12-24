@@ -680,7 +680,7 @@
             <span class="md-code-lang">${escapeMarkdownHtml(label)}</span>
             <button type="button" data-action="copy" data-copy="${escapeMarkdownHtml(code)}" data-label="${escapeMarkdownHtml(
               `${label} code`
-            )}" class="copy-btn inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded border border-outline-variant bg-surface-container text-on-surface font-label text-label-sm hover:bg-surface-container-high">
+            )}" class="copy-btn inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded border border-copy-border bg-copy-bg text-copy-text font-label text-label-sm hover:bg-copy-hover-bg hover:text-copy-hover-text">
               <span class="material-symbols-outlined text-[13px]" aria-hidden="true">content_copy</span><span>Copy</span>
             </button>
           </div>

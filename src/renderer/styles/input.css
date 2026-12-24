@@ -49,6 +49,63 @@
   --color-inverse-surface: 236 235 240;
   --color-inverse-on-surface: 42 40 47;
   --color-inverse-primary: 220 225 225;
+  /* Component-level UI tokens (defaults derive from the Slate Mint palette). */
+  --color-header-bg: 62 60 69;
+  --color-header-text: 236 235 240;
+  --color-header-muted: 185 184 190;
+  --color-header-border: 95 93 101;
+  --color-header-hover: 68 66 74;
+  --color-tab-bar-bg: 62 60 69;
+  --color-tab-bar-border: 95 93 101;
+  --color-tab-bg: 62 60 69;
+  --color-tab-text: 185 184 190;
+  --color-tab-hover-bg: 68 66 74;
+  --color-tab-active-bg: 41 40 47;
+  --color-tab-active-text: 236 235 240;
+  --color-tab-active-border: 211 218 217;
+  --color-toolbar-bg: 41 40 47;
+  --color-toolbar-text: 185 184 190;
+  --color-toolbar-border: 95 93 101;
+  --color-status-bar-bg: 62 60 69;
+  --color-status-bar-text: 185 184 190;
+  --color-status-bar-border: 95 93 101;
+  --color-editor-bg: 41 40 47;
+  --color-editor-text: 236 235 240;
+  --color-sidebar-bg: 62 60 69;
+  --color-sidebar-border: 95 93 101;
+  --color-sidebar-text: 236 235 240;
+  --color-sidebar-muted: 185 184 190;
+  --color-menu-bg: 41 40 47;
+  --color-menu-text: 236 235 240;
+  --color-menu-hover-bg: 68 66 74;
+  --color-menu-hover-text: 236 235 240;
+  --color-menu-active-bg: 73 71 80;
+  --color-menu-active-text: 236 235 240;
+  --color-menu-border: 95 93 101;
+  --color-section-bg: 41 40 47;
+  --color-section-header-bg: 62 60 69;
+  --color-section-header-text: 236 235 240;
+  --color-section-border: 95 93 101;
+  --color-row-hover-bg: 62 60 69;
+  --color-divider: 95 93 101;
+  --color-copy-bg: 68 66 74;
+  --color-copy-text: 236 235 240;
+  --color-copy-border: 95 93 101;
+  --color-copy-hover-bg: 73 71 80;
+  --color-copy-hover-text: 236 235 240;
+  --color-copy-active-bg: 67 60 65;
+  --color-copy-active-text: 194 184 184;
+  --color-icon: 185 184 190;
+  --color-icon-active: 211 218 217;
+  --color-input-bg: 41 40 47;
+  --color-input-text: 236 235 240;
+  --color-input-border: 95 93 101;
+  --color-scrollbar: 95 93 101;
+  --color-scrollbar-hover: 136 135 142;
+  --color-selection-bg: 211 218 217;
+  --color-selection-text: 0 0 0;
+  --color-code-bg: 62 60 69;
+  --color-code-text: 236 235 240;
   color-scheme: dark;
 }
 
@@ -61,8 +118,8 @@
   }
 
   ::selection {
-    background: rgb(var(--color-primary));
-    color: rgb(var(--color-on-primary));
+    background: rgb(var(--color-selection-bg));
+    color: rgb(var(--color-selection-text));
   }
 
   /* Keep icon glyph metrics identical to the Material Symbols stylesheet. */
@@ -78,9 +135,20 @@
     flex: none;
   }
 
+  /* Themeable icon colours: muted and accent icons follow the theme's icon tokens. */
+  .material-symbols-outlined.text-on-surface-variant,
+  .text-on-surface-variant > .material-symbols-outlined {
+    color: rgb(var(--color-icon));
+  }
+
+  .material-symbols-outlined.text-primary,
+  .text-primary > .material-symbols-outlined {
+    color: rgb(var(--color-icon-active));
+  }
+
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgb(var(--color-outline-variant)) transparent;
+    scrollbar-color: rgb(var(--color-scrollbar)) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -93,14 +161,14 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background-color: rgb(var(--color-outline-variant));
+    background-color: rgb(var(--color-scrollbar));
     border: 3px solid transparent;
     background-clip: content-box;
     border-radius: 0;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background-color: rgb(var(--color-outline));
+    background-color: rgb(var(--color-scrollbar-hover));
     border-width: 2px;
   }
 
@@ -188,7 +256,7 @@
 
   /* Markdown preview: rendered from the raw note, styled with theme tokens. */
   .markdown-preview {
-    background: rgb(var(--color-surface-container-lowest));
+    background: rgb(var(--color-editor-bg));
   }
 
   .markdown-body {
@@ -220,13 +288,13 @@
 
   .markdown-body h1 {
     padding-bottom: 8px;
-    border-bottom: 1px solid rgb(var(--color-outline-variant));
+    border-bottom: 1px solid rgb(var(--color-divider));
     font-size: 26px;
   }
 
   .markdown-body h2 {
     padding-bottom: 6px;
-    border-bottom: 1px solid rgb(var(--color-outline-variant) / 0.6);
+    border-bottom: 1px solid rgb(var(--color-divider) / 0.6);
     font-size: 20px;
   }
 
@@ -319,9 +387,9 @@
 
   .markdown-body code {
     padding: 1px 5px;
-    border: 1px solid rgb(var(--color-outline-variant));
-    background: rgb(var(--color-surface-container));
-    color: rgb(var(--color-on-surface));
+    border: 1px solid rgb(var(--color-divider));
+    background: rgb(var(--color-code-bg));
+    color: rgb(var(--color-code-text));
     font-family: "Geist Mono", monospace;
     font-size: 12px;
   }
@@ -341,14 +409,15 @@
   .markdown-body hr {
     margin: 18px 0;
     border: 0;
-    border-top: 1px solid rgb(var(--color-outline-variant));
+    border-top: 1px solid rgb(var(--color-divider));
   }
 
   .markdown-body .md-code-block {
     margin: 0 0 14px;
     overflow: hidden;
-    border: 1px solid rgb(var(--color-outline-variant));
-    background: rgb(var(--color-surface-container-low));
+    border: 1px solid rgb(var(--color-divider));
+    background: rgb(var(--color-code-bg));
+    color: rgb(var(--color-code-text));
   }
 
   .markdown-body .md-code-head {
@@ -357,8 +426,8 @@
     justify-content: space-between;
     gap: 8px;
     padding: 4px 8px 4px 12px;
-    border-bottom: 1px solid rgb(var(--color-outline-variant));
-    background: rgb(var(--color-surface-container));
+    border-bottom: 1px solid rgb(var(--color-divider));
+    background: rgb(var(--color-code-bg));
   }
 
   .markdown-body .md-code-lang {
@@ -372,7 +441,7 @@
     margin: 0;
     padding: 12px;
     overflow-x: auto;
-    color: rgb(var(--color-on-surface));
+    color: rgb(var(--color-code-text));
     font-family: "Geist Mono", monospace;
     font-size: 12px;
     line-height: 20px;
@@ -390,7 +459,7 @@
   .markdown-body .md-table-wrap {
     margin: 0 0 14px;
     overflow-x: auto;
-    border: 1px solid rgb(var(--color-outline-variant));
+    border: 1px solid rgb(var(--color-divider));
   }
 
   .markdown-body table.md-table {
@@ -402,7 +471,7 @@
   .markdown-body table.md-table th,
   .markdown-body table.md-table td {
     padding: 6px 10px;
-    border-bottom: 1px solid rgb(var(--color-outline-variant));
+    border-bottom: 1px solid rgb(var(--color-divider));
     text-align: left;
     vertical-align: top;
   }
@@ -429,6 +498,13 @@
     color: transparent;
   }
 
+  /* Inputs styled with the input token also follow the theme's input text token. */
+  input.bg-input-bg,
+  select.bg-input-bg,
+  textarea.bg-input-bg {
+    color: rgb(var(--color-input-text));
+  }
+
   .raw-editor-input::placeholder {
     color: rgb(var(--color-on-surface-variant));
   }
@@ -451,7 +527,7 @@
     width: 36px;
     height: 3px;
     border-radius: 9999px;
-    background: rgb(var(--color-outline-variant));
+    background: rgb(var(--color-divider));
     opacity: 0.7;
     transition: opacity 100ms ease-out, background-color 100ms ease-out;
   }
@@ -523,7 +599,7 @@
 
   .edit-on-dblclick:hover {
     text-decoration: underline;
-    text-decoration-color: rgb(var(--color-outline-variant));
+    text-decoration-color: rgb(var(--color-divider));
     text-underline-offset: 3px;
   }
 
@@ -534,7 +610,7 @@
     gap: 8px;
     min-height: 42px;
     padding: 8px 12px;
-    border: 1px solid rgb(var(--color-outline-variant));
+    border: 1px solid rgb(var(--color-divider));
     border-radius: 0;
     background: rgb(var(--color-surface-container-lowest));
     color: rgb(var(--color-on-surface-variant));
@@ -595,10 +671,10 @@
     width: 100%;
     min-height: 38px;
     padding: 8px 12px;
-    border: 1px solid rgb(var(--color-outline-variant));
+    border: 1px solid rgb(var(--color-input-border));
     border-radius: 0;
-    background: rgb(var(--color-surface-container-lowest));
-    color: rgb(var(--color-on-surface));
+    background: rgb(var(--color-input-bg));
+    color: rgb(var(--color-input-text));
     font: 500 13px/18px "Geist", sans-serif;
     text-align: left;
     transition: background-color 100ms ease-out, border-color 100ms ease-out;
@@ -615,7 +691,7 @@
   }
 
   .icon-picker-trigger > .material-symbols-outlined:first-child {
-    color: rgb(var(--color-primary));
+    color: rgb(var(--color-icon-active));
   }
 
   .icon-picker-menu {
@@ -625,8 +701,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 2px;
     padding: 6px;
-    background: rgb(var(--color-surface-container-lowest));
-    border: 1px solid rgb(var(--color-outline-variant));
+    background: rgb(var(--color-menu-bg));
+    border: 1px solid rgb(var(--color-menu-border));
     border-radius: 0;
     box-shadow: 0 16px 32px rgb(0 0 0 / 0.35);
     overflow-y: auto;
@@ -643,24 +719,24 @@
     min-width: 0;
     padding: 7px 8px;
     border-radius: 0;
-    color: rgb(var(--color-on-surface-variant));
+    color: rgb(var(--color-menu-text));
     font: 500 12px/16px "Geist", sans-serif;
     text-align: left;
   }
 
   .icon-picker-option:hover {
-    background: rgb(var(--color-surface-container-low));
-    color: rgb(var(--color-on-surface));
+    background: rgb(var(--color-menu-hover-bg));
+    color: rgb(var(--color-menu-hover-text));
   }
 
   .icon-picker-option.is-selected {
-    background: rgb(var(--color-primary-container));
-    color: rgb(var(--color-on-primary-container));
+    background: rgb(var(--color-menu-active-bg));
+    color: rgb(var(--color-menu-active-text));
     font-weight: 600;
   }
 
   .icon-picker-option > .material-symbols-outlined {
-    color: rgb(var(--color-primary));
+    color: rgb(var(--color-icon-active));
   }
 
   .win-control {
@@ -669,13 +745,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: rgb(var(--color-on-surface-variant));
+    color: rgb(var(--color-header-muted));
     transition: background-color 100ms ease-out, color 100ms ease-out;
   }
 
   .win-control:hover {
-    background: rgb(var(--color-on-surface) / 0.08);
-    color: rgb(var(--color-on-surface));
+    background: rgb(var(--color-header-hover));
+    color: rgb(var(--color-header-text));
   }
 
   .win-control.is-close:hover {

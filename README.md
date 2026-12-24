@@ -136,9 +136,10 @@ verification and signing details.
 - **One file per project** — credentials, API requests, environment variables, commands, links,
   snippets, prod releases and notes are sections of a single note instead of separate tools. See
   [One note for your whole project](#one-note-for-your-whole-project).
-- **Theme engine** — 11 built-in light/dark palettes, a four-colour custom theme builder, live
-  preview and JSON import/export. The screenshots above use **Amber Sand**. See
-  [docs/THEMES.md](docs/THEMES.md).
+- **Theme engine** — 11 built-in light/dark palettes, a four-colour custom theme builder plus
+  **56 component colour tokens** (header, tabs, sidebar, menu items, sections, section titles,
+  copy buttons, icons, inputs, borders and more), live preview and JSON import/export. The
+  screenshots above use **Amber Sand**. See [docs/THEMES.md](docs/THEMES.md).
 - **Format notes without AI** — **Auto-format** in Raw notepad classifies links, credentials,
   environment variables, commands, snippets, API requests and checklists into typed sections,
   with Save / Undo preview before committing.
@@ -222,9 +223,13 @@ verification and signing details.
   scan them faster; tags are searchable and snippets can be filtered by tag. Section-icon and
   tag-icon pickers render the actual icons in the dropdown, with a live tag preview.
 - **Themes** — 11 built-in palettes (Slate Mint is the default; the screenshots use Amber Sand)
-  with light/dark modes, a custom palette builder and JSON import/export. All colours are CSS
-  variables, so switching a theme repaints the entire UI instantly. The interface uses square
-  corners; badges and tags are the only pill-shaped elements. See [docs/THEMES.md](docs/THEMES.md).
+  with light/dark modes, a custom palette builder, per-component colour overrides and JSON
+  import/export. Beside the Material palette you can recolour the header, tab bar and tabs, sidebar,
+  menu items, section and section-title backgrounds, row hover, copy buttons (including the
+  Copied state), icons, inputs, scrollbars, text selection, code blocks and border separators,
+  either from the theme dialog or from theme JSON. All colours are CSS variables, so switching a
+  theme repaints the entire UI instantly. The interface uses square corners; badges and tags are
+  the only pill-shaped elements. See [docs/THEMES.md](docs/THEMES.md).
 
 ### Smart tokens
 
@@ -512,7 +517,9 @@ Keep a running history of what is deployed to production — one row per release
 ### Settings (`Ctrl+,`)
 
 - **Appearance** — pick a built-in light/dark palette, create a custom theme from four colours,
-  or import/export theme JSON. Changes apply instantly. See [docs/THEMES.md](docs/THEMES.md).
+  fine-tune any component colour (header, tabs, sidebar, menus, sections, copy buttons, icons,
+  inputs, borders, …), or import/export theme JSON. Changes apply instantly. See
+  [docs/THEMES.md](docs/THEMES.md).
 - **Local AI formatting** — optional Ollama URL/model, connection test and enable toggle. See
   [Auto-format and local Ollama](#auto-format-and-local-ollama).
 - **Default save folder** — native folder picker; used by `.env` and note exports. Clear it to be

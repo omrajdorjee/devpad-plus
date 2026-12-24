@@ -33,7 +33,10 @@ Create a theme in **Settings → Appearance → New theme**:
 1. Give it a name.
 2. Pick Light or Dark.
 3. Choose four palette colours.
-4. Review the live preview and save.
+4. Optionally fine-tune any **Component colours** (header, tabs, sidebar, menus, sections, copy
+   buttons, icons, inputs, borders, …). Every token starts from a value derived from the palette;
+   editing one marks it as overridden and shows a reset button for that token.
+5. Review the live preview and save.
 
 Custom themes are stored in the workspace settings:
 
@@ -47,8 +50,12 @@ Custom themes are stored in the workspace settings:
         "name": "My theme",
         "mode": "dark",
         "palette": ["#101820", "#FEE715", "#FF6B35", "#FFFFFF"],
-        "roles": { "primary": "#FF6B35" },   // optional
-        "colors": { "onPrimary": "#1A1200" } // optional full-token overrides
+        "roles": { "primary": "#FF6B35" },         // optional
+        "colors": {
+          "onPrimary": "#1A1200",                  // optional Material token override
+          "headerBg": "#101820",                   // optional component token override
+          "copy-bg": "#FF6B35"                     // kebab-case works too
+        }
       }
     ]
   }
@@ -57,6 +64,47 @@ Custom themes are stored in the workspace settings:
 
 Use **Edit** / **Delete** on a custom theme card to manage it. Deleting the active theme falls
 back to the default theme.
+
+### Component colour tokens
+
+Component tokens are derived from the Material tokens (so they follow `palette`, `roles` and any
+`colors` Material overrides) and can be overridden individually. They are grouped in the theme
+dialog and written as CSS variables (`headerBg` → `--color-header-bg`).
+
+| Group | Tokens (JSON keys) |
+| --- | --- |
+| Header, tabs & chrome | `headerBg`, `headerText`, `headerMuted`, `headerBorder`, `headerHover`, `tabBarBg`, `tabBarBorder`, `tabBg`, `tabText`, `tabHoverBg`, `tabActiveBg`, `tabActiveText`, `tabActiveBorder`, `toolbarBg`, `toolbarText`, `toolbarBorder`, `statusBarBg`, `statusBarText`, `statusBarBorder`, `editorBg`, `editorText` |
+| Sidebar & menus | `sidebarBg`, `sidebarBorder`, `sidebarText`, `sidebarMuted`, `menuBg`, `menuText`, `menuHoverBg`, `menuHoverText`, `menuActiveBg`, `menuActiveText`, `menuBorder` |
+| Sections, rows & borders | `sectionBg`, `sectionHeaderBg`, `sectionHeaderText`, `sectionBorder`, `rowHoverBg`, `divider` |
+| Copy buttons | `copyBg`, `copyText`, `copyBorder`, `copyHoverBg`, `copyHoverText`, `copyActiveBg`, `copyActiveText` |
+| Icons, inputs & highlights | `icon`, `iconActive`, `inputBg`, `inputText`, `inputBorder`, `scrollbar`, `scrollbarHover`, `selectionBg`, `selectionText`, `codeBg`, `codeText` |
+
+Defaults always derive from the active Material palette. For example `headerBg` follows
+`surfaceContainerLow`, `tabActiveBg` follows `surfaceContainerLowest`, `sectionHeaderBg` follows
+`surfaceContainerLow`, `divider` follows `outlineVariant`, `copyBg` follows `surfaceContainer`,
+`icon` follows `onSurfaceVariant` and `iconActive` follows `primary`. Overriding a Material token
+(such as `primary` or `surfaceContainerLow`) recalculates any component token that was not
+explicitly overridden.
+
+Notes on what each group drives:
+
+- **Header** — top bar background, text, muted icons/search hint, border, button hover and search
+  input.
+- **Tabs** — the tab strip background/border, idle and active tab backgrounds/text, hover and the
+  active tab's top accent border.
+- **Sidebar & menus** — sidebar background/border/text/muted, project/note/outline item hover and
+  active states, the tab right-click menu and the icon-picker menu.
+- **Sections** — smart-section background, the section header/title row, section borders, row
+  hover background and every structural border separator (cards, inputs, modals, raw editor).
+- **Copy buttons** — every copy button (rows, release rows, markdown code blocks, theme JSON,
+  API/env exports) and the copied-state feedback after clicking one.
+- **Icons** — muted icons (`text-on-surface-variant` / `text-icon`) and accent icons
+  (`text-primary`), plus inputs, scrollbars, text selection and code blocks.
+
+Changing the palette or Light/Dark mode drops palette-derived Material overrides but keeps your
+explicit component colour overrides. **Reset overrides** in the component section clears every
+colour override so the theme falls back to palette derivation. **Copy JSON** exports the full
+resolved token set, including all component tokens, so any value can be edited by hand.
 
 ### JSON import and export
 
@@ -88,34 +136,65 @@ Optional role overrides:
 }
 ```
 
-Optional token overrides (camelCase or kebab-case keys):
+Optional token overrides (camelCase or kebab-case keys) — Material tokens and component tokens can
+be mixed in `colors`:
 
 ```json
 {
   "name": "My theme",
   "mode": "dark",
+  "palette": ["#101010", "#FF8800", "#FFB703", "#FFFFFF"],
   "colors": {
     "background": "#101010",
     "surface": "#181818",
     "primary": "#FF8800",
-    "onPrimary": "#1A1200"
+    "onPrimary": "#1A1200",
+    "headerBg": "#0B0B0B",
+    "tabBarBg": "#121212",
+    "tabActiveBg": "#1E1E1E",
+    "sectionHeaderBg": "#1A1A1A",
+    "sectionBg": "#111111",
+    "copyBg": "#FF8800",
+    "copyText": "#1A1200",
+    "icon": "#FFD166",
+    "divider": "#2A2A2A"
   }
 }
 ```
 
+Component tokens can also be grouped for readability under `ui` or `components`; all three
+sources (`colors`, `ui`, `components`) are merged, with flat `colors` taking precedence for the
+same token:
+
+```json
+{
+  "name": "My theme",
+  "mode": "dark",
+  "palette": ["#101010", "#FF8800", "#FFB703", "#FFFFFF"],
+  "ui": { "headerBg": "#0B0B0B", "sidebarBg": "#111111" },
+  "components": { "sectionHeaderBg": "#1A1A1A" }
+}
+```
+
 If a fill colour is overridden without its `on-*` pair, the readable label colour and container
-tokens are recalculated. **Copy JSON** in the theme dialog exports the current draft so it can be
-shared or checked into source control.
+tokens are recalculated. Component tokens that were not overridden are re-derived from the final
+Material tokens. **Copy JSON** in the theme dialog exports the current draft as a full resolved
+theme (all Material and component tokens), so it can be shared, checked into source control or
+tweaked by hand and re-imported.
 
 ## How tokens become CSS
 
-`themes.js` derives a full Material-style token set from the palette and roles, then writes each
-colour as an `R G B` custom property on `<html>`:
+`themes.js` derives a full Material-style token set from the palette and roles, derives the
+component token set from those Material tokens, applies any overrides, then writes every colour
+(including component tokens) as an `R G B` custom property on `<html>`:
 
 ```
 --color-primary: 211 218 217;
 --color-on-primary: 0 0 0;
 --color-surface-container-low: 62 60 69;
+--color-header-bg: 62 60 69;
+--color-section-header-bg: 62 60 69;
+--color-copy-bg: 68 66 74;
 ```
 
 `tailwind.config.js` maps every Tailwind colour to those variables, for example:
@@ -123,11 +202,15 @@ colour as an `R G B` custom property on `<html>`:
 ```js
 primary: 'rgb(var(--color-primary) / <alpha-value>)',
 'surface-container-low': 'rgb(var(--color-surface-container-low) / <alpha-value>)',
+'header-bg': 'rgb(var(--color-header-bg) / <alpha-value>)',
+'copy-bg': 'rgb(var(--color-copy-bg) / <alpha-value>)',
 ```
 
-This means existing utility classes such as `bg-surface-container-low/40`, `text-primary` and
-`border-outline-variant/60` automatically follow the active theme. Custom component CSS in
-`styles/input.css` uses the same `rgb(var(...))` form.
+This means existing utility classes such as `bg-surface-container-low/40`, `text-primary`,
+`border-divider` and `bg-copy-bg` automatically follow the active theme. Custom component CSS in
+`styles/input.css` uses the same `rgb(var(...))` form; for example muted icons use
+`rgb(var(--color-icon))`, scrollbars use `--color-scrollbar`, and selection uses
+`--color-selection-bg` / `--color-selection-text`.
 
 `theme-boot.js` runs in `<head>` and applies the cached theme before the app renders to avoid a
 flash of the wrong palette. The cache is stored separately in `localStorage` under
