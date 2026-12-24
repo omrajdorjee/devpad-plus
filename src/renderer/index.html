@@ -9,9 +9,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DevPad++ — Smart Notes</title>
     <!-- Bump this asset revision when renderer CSS/JS changes must bypass the local file cache. -->
-    <link rel="stylesheet" href="./styles/app.css?v=20261224-4" />
-    <script src="./themes.js?v=20261224-4"></script>
-    <script src="./theme-boot.js?v=20261224-4"></script>
+    <link rel="stylesheet" href="./styles/app.css?v=20261224-6" />
+    <script src="./themes.js?v=20261224-6"></script>
+    <script src="./theme-boot.js?v=20261224-6"></script>
   </head>
   <body class="bg-surface text-on-surface font-body text-body-md antialiased">
     <div id="app" class="app-shell h-screen flex flex-col bg-surface">
@@ -169,7 +169,12 @@
           <button type="button" id="status-theme" data-action="open-theme-picker" title="Change theme"
             class="inline-flex items-center gap-gutter-xs px-gutter-xs py-0.5 rounded bg-status-bar-bg text-status-bar-text border border-status-bar-border hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
             <span class="material-symbols-outlined text-[14px] text-primary" aria-hidden="true">crop_square</span>
-            <span id="status-theme-name">Theme</span>
+            <span>App: <span id="status-theme-name">Theme</span></span>
+          </button>
+          <button type="button" id="status-syntax-theme" data-action="open-syntax-theme-picker" title="Change editor syntax theme"
+            class="inline-flex items-center gap-gutter-xs px-gutter-xs py-0.5 rounded bg-status-bar-bg text-status-bar-text border border-status-bar-border hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[14px] text-secondary" aria-hidden="true">palette</span>
+            <span>Editor: <span id="status-syntax-theme-name">Syntax</span></span>
           </button>
           <span>Passwords masked</span>
           <span id="status-mode" class="hidden"></span>
@@ -750,6 +755,169 @@ Password - Password123!</textarea
       </div>
     </div>
 
+    <!-- Syntax theme editor -->
+    <div
+      id="syntax-theme-modal"
+      class="fixed inset-0 z-[70] hidden items-center justify-center modal-backdrop p-gutter-lg"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="syntax-theme-modal-title"
+    >
+      <div
+        class="modal-enter w-full max-w-5xl max-h-[92vh] overflow-hidden bg-surface-container-lowest border border-divider rounded-xl shadow-2xl flex flex-col"
+      >
+        <div
+          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-divider bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
+        >
+          <span
+            id="syntax-theme-modal-icon"
+            class="material-symbols-outlined w-11 h-11 rounded-lg bg-primary text-on-primary text-[22px] shadow-sm inline-flex items-center justify-center shrink-0"
+            aria-hidden="true"
+            >palette</span
+          >
+          <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+            <h2 id="syntax-theme-modal-title" class="font-headline text-headline-md text-on-surface">New syntax theme</h2>
+            <p id="syntax-theme-modal-subtitle" class="font-body text-body-sm text-on-surface-variant">
+              Tune every editor token. Markdown gets its own group.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-action="close-syntax-theme"
+            aria-label="Close syntax theme dialog"
+            class="inline-flex items-center justify-center w-8 h-8 rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto px-gutter-xl py-gutter-lg flex flex-col gap-gutter-lg">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg items-start">
+            <div class="flex flex-col gap-gutter-md">
+              <label class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Syntax theme name</span>
+                <input
+                  id="syntax-theme-name"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="My editor theme"
+                  class="w-full px-gutter-md py-2 rounded-md bg-surface-container-low border border-divider font-body text-body-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+                />
+              </label>
+
+              <div class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Mode</span>
+                <div class="flex items-center gap-gutter-xs" role="group" aria-label="Syntax theme mode">
+                  <button
+                    type="button"
+                    id="syntax-theme-mode-light"
+                    data-action="syntax-theme-mode"
+                    data-mode="light"
+                    class="theme-mode-btn inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-md border border-divider bg-surface-container text-on-surface-variant font-label text-label-sm hover:bg-surface-container-high"
+                  >
+                    <span>Light</span>
+                  </button>
+                  <button
+                    type="button"
+                    id="syntax-theme-mode-dark"
+                    data-action="syntax-theme-mode"
+                    data-mode="dark"
+                    class="theme-mode-btn inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-md border border-divider bg-surface-container text-on-surface-variant font-label text-label-sm hover:bg-surface-container-high"
+                  >
+                    <span>Dark</span>
+                  </button>
+                </div>
+                <p class="font-body text-label-sm text-on-surface-variant">Switching mode resets colours to the matching built-in Dark+ / Light+ palette.</p>
+              </div>
+
+              <div class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">What this controls</span>
+                <p class="font-body text-body-sm text-on-surface-variant">
+                  The raw editor, snippet cards and Markdown preview code blocks. This is separate from the app theme — you can pair any editor theme with any app theme.
+                </p>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-gutter-sm">
+              <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Live preview</span>
+              <div id="syntax-theme-preview" class="border border-divider flex flex-col"></div>
+              <p class="font-body text-label-sm text-on-surface-variant">
+                Markdown and TypeScript update instantly as you pick colours.
+              </p>
+            </div>
+          </div>
+
+          <section class="border border-divider bg-surface-container-low flex flex-col">
+            <div class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm border-b border-divider">
+              <div class="flex flex-col gap-0.5">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Editor, syntax &amp; Markdown colours</span>
+                <span class="font-body text-label-sm text-on-surface-variant">
+                  Every token is individually editable. Markdown tokens (headings, bold, emphasis, inline code, fences, links, lists, blockquotes, tables, tasks) live in their own group.
+                </span>
+              </div>
+            </div>
+            <div id="syntax-theme-ui-fields" class="p-gutter-md grid grid-cols-1 md:grid-cols-2 gap-gutter-md"></div>
+          </section>
+
+          <details id="syntax-theme-import-details" class="border border-divider bg-surface-container-low">
+            <summary class="px-gutter-md py-gutter-sm cursor-pointer font-label text-label-sm text-on-surface-variant uppercase tracking-wider select-none">
+              Import / paste syntax theme JSON
+            </summary>
+            <div class="p-gutter-md border-t border-divider flex flex-col gap-gutter-sm">
+              <label for="syntax-theme-json" class="sr-only">Syntax theme JSON</label>
+              <textarea
+                id="syntax-theme-json"
+                rows="6"
+                spellcheck="false"
+                class="w-full px-gutter-md py-2 rounded-md bg-surface-container-lowest border border-divider font-mono text-mono-sm text-on-surface resize-y focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary"
+              ></textarea>
+              <div class="flex items-center justify-between gap-gutter-md">
+                <span class="font-body text-label-sm text-on-surface-variant">Supports { name, mode, colors } plus nested syntax/editor/markdown groups.</span>
+                <button
+                  type="button"
+                  data-action="syntax-theme-import-apply"
+                  class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-md py-1.5 rounded-md font-label text-label-sm hover:bg-surface-container-high"
+                >
+                  <span class="material-symbols-outlined text-[14px]" aria-hidden="true">download</span>
+                  <span>Load JSON</span>
+                </button>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div
+          class="flex flex-wrap items-center justify-between gap-gutter-md px-gutter-xl py-gutter-md border-t border-divider bg-surface-container-low shrink-0"
+        >
+          <button
+            type="button"
+            data-action="syntax-theme-copy-json"
+            class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-sm rounded-md font-label text-label-sm hover:bg-surface-container-high"
+          >
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">content_copy</span>
+            <span>Copy JSON</span>
+          </button>
+          <div class="flex items-center gap-gutter-sm">
+            <button
+              type="button"
+              data-action="close-syntax-theme"
+              class="px-gutter-md py-gutter-sm rounded-md bg-surface-container text-on-surface border border-divider font-label text-label-lg hover:bg-surface-container-high"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-action="save-syntax-theme"
+              class="inline-flex items-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded-md bg-primary text-on-primary font-label text-label-lg shadow-sm hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
+            >
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">save</span>
+              <span id="syntax-theme-save-label">Save syntax theme</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
     <!-- Theme picker dialog -->
     <div
       id="theme-picker-modal"
@@ -879,8 +1047,8 @@ Password - Password123!</textarea
     </div>
 
     <!-- Keep the revision token in sync with the stylesheet/head scripts above. -->
-    <script src="./highlighter.js?v=20261224-4"></script>
-    <script src="./model.js?v=20261224-4"></script>
-    <script src="./app.js?v=20261224-4"></script>
+    <script src="./highlighter.js?v=20261224-6"></script>
+    <script src="./model.js?v=20261224-6"></script>
+    <script src="./app.js?v=20261224-6"></script>
   </body>
 </html>

@@ -394,7 +394,7 @@
     },
     {
       id: 'syntax',
-      label: 'Syntax highlighting',
+      label: 'Syntax highlighting (legacy fallback)',
       tokens: [
         { key: 'syntaxKeyword', label: 'Syntax: keywords' },
         { key: 'syntaxString', label: 'Syntax: strings' },
@@ -411,6 +411,28 @@
         { key: 'syntaxMeta', label: 'Syntax: directives & headings' },
         { key: 'syntaxDiffAdd', label: 'Syntax: diff additions' },
         { key: 'syntaxDiffRemove', label: 'Syntax: diff removals' },
+      ],
+    },
+    {
+      id: 'markdown',
+      label: 'Markdown (editor)',
+      tokens: [
+        { key: 'mdHeading', label: 'MD: headings' },
+        { key: 'mdHeadingMarker', label: 'MD: heading markers (#)' },
+        { key: 'mdBold', label: 'MD: bold text' },
+        { key: 'mdEmphasis', label: 'MD: italic text' },
+        { key: 'mdStrongMarker', label: 'MD: bold markers (**)' },
+        { key: 'mdEmphasisMarker', label: 'MD: italic markers (* _)' },
+        { key: 'mdCode', label: 'MD: inline code' },
+        { key: 'mdCodeFence', label: 'MD: code fence & language' },
+        { key: 'mdLink', label: 'MD: link text' },
+        { key: 'mdLinkUrl', label: 'MD: link URL' },
+        { key: 'mdListMarker', label: 'MD: list markers' },
+        { key: 'mdBlockquote', label: 'MD: blockquote marker' },
+        { key: 'mdTable', label: 'MD: table separators' },
+        { key: 'mdTaskDone', label: 'MD: completed task check' },
+        { key: 'mdTaskOpen', label: 'MD: open task box' },
+        { key: 'mdSeparator', label: 'MD: horizontal rules' },
       ],
     },
   ];
@@ -491,6 +513,22 @@
       syntaxMeta: colors.secondary,
       syntaxDiffAdd: colors.success,
       syntaxDiffRemove: colors.error,
+      mdHeading: colors.primary,
+      mdHeadingMarker: colors.primary,
+      mdBold: colors.onSurface,
+      mdEmphasis: colors.onSurface,
+      mdStrongMarker: colors.onSurfaceVariant,
+      mdEmphasisMarker: colors.onSurfaceVariant,
+      mdCode: colors.secondary,
+      mdCodeFence: colors.secondary,
+      mdLink: colors.tertiary,
+      mdLinkUrl: colors.secondary,
+      mdListMarker: colors.primary,
+      mdBlockquote: colors.primary,
+      mdTable: colors.onSurfaceVariant,
+      mdTaskDone: colors.success,
+      mdTaskOpen: colors.warning,
+      mdSeparator: colors.onSurfaceVariant,
     };
   }
 
@@ -556,6 +594,625 @@
       roles,
       colors,
     };
+  }
+
+  function themeVariableName(key) {
+    return `--color-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Editor (syntax) themes — independent of the app theme.              */
+  /* ------------------------------------------------------------------ */
+
+  const EDITOR_DEFAULT_COLORS = {
+    dark: {
+      editorBackground: '#1E1E1E',
+      editorForeground: '#D4D4D4',
+      editorLineHighlight: '#2A2D2E',
+      editorCursor: '#AEAFAD',
+      editorSelectionBackground: '#264F78',
+      editorIndentGuide: '#404040',
+      editorActiveIndentGuide: '#707070',
+      editorWhitespace: '#3B3B3B',
+      minimapBackground: '#252526',
+      keyword: '#569CD6',
+      storage: '#569CD6',
+      string: '#CE9178',
+      number: '#B5CEA8',
+      constant: '#569CD6',
+      comment: '#6A9955',
+      type: '#4EC9B0',
+      className: '#4EC9B0',
+      function: '#DCDCAA',
+      supportFunction: '#DCDCAA',
+      builtin: '#DCDCAA',
+      variable: '#9CDCFE',
+      parameter: '#9CDCFE',
+      property: '#9CDCFE',
+      operator: '#D4D4D4',
+      punctuation: '#D4D4D4',
+      tag: '#569CD6',
+      attributeName: '#9CDCFE',
+      attributeValue: '#CE9178',
+      regexp: '#D16969',
+      meta: '#C586C0',
+      diffAdded: '#357135',
+      diffRemoved: '#A1260D',
+      diffModified: '#0E639C',
+      mdHeading: '#569CD6',
+      mdHeadingMarker: '#569CD6',
+      mdBold: '#D4D4D4',
+      mdEmphasis: '#D4D4D4',
+      mdStrongMarker: '#808080',
+      mdEmphasisMarker: '#808080',
+      mdCode: '#CE9178',
+      mdCodeFence: '#CE9178',
+      mdLink: '#4EC9B0',
+      mdLinkUrl: '#3794FF',
+      mdListMarker: '#569CD6',
+      mdBlockquote: '#569CD6',
+      mdTable: '#808080',
+      mdTaskDone: '#6A9955',
+      mdTaskOpen: '#DCDCAA',
+      mdSeparator: '#808080',
+    },
+    light: {
+      editorBackground: '#FFFFFF',
+      editorForeground: '#000000',
+      editorLineHighlight: '#F0F0F0',
+      editorCursor: '#000000',
+      editorSelectionBackground: '#ADD6FF',
+      editorIndentGuide: '#D3D3D3',
+      editorActiveIndentGuide: '#939393',
+      editorWhitespace: '#BFBFBF',
+      minimapBackground: '#F3F3F3',
+      keyword: '#0000FF',
+      storage: '#0000FF',
+      string: '#A31515',
+      number: '#098658',
+      constant: '#0000FF',
+      comment: '#008000',
+      type: '#267F99',
+      className: '#267F99',
+      function: '#795E26',
+      supportFunction: '#795E26',
+      builtin: '#795E26',
+      variable: '#001080',
+      parameter: '#001080',
+      property: '#001080',
+      operator: '#000000',
+      punctuation: '#000000',
+      tag: '#800000',
+      attributeName: '#F00F0F',
+      attributeValue: '#0451A5',
+      regexp: '#0451A5',
+      meta: '#AF00DB',
+      diffAdded: '#388A34',
+      diffRemoved: '#EE0000',
+      diffModified: '#0366B3',
+      mdHeading: '#0451A5',
+      mdHeadingMarker: '#0451A5',
+      mdBold: '#000000',
+      mdEmphasis: '#000000',
+      mdStrongMarker: '#8A8A8A',
+      mdEmphasisMarker: '#8A8A8A',
+      mdCode: '#A31515',
+      mdCodeFence: '#A31515',
+      mdLink: '#267F99',
+      mdLinkUrl: '#0451A5',
+      mdListMarker: '#0000FF',
+      mdBlockquote: '#0000FF',
+      mdTable: '#8A8A8A',
+      mdTaskDone: '#008000',
+      mdTaskOpen: '#795E26',
+      mdSeparator: '#8A8A8A',
+    },
+  };
+
+  const SYNTAX_THEME_SPECS = [
+    {
+      id: 'editor-dark-plus',
+      name: 'Dark+ (VS Code)',
+      mode: 'dark',
+      colors: { ...EDITOR_DEFAULT_COLORS.dark },
+    },
+    {
+      id: 'editor-light-plus',
+      name: 'Light+ (VS Code)',
+      mode: 'light',
+      colors: { ...EDITOR_DEFAULT_COLORS.light },
+    },
+    {
+      id: 'editor-monokai',
+      name: 'Monokai',
+      mode: 'dark',
+      colors: {
+        editorBackground: '#272822',
+        editorForeground: '#F8F8F2',
+        editorLineHighlight: '#3E3D32',
+        editorCursor: '#F8F8F0',
+        editorSelectionBackground: '#49483E',
+        editorIndentGuide: '#3B3A32',
+        editorActiveIndentGuide: '#75715E',
+        editorWhitespace: '#3B3A32',
+        minimapBackground: '#272822',
+        keyword: '#F92672',
+        storage: '#F92672',
+        string: '#E6DB74',
+        number: '#AE81FF',
+        constant: '#AE81FF',
+        comment: '#75715E',
+        type: '#66D9EF',
+        className: '#A6E22E',
+        function: '#A6E22E',
+        supportFunction: '#66D9EF',
+        builtin: '#66D9EF',
+        variable: '#F8F8F2',
+        parameter: '#FD971F',
+        property: '#F8F8F2',
+        operator: '#F92672',
+        punctuation: '#F8F8F2',
+        tag: '#F92672',
+        attributeName: '#A6E22E',
+        attributeValue: '#E6DB74',
+        regexp: '#E6DB74',
+        meta: '#FD971F',
+        diffAdded: '#A6E22E',
+        diffRemoved: '#F92672',
+        diffModified: '#66D9EF',
+        mdHeading: '#66D9EF',
+        mdHeadingMarker: '#F92672',
+        mdBold: '#F8F8F2',
+        mdEmphasis: '#F8F8F2',
+        mdStrongMarker: '#75715E',
+        mdEmphasisMarker: '#75715E',
+        mdCode: '#E6DB74',
+        mdCodeFence: '#E6DB74',
+        mdLink: '#A6E22E',
+        mdLinkUrl: '#66D9EF',
+        mdListMarker: '#F92672',
+        mdBlockquote: '#FD971F',
+        mdTable: '#75715E',
+        mdTaskDone: '#A6E22E',
+        mdTaskOpen: '#FD971F',
+        mdSeparator: '#75715E',
+      },
+    },
+    {
+      id: 'editor-one-dark',
+      name: 'One Dark',
+      mode: 'dark',
+      colors: {
+        editorBackground: '#282C34',
+        editorForeground: '#ABB2BF',
+        editorLineHighlight: '#2C313C',
+        editorCursor: '#528BFF',
+        editorSelectionBackground: '#3E4451',
+        editorIndentGuide: '#3A3F4B',
+        editorActiveIndentGuide: '#528BFF',
+        editorWhitespace: '#3A3F4B',
+        minimapBackground: '#21252B',
+        keyword: '#C678DD',
+        storage: '#C678DD',
+        string: '#98C379',
+        number: '#D19A66',
+        constant: '#D19A66',
+        comment: '#7F848E',
+        type: '#E5C07B',
+        className: '#E5C07B',
+        function: '#61AFEF',
+        supportFunction: '#56B6C2',
+        builtin: '#56B6C2',
+        variable: '#E06C75',
+        parameter: '#ABB2BF',
+        property: '#56B6C2',
+        operator: '#56B6C2',
+        punctuation: '#ABB2BF',
+        tag: '#E06C75',
+        attributeName: '#D19A66',
+        attributeValue: '#98C379',
+        regexp: '#56B6C2',
+        meta: '#C678DD',
+        diffAdded: '#98C379',
+        diffRemoved: '#E06C75',
+        diffModified: '#61AFEF',
+        mdHeading: '#E5C07B',
+        mdHeadingMarker: '#C678DD',
+        mdBold: '#ABB2BF',
+        mdEmphasis: '#ABB2BF',
+        mdStrongMarker: '#7F848E',
+        mdEmphasisMarker: '#7F848E',
+        mdCode: '#98C379',
+        mdCodeFence: '#98C379',
+        mdLink: '#56B6C2',
+        mdLinkUrl: '#61AFEF',
+        mdListMarker: '#C678DD',
+        mdBlockquote: '#56B6C2',
+        mdTable: '#7F848E',
+        mdTaskDone: '#98C379',
+        mdTaskOpen: '#D19A66',
+        mdSeparator: '#7F848E',
+      },
+    },
+    {
+      id: 'editor-github-light',
+      name: 'GitHub Light',
+      mode: 'light',
+      colors: {
+        editorBackground: '#FFFFFF',
+        editorForeground: '#1F2328',
+        editorLineHighlight: '#F6F8FA',
+        editorCursor: '#1F2328',
+        editorSelectionBackground: '#B6E3FF',
+        editorIndentGuide: '#D8DEE4',
+        editorActiveIndentGuide: '#AFB8C1',
+        editorWhitespace: '#D8DEE4',
+        minimapBackground: '#F6F8FA',
+        keyword: '#CF222E',
+        storage: '#CF222E',
+        string: '#0A3069',
+        number: '#0550AE',
+        constant: '#0550AE',
+        comment: '#59636E',
+        type: '#953800',
+        className: '#953800',
+        function: '#8250DF',
+        supportFunction: '#8250DF',
+        builtin: '#8250DF',
+        variable: '#0550AE',
+        parameter: '#1F2328',
+        property: '#0550AE',
+        operator: '#CF222E',
+        punctuation: '#1F2328',
+        tag: '#116329',
+        attributeName: '#0550AE',
+        attributeValue: '#0A3069',
+        regexp: '#116329',
+        meta: '#8250DF',
+        diffAdded: '#116329',
+        diffRemoved: '#CF222E',
+        diffModified: '#0550AE',
+        mdHeading: '#0550AE',
+        mdHeadingMarker: '#CF222E',
+        mdBold: '#1F2328',
+        mdEmphasis: '#1F2328',
+        mdStrongMarker: '#59636E',
+        mdEmphasisMarker: '#59636E',
+        mdCode: '#0A3069',
+        mdCodeFence: '#0A3069',
+        mdLink: '#0550AE',
+        mdLinkUrl: '#0969DA',
+        mdListMarker: '#CF222E',
+        mdBlockquote: '#8250DF',
+        mdTable: '#59636E',
+        mdTaskDone: '#116329',
+        mdTaskOpen: '#953800',
+        mdSeparator: '#59636E',
+      },
+    },
+    {
+      id: 'editor-solarized-dark',
+      name: 'Solarized Dark',
+      mode: 'dark',
+      colors: {
+        editorBackground: '#002B36',
+        editorForeground: '#839496',
+        editorLineHighlight: '#073642',
+        editorCursor: '#93A1A1',
+        editorSelectionBackground: '#073642',
+        editorIndentGuide: '#073642',
+        editorActiveIndentGuide: '#586E75',
+        editorWhitespace: '#073642',
+        minimapBackground: '#00212B',
+        keyword: '#859900',
+        storage: '#859900',
+        string: '#2AA198',
+        number: '#D33682',
+        constant: '#D33682',
+        comment: '#586E75',
+        type: '#B58900',
+        className: '#B58900',
+        function: '#268BD2',
+        supportFunction: '#268BD2',
+        builtin: '#268BD2',
+        variable: '#839496',
+        parameter: '#839496',
+        property: '#268BD2',
+        operator: '#859900',
+        punctuation: '#839496',
+        tag: '#268BD2',
+        attributeName: '#268BD2',
+        attributeValue: '#2AA198',
+        regexp: '#2AA198',
+        meta: '#859900',
+        diffAdded: '#859900',
+        diffRemoved: '#DC322F',
+        diffModified: '#268BD2',
+        mdHeading: '#268BD2',
+        mdHeadingMarker: '#859900',
+        mdBold: '#839496',
+        mdEmphasis: '#839496',
+        mdStrongMarker: '#586E75',
+        mdEmphasisMarker: '#586E75',
+        mdCode: '#2AA198',
+        mdCodeFence: '#2AA198',
+        mdLink: '#B58900',
+        mdLinkUrl: '#268BD2',
+        mdListMarker: '#859900',
+        mdBlockquote: '#D33682',
+        mdTable: '#586E75',
+        mdTaskDone: '#859900',
+        mdTaskOpen: '#B58900',
+        mdSeparator: '#586E75',
+      },
+    },
+    {
+      id: 'editor-dracula',
+      name: 'Dracula',
+      mode: 'dark',
+      colors: {
+        editorBackground: '#282A36',
+        editorForeground: '#F8F8F2',
+        editorLineHighlight: '#44475A',
+        editorCursor: '#F8F8F2',
+        editorSelectionBackground: '#44475A',
+        editorIndentGuide: '#343746',
+        editorActiveIndentGuide: '#6272A4',
+        editorWhitespace: '#343746',
+        minimapBackground: '#21222C',
+        keyword: '#FF79C6',
+        storage: '#FF79C6',
+        string: '#F1FA8C',
+        number: '#BD93F9',
+        constant: '#BD93F9',
+        comment: '#6272A4',
+        type: '#8BE9FD',
+        className: '#8BE9FD',
+        function: '#50FA7B',
+        supportFunction: '#8BE9FD',
+        builtin: '#8BE9FD',
+        variable: '#F8F8F2',
+        parameter: '#FFB86C',
+        property: '#F8F8F2',
+        operator: '#FF79C6',
+        punctuation: '#F8F8F2',
+        tag: '#FF79C6',
+        attributeName: '#50FA7B',
+        attributeValue: '#F1FA8C',
+        regexp: '#F1FA8C',
+        meta: '#FFB86C',
+        diffAdded: '#50FA7B',
+        diffRemoved: '#FF5555',
+        diffModified: '#8BE9FD',
+        mdHeading: '#FF79C6',
+        mdHeadingMarker: '#8BE9FD',
+        mdBold: '#F8F8F2',
+        mdEmphasis: '#F8F8F2',
+        mdStrongMarker: '#6272A4',
+        mdEmphasisMarker: '#6272A4',
+        mdCode: '#F1FA8C',
+        mdCodeFence: '#F1FA8C',
+        mdLink: '#8BE9FD',
+        mdLinkUrl: '#FF79C6',
+        mdListMarker: '#FF79C6',
+        mdBlockquote: '#FFB86C',
+        mdTable: '#6272A4',
+        mdTaskDone: '#50FA7B',
+        mdTaskOpen: '#FFB86C',
+        mdSeparator: '#6272A4',
+      },
+    },
+  ];
+
+  const SYNTAX_TOKEN_GROUPS = [
+    {
+      id: 'editor',
+      label: 'Editor canvas',
+      tokens: [
+        { key: 'editorBackground', label: 'Editor background' },
+        { key: 'editorForeground', label: 'Editor text' },
+        { key: 'editorLineHighlight', label: 'Current line highlight' },
+        { key: 'editorCursor', label: 'Text cursor' },
+        { key: 'editorSelectionBackground', label: 'Text selection' },
+        { key: 'editorIndentGuide', label: 'Indent guides' },
+        { key: 'editorActiveIndentGuide', label: 'Active indent guide' },
+        { key: 'editorWhitespace', label: 'Whitespace dots' },
+        { key: 'minimapBackground', label: 'Minimap background' },
+      ],
+    },
+    {
+      id: 'syntax',
+      label: 'Syntax tokens',
+      tokens: [
+        { key: 'keyword', label: 'Keywords' },
+        { key: 'storage', label: 'Storage / declarations' },
+        { key: 'string', label: 'Strings' },
+        { key: 'number', label: 'Numbers' },
+        { key: 'constant', label: 'Constants' },
+        { key: 'comment', label: 'Comments' },
+        { key: 'type', label: 'Types' },
+        { key: 'className', label: 'Classes' },
+        { key: 'function', label: 'Functions' },
+        { key: 'supportFunction', label: 'Built-in functions' },
+        { key: 'builtin', label: 'Built-ins' },
+        { key: 'variable', label: 'Variables' },
+        { key: 'parameter', label: 'Parameters' },
+        { key: 'property', label: 'Properties & keys' },
+        { key: 'operator', label: 'Operators' },
+        { key: 'punctuation', label: 'Punctuation' },
+        { key: 'tag', label: 'HTML/XML tags' },
+        { key: 'attributeName', label: 'Attributes' },
+        { key: 'attributeValue', label: 'Attribute values' },
+        { key: 'regexp', label: 'Regular expressions' },
+        { key: 'meta', label: 'Directives & annotations' },
+        { key: 'diffAdded', label: 'Diff additions' },
+        { key: 'diffRemoved', label: 'Diff removals' },
+        { key: 'diffModified', label: 'Diff modifications' },
+      ],
+    },
+    {
+      id: 'markdownSyntax',
+      label: 'Markdown syntax',
+      tokens: [
+        { key: 'mdHeading', label: 'Headings' },
+        { key: 'mdHeadingMarker', label: 'Heading markers (#)' },
+        { key: 'mdBold', label: 'Bold text' },
+        { key: 'mdEmphasis', label: 'Italic text' },
+        { key: 'mdStrongMarker', label: 'Bold markers (**)' },
+        { key: 'mdEmphasisMarker', label: 'Italic markers (* _)' },
+        { key: 'mdCode', label: 'Inline code' },
+        { key: 'mdCodeFence', label: 'Code fences & language' },
+        { key: 'mdLink', label: 'Link text' },
+        { key: 'mdLinkUrl', label: 'Link URLs' },
+        { key: 'mdListMarker', label: 'List markers' },
+        { key: 'mdBlockquote', label: 'Blockquote markers' },
+        { key: 'mdTable', label: 'Table pipes & separators' },
+        { key: 'mdTaskDone', label: 'Completed task check' },
+        { key: 'mdTaskOpen', label: 'Open task box' },
+        { key: 'mdSeparator', label: 'Horizontal rules' },
+      ],
+    },
+  ];
+
+  const SYNTAX_TOKEN_KEYS = SYNTAX_TOKEN_GROUPS.flatMap((group) => group.tokens.map((token) => token.key));
+  const SYNTAX_TOKEN_KEY_SET = new Set(SYNTAX_TOKEN_KEYS);
+  const SYNTAX_COLOR_KEYS = [...SYNTAX_TOKEN_KEYS];
+
+  function normalizeSyntaxColorMap(source) {
+    const out = {};
+    if (!source || typeof source !== 'object') return out;
+    for (const [key, value] of Object.entries(source)) {
+      const normalizedKey = String(key).replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase());
+      const hex = normalizeHex(value);
+      if (hex && SYNTAX_TOKEN_KEY_SET.has(normalizedKey)) out[normalizedKey] = hex;
+    }
+    return out;
+  }
+
+  function normalizeSyntaxThemeSpec(spec) {
+    if (!spec || typeof spec !== 'object') return null;
+    const id = String(spec.id || '').trim();
+    const name = String(spec.name || '').trim().slice(0, 80);
+    if (!id || !name) return null;
+    const mode = spec.mode === 'light' ? 'light' : 'dark';
+    const colors = normalizeSyntaxColorMap(spec.colors);
+
+    const nested =
+      spec.syntax && typeof spec.syntax === 'object' ? normalizeSyntaxColorMap(spec.syntax) : {};
+    const editor =
+      spec.editor && typeof spec.editor === 'object' ? normalizeSyntaxColorMap(spec.editor) : {};
+    const markdown =
+      spec.markdown && typeof spec.markdown === 'object' ? normalizeSyntaxColorMap(spec.markdown) : {};
+    for (const [key, value] of Object.entries(nested)) if (!colors[key]) colors[key] = value;
+    for (const [key, value] of Object.entries(editor)) if (!colors[key]) colors[key] = value;
+    for (const [key, value] of Object.entries(markdown)) if (!colors[key]) colors[key] = value;
+
+    if (!Object.keys(colors).length) return null;
+    return { id, name, mode, colors };
+  }
+
+  function buildSyntaxTheme(spec) {
+    const normalized = normalizeSyntaxThemeSpec({
+      id: spec?.id || 'syntax-theme',
+      name: spec?.name || 'Custom syntax theme',
+      mode: spec?.mode === 'light' ? 'light' : 'dark',
+      colors: spec?.colors,
+      syntax: spec?.syntax,
+      editor: spec?.editor,
+      markdown: spec?.markdown,
+    });
+    const mode = spec?.mode === 'light' ? 'light' : 'dark';
+    const base = { ...(mode === 'light' ? EDITOR_DEFAULT_COLORS.light : EDITOR_DEFAULT_COLORS.dark) };
+    const colors = { ...base, ...(normalized?.colors || {}) };
+    return {
+      id: String(spec?.id || normalized?.id || 'syntax-theme'),
+      name: String(spec?.name || normalized?.name || 'Custom syntax theme').slice(0, 80),
+      mode,
+      colors,
+    };
+  }
+
+  const SYNTAX_THEMES = SYNTAX_THEME_SPECS.map(buildSyntaxTheme);
+  const DEFAULT_SYNTAX_THEME_ID = SYNTAX_THEMES[0].id;
+
+  function customSyntaxThemes(specs) {
+    return (Array.isArray(specs) ? specs : [])
+      .map(normalizeSyntaxThemeSpec)
+      .filter(Boolean)
+      .map((spec) => buildSyntaxTheme(spec));
+  }
+
+  function resolveSyntaxTheme(id, specs) {
+    const custom = customSyntaxThemes(specs);
+    return [...SYNTAX_THEMES, ...custom].find((theme) => theme.id === id) || SYNTAX_THEMES[0];
+  }
+
+  function parseSyntaxThemeJson(text) {
+    let data;
+    try {
+      data = JSON.parse(String(text || ''));
+    } catch {
+      return null;
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+
+    const isSyntaxTheme = (value) => {
+      if (!value || typeof value !== 'object') return false;
+      const direct = normalizeSyntaxColorMap(value.colors);
+      const nested = normalizeSyntaxColorMap(value.syntax);
+      const editor = normalizeSyntaxColorMap(value.editor);
+      const markdown = normalizeSyntaxColorMap(value.markdown);
+      return Object.keys(direct).length + Object.keys(nested).length + Object.keys(editor).length + Object.keys(markdown).length > 0;
+    };
+
+    const spec = normalizeSyntaxThemeSpec({
+      id: String(data.id || 'syntax-import'),
+      name: String(data.name || 'Imported syntax theme').slice(0, 80),
+      mode: data.mode === 'light' ? 'light' : 'dark',
+      colors: data.colors,
+      syntax: data.syntax,
+      editor: data.editor,
+      markdown: data.markdown,
+    });
+    if (!spec) return null;
+    if (!isSyntaxTheme(data)) return null;
+    return spec;
+  }
+
+  function serializeSyntaxTheme(themeOrSpec) {
+    const built = buildSyntaxTheme(themeOrSpec || {});
+    return JSON.stringify(
+      {
+        id: built.id,
+        name: built.name,
+        mode: built.mode,
+        colors: built.colors,
+      },
+      null,
+      2
+    );
+  }
+
+  function syntaxVariableName(key) {
+    return `--syntax-${String(key).replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+  }
+
+  function applySyntaxTheme(theme, customSpecs = []) {
+    const root = document.documentElement;
+    const resolved =
+      theme && theme.colors && theme.name
+        ? theme
+        : resolveSyntaxTheme(theme?.id || theme, customSpecs);
+    const colors = resolved.colors || {};
+    for (const key of SYNTAX_COLOR_KEYS) {
+      const value = colors[key];
+      if (!value) continue;
+      const { r, g, b } = hexToRgb(value);
+      root.style.setProperty(syntaxVariableName(key), `${r} ${g} ${b}`);
+    }
+    root.dataset.syntaxThemeId = resolved.id || '';
+    root.dataset.syntaxThemeMode = resolved.mode;
+    return resolved;
   }
 
   function themeVariableName(key) {
@@ -817,6 +1474,18 @@
     applyTheme,
     parseThemeJson,
     serializeTheme,
+    SYNTAX_THEMES,
+    SYNTAX_TOKEN_GROUPS,
+    SYNTAX_TOKEN_KEYS,
+    SYNTAX_COLOR_KEYS,
+    DEFAULT_SYNTAX_THEME_ID,
+    buildSyntaxTheme,
+    customSyntaxThemes,
+    resolveSyntaxTheme,
+    parseSyntaxThemeJson,
+    serializeSyntaxTheme,
+    applySyntaxTheme,
+    normalizeSyntaxColorMap,
     normalizeHex,
     contrast,
   };

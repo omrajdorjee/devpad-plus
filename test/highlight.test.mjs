@@ -88,10 +88,10 @@ test('markdown highlighting delegates fenced code to its language', () => {
   const code = '# Title\n\n- [ ] Ship **fast**\n\n```typescript\nconst ratio = 1.5;\n```';
   const html = H.highlightCode(code, 'markdown');
   assert.equal(strippedText(html), code);
-  assert.match(html, /tok-meta"># /);
-  assert.match(html, /tok-constant"> /);
+  assert.match(html, /tok-md-heading-marker">#<\/span> Title/);
+  assert.match(html, /tok-md-task-open"> <\/span>/);
   assert.match(html, /tok-keyword">const</);
-  assert.match(html, /tok-meta">```typescript/);
+  assert.match(html, /tok-meta">typescript/);
   assert.equal(H.normalizeLang('ts'), 'typescript');
   assert.equal(H.normalizeLang('PYTHON3'), 'python');
   assert.equal(H.normalizeLang('postgresql'), 'sql');

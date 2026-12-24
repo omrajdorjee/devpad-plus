@@ -11,4 +11,14 @@
   }
   const theme = themes.resolveTheme(cache?.themeId, cache?.customThemes);
   themes.applyTheme(theme);
+
+  const syntaxThemeId = cache?.syntaxThemeId;
+  if (syntaxThemeId && syntaxThemeId !== 'auto' && themes.resolveSyntaxTheme && themes.applySyntaxTheme) {
+    const syntaxTheme = themes.resolveSyntaxTheme(syntaxThemeId, cache?.customSyntaxThemes || []);
+    themes.applySyntaxTheme(syntaxTheme, cache?.customSyntaxThemes || []);
+  } else if (themes.resolveSyntaxTheme && themes.applySyntaxTheme) {
+    const fallbackId = theme?.mode === 'light' ? 'editor-light-plus' : 'editor-dark-plus';
+    const syntaxTheme = themes.resolveSyntaxTheme(fallbackId, cache?.customSyntaxThemes || []);
+    themes.applySyntaxTheme(syntaxTheme, cache?.customSyntaxThemes || []);
+  }
 })();

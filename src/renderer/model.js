@@ -66,6 +66,8 @@
     reopenLastNote: true,
     themeId: 'slate-mint',
     customThemes: [],
+    syntaxThemeId: 'auto',
+    customSyntaxThemes: [],
     ollamaEnabled: false,
     ollamaUrl: 'http://127.0.0.1:11434',
     ollamaModel: 'llama3.2',
@@ -2338,6 +2340,37 @@ notes: Rolled back after SMTP timeouts
       .filter((spec) => spec.id && spec.name && spec.palette.length);
   }
 
+  function normalizeCustomSyntaxThemes(raw) {
+    return (Array.isArray(raw) ? raw : [])
+      .filter((spec) => spec && typeof spec === 'object')
+      .map((spec) => {
+        const id = typeof spec.id === 'string' ? spec.id : '';
+        const name = String(spec.name || '').trim().slice(0, 80);
+        if (!id || !name) return null;
+        const colors = {};
+        const sources = [spec.colors, spec.syntax, spec.editor, spec.markdown];
+        for (const source of sources) {
+          if (!source || typeof source !== 'object') continue;
+          for (const [key, value] of Object.entries(source)) {
+            const normalizedKey = String(key).replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase());
+            const hex = String(value || '')
+              .trim()
+              .replace(/^#/, '');
+            const validHex = /^[0-9a-f]{6}$/i.test(hex) ? `#${hex.toUpperCase()}` : '';
+            if (validHex) colors[normalizedKey] = validHex;
+          }
+        }
+        if (!Object.keys(colors).length) return null;
+        return {
+          id,
+          name,
+          mode: spec.mode === 'light' ? 'light' : 'dark',
+          colors,
+        };
+      })
+      .filter(Boolean);
+  }
+
   function normalizeSettings(raw) {
     return {
       defaultSaveDir: typeof raw?.defaultSaveDir === 'string' ? raw.defaultSaveDir : DEFAULT_SETTINGS.defaultSaveDir,
@@ -2345,6 +2378,11 @@ notes: Rolled back after SMTP timeouts
       reopenLastNote: raw?.reopenLastNote !== false,
       themeId: typeof raw?.themeId === 'string' && raw.themeId ? raw.themeId : DEFAULT_SETTINGS.themeId,
       customThemes: normalizeCustomThemes(raw?.customThemes),
+      syntaxThemeId:
+        typeof raw?.syntaxThemeId === 'string' && raw.syntaxThemeId.trim()
+          ? raw.syntaxThemeId.trim().toLowerCase()
+          : DEFAULT_SETTINGS.syntaxThemeId,
+      customSyntaxThemes: normalizeCustomSyntaxThemes(raw?.customSyntaxThemes),
       ollamaEnabled: raw?.ollamaEnabled === true,
       ollamaUrl:
         typeof raw?.ollamaUrl === 'string' && raw.ollamaUrl.trim()

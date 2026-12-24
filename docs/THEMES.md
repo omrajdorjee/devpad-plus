@@ -78,7 +78,12 @@ dialog and written as CSS variables (`headerBg` → `--color-header-bg`).
 | Sections, rows & borders | `sectionBg`, `sectionHeaderBg`, `sectionHeaderText`, `sectionBorder`, `rowHoverBg`, `divider` |
 | Copy buttons | `copyBg`, `copyText`, `copyBorder`, `copyHoverBg`, `copyHoverText`, `copyActiveBg`, `copyActiveText` |
 | Icons, inputs & highlights | `icon`, `iconActive`, `inputBg`, `inputText`, `inputBorder`, `scrollbar`, `scrollbarHover`, `selectionBg`, `selectionText`, `codeBg`, `codeText` |
-| Syntax highlighting | `syntaxKeyword`, `syntaxString`, `syntaxNumber`, `syntaxComment`, `syntaxType`, `syntaxProperty`, `syntaxOperator`, `syntaxFunction`, `syntaxVariable`, `syntaxConstant`, `syntaxTag`, `syntaxRegexp`, `syntaxMeta`, `syntaxDiffAdd`, `syntaxDiffRemove` |
+| Syntax highlighting (legacy fallback) | `syntaxKeyword`, `syntaxString`, `syntaxNumber`, `syntaxComment`, `syntaxType`, `syntaxProperty`, `syntaxOperator`, `syntaxFunction`, `syntaxVariable`, `syntaxConstant`, `syntaxTag`, `syntaxRegexp`, `syntaxMeta`, `syntaxDiffAdd`, `syntaxDiffRemove` |
+| Markdown (legacy fallback) | `mdHeading`, `mdHeadingMarker`, `mdBold`, `mdEmphasis`, `mdStrongMarker`, `mdEmphasisMarker`, `mdCode`, `mdCodeFence`, `mdLink`, `mdLinkUrl`, `mdListMarker`, `mdBlockquote`, `mdTable`, `mdTaskDone`, `mdTaskOpen`, `mdSeparator` |
+
+> The `syntax*` / `md*` component tokens above are now only a **fallback** used when no editor
+> syntax theme variables are set. The real editor palette comes from the independent syntax
+> themes described below (`--syntax-*` variables), which you can pair with any app theme.
 
 Defaults always derive from the active Material palette. For example `headerBg` follows
 `surfaceContainerLow`, `tabActiveBg` follows `surfaceContainerLowest`, `sectionHeaderBg` follows
@@ -104,16 +109,70 @@ Notes on what each group drives:
   API/env exports) and the copied-state feedback after clicking one.
 - **Icons** — muted icons (`text-on-surface-variant` / `text-icon`) and accent icons
   (`text-primary`), plus inputs, scrollbars, text selection and code blocks.
-- **Syntax highlighting** — the editor token palette (keywords, strings, numbers, comments, types,
-  properties, operators, functions/built-ins, variables, constants, HTML tags, regexes, Markdown
-  directives/headings and diff add/remove colours) used by the raw editor, snippet cards and
-  Markdown preview code blocks. Set them in the theme dialog's **Syntax highlighting** group or via
-  theme JSON (`syntaxKeyword`, `syntax-diff-add`, …).
+- **Syntax highlighting (legacy fallback)** — palette-derived editor colours used only until an
+  independent syntax theme applies its `--syntax-*` variables (see next section). Keywords follow
+  `primary`, strings `secondary`, numbers/types `tertiary`, functions/diff-additions `success`,
+  constants `warning` and tags/diff-removals `error`.
 
 Changing the palette or Light/Dark mode drops palette-derived Material overrides but keeps your
 explicit component colour overrides. **Reset overrides** in the component section clears every
 colour override so the theme falls back to palette derivation. **Copy JSON** exports the full
 resolved token set, including all component tokens, so any value can be edited by hand.
+
+## Editor syntax themes (independent)
+
+The raw editor, snippet cards and Markdown preview code blocks use a **separate** syntax theme
+system (`--syntax-*` CSS variables) so editor colours never clash with the app chrome. Choose one
+from the footer (**Editor:** button), the theme picker dialog, or **Settings → Appearance →
+Editor syntax theme**:
+
+| Preset | Mode |
+| --- | --- |
+| Auto (follow app theme) | Dark+ or Light+ |
+| Dark+ (VS Code) | dark |
+| Light+ (VS Code) | light |
+| Monokai | dark |
+| One Dark | dark |
+| GitHub Light | light |
+| Solarized Dark | dark |
+| Dracula | dark |
+
+**New syntax theme** (or edit on a custom card) opens the syntax editor with 49 individually
+editable tokens and a live Markdown + TypeScript preview:
+
+- **Editor canvas** — `editorBackground`, `editorForeground`, `editorLineHighlight`,
+  `editorCursor`, `editorSelectionBackground`, `editorIndentGuide`, `editorActiveIndentGuide`,
+  `editorWhitespace`, `minimapBackground`.
+- **Syntax tokens** — `keyword`, `storage`, `string`, `number`, `constant`, `comment`, `type`,
+  `className`, `function`, `supportFunction`, `builtin`, `variable`, `parameter`, `property`,
+  `operator`, `punctuation`, `tag`, `attributeName`, `attributeValue`, `regexp`, `meta`,
+  `diffAdded`, `diffRemoved`, `diffModified`.
+- **Markdown syntax** (absolute customisation, since Markdown is the primary language) —
+  `mdHeading`, `mdHeadingMarker`, `mdBold`, `mdEmphasis`, `mdStrongMarker`, `mdEmphasisMarker`,
+  `mdCode`, `mdCodeFence`, `mdLink`, `mdLinkUrl`, `mdListMarker`, `mdBlockquote`, `mdTable`,
+  `mdTaskDone`, `mdTaskOpen`, `mdSeparator`.
+
+Syntax themes persist as `settings.syntaxThemeId` (`auto` or a preset/custom id) plus
+`settings.customSyntaxThemes`. Import/export JSON shape:
+
+```json
+{
+  "name": "My editor theme",
+  "mode": "dark",
+  "colors": {
+    "editorBackground": "#1E1E1E",
+    "editorForeground": "#D4D4D4",
+    "keyword": "#569CD6",
+    "string": "#CE9178",
+    "mdHeading": "#569CD6",
+    "mdCode": "#CE9178"
+  }
+}
+```
+
+Nested `syntax` / `editor` / `markdown` objects with the same keys are also accepted on import.
+The footer shows **App:** (app theme) and **Editor:** (syntax theme) side by side; clicking either
+opens the combined picker.
 
 ### JSON import and export
 

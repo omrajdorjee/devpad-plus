@@ -269,56 +269,6 @@
     font-style: italic;
   }
 
-  /* Syntax tokens painted by highlighter.js (VS Code-style scopes). */
-  .tok-keyword {
-    color: rgb(var(--color-syntax-keyword));
-    font-style: italic;
-  }
-  .tok-string {
-    color: rgb(var(--color-syntax-string));
-  }
-  .tok-number {
-    color: rgb(var(--color-syntax-number));
-  }
-  .tok-comment {
-    color: rgb(var(--color-syntax-comment) / 0.85);
-    font-style: italic;
-  }
-  .tok-type {
-    color: rgb(var(--color-syntax-type));
-  }
-  .tok-property {
-    color: rgb(var(--color-syntax-property));
-  }
-  .tok-operator {
-    color: rgb(var(--color-syntax-operator));
-  }
-  .tok-function,
-  .tok-builtin {
-    color: rgb(var(--color-syntax-function));
-  }
-  .tok-variable {
-    color: rgb(var(--color-syntax-variable));
-  }
-  .tok-constant {
-    color: rgb(var(--color-syntax-constant));
-  }
-  .tok-tag {
-    color: rgb(var(--color-syntax-tag));
-  }
-  .tok-regexp {
-    color: rgb(var(--color-syntax-regexp));
-  }
-  .tok-meta {
-    color: rgb(var(--color-syntax-meta));
-    font-weight: 600;
-  }
-  .tok-diff-add {
-    color: rgb(var(--color-syntax-diff-add));
-  }
-  .tok-diff-remove {
-    color: rgb(var(--color-syntax-diff-remove));
-  }
 
   /* Markdown preview: rendered from the raw note, styled with theme tokens. */
   .markdown-preview {
@@ -881,3 +831,154 @@
     transform: translateY(0);
   }
 }
+
+/* Syntax token classes are intentionally unlayered: Tailwind purges
+   layer rules for dynamically generated class names (tok-*). */
+/* Syntax tokens painted by highlighter.js (VS Code-style scopes).
+   Colours come from the independent editor/syntax theme (--syntax-* vars),
+   falling back to the palette-derived --color-syntax-* vars until then. */
+.raw-editor-highlight {
+  background: rgb(var(--syntax-editor-background, var(--color-input-bg)));
+  color: rgb(var(--syntax-editor-foreground, var(--color-on-surface)));
+}
+.raw-editor-highlight ::selection {
+  background: rgb(var(--syntax-editor-selection-background, var(--color-primary) / 0.3));
+}
+.tok-keyword,
+.tok-storage {
+  color: rgb(var(--syntax-keyword, var(--color-syntax-keyword)));
+  font-style: italic;
+}
+.tok-string {
+  color: rgb(var(--syntax-string, var(--color-syntax-string)));
+}
+.tok-number {
+  color: rgb(var(--syntax-number, var(--color-syntax-number)));
+}
+.tok-comment {
+  color: rgb(var(--syntax-comment, var(--color-syntax-comment) / 0.85));
+  font-style: italic;
+}
+.tok-type,
+.tok-className,
+.tok-class-name {
+  color: rgb(var(--syntax-type, var(--color-syntax-type)));
+}
+.tok-property {
+  color: rgb(var(--syntax-property, var(--color-syntax-property)));
+}
+.tok-operator {
+  color: rgb(var(--syntax-operator, var(--color-syntax-operator)));
+}
+.tok-function {
+  color: rgb(var(--syntax-function, var(--color-syntax-function)));
+}
+.tok-builtin,
+.tok-supportFunction,
+.tok-support-function {
+  color: rgb(var(--syntax-support-function, var(--syntax-function, var(--color-syntax-function))));
+}
+.tok-variable {
+  color: rgb(var(--syntax-variable, var(--color-syntax-variable)));
+}
+.tok-parameter {
+  color: rgb(var(--syntax-parameter, var(--syntax-variable, var(--color-syntax-variable))));
+}
+.tok-constant {
+  color: rgb(var(--syntax-constant, var(--color-syntax-constant)));
+}
+.tok-tag {
+  color: rgb(var(--syntax-tag, var(--color-syntax-tag)));
+}
+.tok-attributeName,
+.tok-attribute-name {
+  color: rgb(var(--syntax-attribute-name, var(--color-syntax-property)));
+}
+.tok-attributeValue,
+.tok-attribute-value {
+  color: rgb(var(--syntax-attribute-value, var(--color-syntax-string)));
+}
+.tok-regexp {
+  color: rgb(var(--syntax-regexp, var(--color-syntax-regexp)));
+}
+.tok-meta {
+  color: rgb(var(--syntax-meta, var(--color-syntax-meta)));
+  font-weight: 600;
+}
+.tok-punctuation {
+  color: rgb(var(--syntax-punctuation, var(--syntax-operator, var(--color-syntax-operator))));
+}
+.tok-diff-add {
+  color: rgb(var(--syntax-diff-added, var(--color-syntax-diff-add)));
+}
+.tok-diff-remove {
+  color: rgb(var(--syntax-diff-removed, var(--color-syntax-diff-remove)));
+}
+/* Markdown scopes (absolute customisation lives in the syntax theme). */
+.tok-md-heading,
+.tok-md-heading-strong,
+.tok-md-heading-emphasis {
+  color: rgb(var(--syntax-md-heading, var(--syntax-meta, var(--color-syntax-meta))));
+  font-weight: 700;
+}
+.tok-md-heading-marker {
+  color: rgb(var(--syntax-md-heading-marker, var(--syntax-md-heading, var(--color-syntax-meta))));
+  font-weight: 700;
+}
+.tok-md-strong,
+.tok-md-strong-emphasis {
+  color: rgb(var(--syntax-md-bold, var(--syntax-editor-foreground, var(--color-on-surface))));
+  font-weight: 700;
+}
+.tok-md-emphasis {
+  color: rgb(var(--syntax-md-emphasis, var(--syntax-editor-foreground, var(--color-on-surface))));
+  font-style: italic;
+}
+.tok-md-strong-marker {
+  color: rgb(var(--syntax-md-strong-marker, var(--syntax-md-table, var(--color-on-surface-variant))));
+  font-weight: 700;
+}
+.tok-md-emphasis-marker {
+  color: rgb(var(--syntax-md-emphasis-marker, var(--syntax-md-table, var(--color-on-surface-variant))));
+  font-style: italic;
+}
+.tok-md {
+  color: rgb(var(--syntax-string, var(--color-syntax-string)));
+}
+.tok-md-code {
+  color: rgb(var(--syntax-md-code, var(--syntax-string, var(--color-syntax-string))));
+}
+.tok-md-code-fence {
+  color: rgb(var(--syntax-md-code-fence, var(--syntax-string, var(--color-syntax-string))));
+}
+.tok-md-link {
+  color: rgb(var(--syntax-md-link, var(--syntax-type, var(--color-syntax-type))));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.tok-md-link-url {
+  color: rgb(var(--syntax-md-link-url, var(--syntax-string, var(--color-syntax-string))));
+}
+.tok-md-list-marker {
+  color: rgb(var(--syntax-md-list-marker, var(--syntax-keyword, var(--color-syntax-keyword))));
+}
+.tok-md-blockquote {
+  color: rgb(var(--syntax-md-blockquote, var(--syntax-keyword, var(--color-syntax-keyword))));
+  font-style: italic;
+}
+.tok-md-table {
+  color: rgb(var(--syntax-md-table, var(--color-on-surface-variant)));
+}
+.tok-md-task-done {
+  color: rgb(var(--syntax-md-task-done, var(--syntax-comment, var(--color-syntax-comment))));
+}
+.tok-md-task-open {
+  color: rgb(var(--syntax-md-task-open, var(--syntax-function, var(--color-syntax-function))));
+}
+.tok-md-separator {
+  color: rgb(var(--syntax-md-separator, var(--syntax-md-table, var(--color-on-surface-variant))));
+}
+.tok-md-image-marker {
+  color: rgb(var(--syntax-md-link, var(--syntax-type, var(--color-syntax-type))));
+}
+

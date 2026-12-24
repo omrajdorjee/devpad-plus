@@ -731,6 +731,8 @@
     edit: null,
     themeDraft: null,
     themeEditingId: '',
+    syntaxThemeDraft: null,
+    syntaxThemeEditingId: '',
     appInfo: null,
     confirmAction: null,
     tabMenuTabId: null,
@@ -2586,7 +2588,7 @@
   function rawEditorLanguageFor(section, value) {
     const settings = state.workspace?.settings || {};
     const override = String(state.ui.rawEditorLanguage || settings.rawEditorLanguage || 'auto').toLowerCase();
-    if (override && override !== 'auto' && override !== 'markdown') return override;
+    if (override && override !== 'auto') return override;
     if (section?.kind) {
       const kindLang = {
         snippet: (section.rows || []).find((row) => row.type === 'snippet')?.lang || '',
@@ -2938,17 +2940,118 @@
       state.workspace.settings.themeId = theme.id;
     }
     THEMES.applyTheme(theme);
+    applyCurrentSyntaxTheme();
+    persistThemeCache();
+  }
+
+  function persistThemeCache() {
+    const settings = state.workspace?.settings || {};
     try {
       localStorage.setItem(
         'devpad.theme-cache',
         JSON.stringify({
-          themeId: theme.id,
-          customThemes: state.workspace?.settings?.customThemes || [],
+          themeId: settings.themeId || '',
+          customThemes: settings.customThemes || [],
+          syntaxThemeId: settings.syntaxThemeId || 'auto',
+          customSyntaxThemes: settings.customSyntaxThemes || [],
         })
       );
     } catch {
       /* localStorage can be unavailable in hardened environments */
     }
+  }
+
+  function customSyntaxThemeSpecs() {
+    return state.workspace?.settings?.customSyntaxThemes || [];
+  }
+
+  function customSyntaxThemeList() {
+    if (!THEMES) return [];
+    return THEMES.customSyntaxThemes(customSyntaxThemeSpecs());
+  }
+
+  function currentSyntaxTheme() {
+    if (!THEMES) return null;
+    const settings = state.workspace?.settings || {};
+    const requested = String(settings.syntaxThemeId || 'auto').toLowerCase();
+    if (requested && requested !== 'auto') {
+      return THEMES.resolveSyntaxTheme(requested, settings.customSyntaxThemes || []);
+    }
+    const appTheme = currentTheme();
+    const fallbackId = appTheme?.mode === 'light' ? 'editor-light-plus' : 'editor-dark-plus';
+    return THEMES.resolveSyntaxTheme(fallbackId, settings.customSyntaxThemes || []);
+  }
+
+  function applyCurrentSyntaxTheme() {
+    if (!THEMES?.applySyntaxTheme) return;
+    const theme = currentSyntaxTheme();
+    if (!theme) return;
+    THEMES.applySyntaxTheme(theme, customSyntaxThemeSpecs());
+    return theme;
+  }
+
+  function renderSyntaxThemeCard(theme, selected, custom = false) {
+    const colors = theme.colors || {};
+    const swatchKeys = ['keyword', 'string', 'number', 'type', 'function', 'constant', 'comment', 'regexp'];
+    const swatches = swatchKeys
+      .map(
+        (key) =>
+          `<span class="h-6 flex-1" style="background:${esc(colors[key] || '#000000')}" title="${esc(key)}"></span>`
+      )
+      .join('');
+    const bg = colors.editorBackground || '#000000';
+    const fg = colors.editorForeground || '#FFFFFF';
+    return `<div class="group flex flex-col border ${
+      selected
+        ? 'border-primary bg-primary-container/20'
+        : 'border-divider bg-surface-container-low hover:bg-surface-container'
+    }">
+      <button type="button" data-action="syntax-theme-select" data-theme-id="${esc(
+        theme.id
+      )}" aria-pressed="${selected}" class="w-full text-left p-gutter-md flex flex-col gap-gutter-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="flex items-start justify-between gap-gutter-sm">
+          <span class="flex flex-col gap-0.5 min-w-0">
+            <span class="font-title text-title-sm text-on-surface truncate">${esc(theme.name)}</span>
+            <span class="font-body text-label-sm text-on-surface-variant">${
+              theme.mode === 'light' ? 'Light' : 'Dark'
+            }${custom ? ' · Custom' : ' · Built-in'}</span>
+          </span>
+          <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full font-label text-label-sm ${
+            selected
+              ? 'bg-primary text-on-primary'
+              : 'bg-surface-container-high text-on-surface-variant'
+          }">${selected ? 'Active' : 'Use'}</span>
+        </span>
+        <span class="flex h-7 border border-divider overflow-hidden">${swatches}</span>
+        <span class="flex items-center gap-gutter-xs min-w-0">
+          <span class="w-3.5 h-3.5 shrink-0 border border-divider" style="background:${esc(bg)}" title="editorBackground"></span>
+          <span class="w-3.5 h-3.5 shrink-0 border border-divider" style="background:${esc(fg)}" title="editorForeground"></span>
+          <span class="font-mono text-mono-sm text-on-surface-variant truncate">${esc(bg)} ${esc(fg)}</span>
+        </span>
+        <span class="flex flex-col gap-0.5 rounded-sm px-gutter-sm py-1 font-mono text-mono-sm leading-[18px]" style="background:${esc(bg)};color:${esc(fg)}">
+          <span><span style="color:${esc(colors.keyword || fg)}">const</span> total = <span style="color:${esc(colors.number || fg)}">42</span>; <span style="color:${esc(colors.comment || fg)}">// hi</span></span>
+          <span><span style="color:${esc(colors.string || fg)}">"text"</span> <span style="color:${esc(colors.mdHeading || colors.keyword || fg)}">## Note</span></span>
+        </span>
+      </button>
+      ${
+        custom
+          ? `<div class="flex items-center justify-end gap-gutter-xs px-gutter-md py-gutter-xs border-t border-divider">
+              <button type="button" data-action="syntax-theme-edit" data-theme-id="${esc(
+                theme.id
+              )}" aria-label="Edit ${esc(theme.name)} syntax theme" title="Edit syntax theme"
+                class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                ${ICON('edit', 13)}
+              </button>
+              <button type="button" data-action="syntax-theme-delete" data-theme-id="${esc(
+                theme.id
+              )}" aria-label="Delete ${esc(theme.name)} syntax theme" title="Delete syntax theme"
+                class="row-action-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-error-container hover:text-on-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                ${ICON('delete', 13)}
+              </button>
+            </div>`
+          : ''
+      }
+    </div>`;
   }
 
   function customThemeSpecs() {
@@ -3038,15 +3141,46 @@
     const lightThemes = builtIns.filter((theme) => theme.mode === 'light');
     const customThemes = customThemeList();
     const selectedId = settings.themeId;
+    const syntaxBuiltIns = THEMES.SYNTAX_THEMES || [];
+    const syntaxCustom = customSyntaxThemeList();
+    const currentSyntax = currentSyntaxTheme();
+    const syntaxSelectedId = currentSyntax?.id || '';
+    const syntaxMode = String(settings.syntaxThemeId || 'auto').toLowerCase();
+    const syntaxGrid = (items, custom = false) =>
+      items
+        .map((theme) => renderSyntaxThemeCard(theme, theme.id === syntaxSelectedId, custom))
+        .join('');
     const themeGrid = (items, custom = false) =>
       items
         .map((theme) => renderThemeCard(theme, theme.id === selectedId, custom))
         .join('');
+    const autoCard = `<div class="group flex flex-col border ${
+      syntaxMode === 'auto'
+        ? 'border-primary bg-primary-container/20'
+        : 'border-divider bg-surface-container-low hover:bg-surface-container'
+    }">
+      <button type="button" data-action="syntax-theme-select" data-theme-id="auto" aria-pressed="${syntaxMode === 'auto'}" class="w-full text-left p-gutter-md flex flex-col gap-gutter-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="flex items-start justify-between gap-gutter-sm">
+          <span class="flex flex-col gap-0.5 min-w-0">
+            <span class="font-title text-title-sm text-on-surface truncate">Auto (follow app theme)</span>
+            <span class="font-body text-label-sm text-on-surface-variant">Dark+ in dark themes · Light+ in light themes</span>
+          </span>
+          <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full font-label text-label-sm ${
+            syntaxMode === 'auto'
+              ? 'bg-primary text-on-primary'
+              : 'bg-surface-container-high text-on-surface-variant'
+          }">${syntaxMode === 'auto' ? 'Active' : 'Use'}</span>
+        </span>
+        <span class="flex flex-col gap-0.5 rounded-sm px-gutter-sm py-1 font-mono text-mono-sm leading-[18px] bg-surface-container-lowest text-on-surface">
+          <span>Current editor theme: <strong>${esc(currentSyntax?.name || '—')}</strong></span>
+        </span>
+      </button>
+    </div>`;
     return `<div id="settings-appearance" class="flex flex-col gap-gutter-md">
       <div class="flex flex-wrap items-start justify-between gap-gutter-md">
         <div class="flex flex-col gap-0.5">
           <h3 class="font-headline text-headline-md text-on-surface">Appearance</h3>
-          <p class="font-body text-body-sm text-on-surface-variant">Switch palettes or build your own theme. Changes apply instantly and are saved with this workspace.</p>
+          <p class="font-body text-body-sm text-on-surface-variant">Switch palettes or build your own theme. Changes apply instantly and are saved with this workspace. The editor syntax theme below is independent of the app theme.</p>
         </div>
         <div class="flex flex-wrap items-center gap-gutter-xs">
           <button type="button" data-action="theme-import-open"
@@ -3087,6 +3221,50 @@
               </div>`
         }
       </div>
+
+      <div id="settings-syntax-appearance" class="flex flex-col gap-gutter-md border-t border-divider pt-gutter-lg">
+        <div class="flex flex-wrap items-start justify-between gap-gutter-md">
+          <div class="flex flex-col gap-0.5">
+            <h3 class="font-headline text-headline-md text-on-surface">Editor syntax theme</h3>
+            <p class="font-body text-body-sm text-on-surface-variant">Colours for the raw editor, snippets and Markdown preview code. Independent of the app theme above. Current: <strong class="text-on-surface">${esc(currentSyntax?.name || '—')}</strong></p>
+          </div>
+          <div class="flex flex-wrap items-center gap-gutter-xs">
+            <button type="button" data-action="syntax-theme-import-open"
+              class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+              ${ICON('download', 14)}<span>Import JSON</span>
+            </button>
+            <button type="button" data-action="syntax-theme-new"
+              class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-on-primary-container">
+              ${ICON('add', 14)}<span>New syntax theme</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-gutter-sm">${autoCard}</div>
+
+        <div class="flex flex-col gap-gutter-sm">
+          <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Built-in editor themes</span>
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-gutter-sm">${syntaxGrid(syntaxBuiltIns)}</div>
+        </div>
+
+        <div class="flex flex-col gap-gutter-sm">
+          <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Custom syntax themes</span>
+          ${
+            syntaxCustom.length
+              ? `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-gutter-sm">${syntaxGrid(
+                  syntaxCustom,
+                  true
+                )}</div>`
+              : `<div class="border border-dashed border-divider bg-surface-container-low p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+                  <span class="font-body text-body-sm text-on-surface-variant">No custom syntax themes yet. Create one from the current editor palette or import syntax JSON.</span>
+                  <button type="button" data-action="syntax-theme-new"
+                    class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+                    ${ICON('add', 14)}<span>Create syntax theme</span>
+                  </button>
+                </div>`
+          }
+        </div>
+      </div>
     </div>`;
   }
 
@@ -3098,9 +3276,17 @@
     const selectedId = settings.themeId;
     const builtIns = THEMES.THEMES;
     const customThemes = customThemeList();
+    const syntaxBuiltIns = THEMES.SYNTAX_THEMES || [];
+    const syntaxCustom = customSyntaxThemeList();
+    const currentSyntax = currentSyntaxTheme();
+    const syntaxMode = String(settings.syntaxThemeId || 'auto').toLowerCase();
     const grid = (items, custom = false) =>
       `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-gutter-sm">${items
         .map((theme) => renderThemeCard(theme, theme.id === selectedId, custom))
+        .join('')}</div>`;
+    const syntaxGrid = (items, custom = false) =>
+      `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-gutter-sm">${items
+        .map((theme) => renderSyntaxThemeCard(theme, theme.id === currentSyntax?.id, custom))
         .join('')}</div>`;
     const section = (label, items, custom = false) =>
       items.length
@@ -3109,11 +3295,18 @@
             ${grid(items, custom)}
           </div>`
         : '';
+    const syntaxSection = (label, items, custom = false) =>
+      items.length
+        ? `<div class="flex flex-col gap-gutter-sm">
+            <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">${esc(label)}</span>
+            ${syntaxGrid(items, custom)}
+          </div>`
+        : '';
     return `
       <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
-        <span class="font-body text-body-sm text-on-surface-variant">Current theme: <strong class="text-on-surface">${esc(
+        <span class="font-body text-body-sm text-on-surface-variant">App theme: <strong class="text-on-surface">${esc(
           currentTheme()?.name || 'Custom'
-        )}</strong></span>
+        )}</strong> · Editor theme: <strong class="text-on-surface">${esc(currentSyntax?.name || '—')}</strong>${syntaxMode === 'auto' ? ' <span class="text-on-surface-variant">(auto)</span>' : ''}</span>
         <div class="flex flex-wrap items-center gap-gutter-xs">
           <button type="button" data-action="theme-import-open"
             class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
@@ -3140,7 +3333,52 @@
               <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Custom themes</span>
               <div class="border border-dashed border-divider bg-surface-container-low p-gutter-md font-body text-body-sm text-on-surface-variant">No custom themes yet. Create one from a palette or import theme JSON.</div>
             </div>`
-      }`;
+      }
+      <div class="flex flex-col gap-gutter-md border-t border-divider pt-gutter-lg">
+        <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+          <span class="font-body text-body-sm text-on-surface-variant">Editor syntax theme (independent): <strong class="text-on-surface">${esc(currentSyntax?.name || '—')}</strong>${syntaxMode === 'auto' ? ' <span class="text-on-surface-variant">(auto)</span>' : ''}</span>
+          <div class="flex flex-wrap items-center gap-gutter-xs">
+            <button type="button" data-action="syntax-theme-import-open"
+              class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+              ${ICON('download', 14)}<span>Import JSON</span>
+            </button>
+            <button type="button" data-action="syntax-theme-new"
+              class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-on-primary-container">
+              ${ICON('add', 14)}<span>New syntax theme</span>
+            </button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-gutter-sm">
+          <div class="group flex flex-col border ${
+            syntaxMode === 'auto'
+              ? 'border-primary bg-primary-container/20'
+              : 'border-divider bg-surface-container-low hover:bg-surface-container'
+          }">
+            <button type="button" data-action="syntax-theme-select" data-theme-id="auto" aria-pressed="${syntaxMode === 'auto'}" class="w-full text-left p-gutter-md flex flex-col gap-gutter-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="flex items-start justify-between gap-gutter-sm">
+                <span class="flex flex-col gap-0.5 min-w-0">
+                  <span class="font-title text-title-sm text-on-surface truncate">Auto (follow app theme)</span>
+                  <span class="font-body text-label-sm text-on-surface-variant">Dark+ in dark themes · Light+ in light themes</span>
+                </span>
+                <span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full font-label text-label-sm ${
+                  syntaxMode === 'auto'
+                    ? 'bg-primary text-on-primary'
+                    : 'bg-surface-container-high text-on-surface-variant'
+                }">${syntaxMode === 'auto' ? 'Active' : 'Use'}</span>
+              </span>
+            </button>
+          </div>
+        </div>
+        ${syntaxSection('Built-in editor themes', syntaxBuiltIns)}
+        ${
+          syntaxCustom.length
+            ? syntaxSection('Custom syntax themes', syntaxCustom, true)
+            : `<div class="flex flex-col gap-gutter-sm">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Custom syntax themes</span>
+                <div class="border border-dashed border-divider bg-surface-container-low p-gutter-md font-body text-body-sm text-on-surface-variant">No custom syntax themes yet. Create one or import syntax JSON.</div>
+              </div>`
+        }
+      </div>`;
   }
 
   function openThemePicker() {
@@ -3154,7 +3392,7 @@
     if (body) body.innerHTML = renderThemePickerContent();
     const subtitle = $('#theme-picker-subtitle');
     if (subtitle) {
-      subtitle.textContent = `Current theme: ${currentTheme()?.name || '—'}. Click a theme to apply it instantly.`;
+      subtitle.textContent = `App: ${currentTheme()?.name || '—'} · Editor: ${currentSyntaxTheme()?.name || '—'}. Click a theme to apply it instantly.`;
     }
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -3173,6 +3411,250 @@
   function isThemePickerOpen() {
     const modal = $('#theme-picker-modal');
     return Boolean(modal && !modal.classList.contains('hidden'));
+  }
+
+  function isSyntaxThemePickerOpen() {
+    return isThemePickerOpen();
+  }
+
+  const SYNTAX_PREVIEW_CODE = [
+    '## Release notes',
+    '',
+    '- [x] Ship **fast** APIs',
+    '- [ ] Review *docs*',
+    '',
+    '> Tip: paste `curl` from Chrome',
+    '',
+    '```typescript',
+    'const total: number = 42; // answer',
+    'function greet(name: string) {',
+    '  return `hi ${name}`;',
+    '}',
+    '```',
+    '',
+    '| Service | Version |',
+    '| --- | --- |',
+  ].join('\n');
+
+  function syntaxDraftTheme() {
+    if (!THEMES || !state.syntaxThemeDraft) return null;
+    const nameInput = $('#syntax-theme-name');
+    const name = (nameInput?.value || state.syntaxThemeDraft.name || 'Syntax preview').trim();
+    return THEMES.buildSyntaxTheme({
+      ...state.syntaxThemeDraft,
+      name,
+      colors: { ...(state.syntaxThemeDraft.colors || {}) },
+    });
+  }
+
+  function renderSyntaxThemeFields() {
+    const host = $('#syntax-theme-ui-fields');
+    if (!host || !THEMES || !state.syntaxThemeDraft) return;
+    const theme = syntaxDraftTheme();
+    if (!theme) return;
+    host.innerHTML = THEMES.SYNTAX_TOKEN_GROUPS.map(
+      (group) => `<section class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">${esc(group.label)}</span>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-xs">
+          ${group.tokens
+            .map((token) => {
+              const value = theme.colors[token.key] || '#000000';
+              return `<label class="flex items-center gap-gutter-xs border border-divider bg-surface-container-lowest px-2 py-1 cursor-pointer min-w-0" data-syntax-token-field="${esc(token.key)}" title="${esc(`${token.label} — ${value}`)}">
+                <input type="color" data-syntax-theme-token="${esc(token.key)}" value="${esc(value)}" aria-label="${esc(token.label)}" class="theme-color-input w-6 h-6 p-0 border border-divider bg-transparent cursor-pointer shrink-0" />
+                <span class="flex flex-col min-w-0 flex-1">
+                  <span class="font-body text-label-sm text-on-surface truncate" title="${esc(token.label)}">${esc(token.label)}</span>
+                  <span class="font-mono text-mono-sm text-on-surface-variant truncate" data-syntax-token-label="${esc(token.key)}">${esc(value)}</span>
+                </span>
+              </label>`;
+            })
+            .join('')}
+        </div>
+      </section>`
+    ).join('');
+  }
+
+  function syncSyntaxThemeTokenInputs(theme) {
+    const host = $('#syntax-theme-ui-fields');
+    if (!host || !theme) return;
+    host.querySelectorAll('[data-syntax-token-field]').forEach((field) => {
+      const key = field.dataset.syntaxTokenField;
+      const value = theme.colors[key];
+      if (!value) return;
+      const input = field.querySelector('[data-syntax-theme-token]');
+      if (input && document.activeElement !== input) input.value = value;
+      const label = field.querySelector('[data-syntax-token-label]');
+      if (label) label.textContent = value;
+    });
+  }
+
+  function renderSyntaxThemePreview() {
+    const preview = $('#syntax-theme-preview');
+    if (!preview || !THEMES || !state.syntaxThemeDraft) return;
+    const theme = syntaxDraftTheme();
+    if (!theme) return;
+    const colors = theme.colors;
+    const codeHtml = D.highlight ? D.highlight.highlightCode(SYNTAX_PREVIEW_CODE, 'markdown') : esc(SYNTAX_PREVIEW_CODE);
+    preview.innerHTML = `<div class="flex flex-col overflow-hidden" style="background:${esc(colors.editorBackground)};color:${esc(colors.editorForeground)};border:1px solid ${esc(colors.editorIndentGuide)}">
+      <div class="px-gutter-sm py-1.5 flex items-center justify-between gap-gutter-sm" style="border-bottom:1px solid ${esc(colors.editorIndentGuide)}">
+        <span class="font-title text-title-sm truncate">${esc(theme.name || 'Syntax preview')}</span>
+        <span class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm shrink-0" style="background:${esc(colors.editorLineHighlight)};color:${esc(colors.editorForeground)}">${theme.mode === 'light' ? 'Light' : 'Dark'}</span>
+      </div>
+      <pre class="raw-editor-highlight whitespace-pre-wrap break-words p-gutter-md font-mono text-mono-sm leading-[20px]" style="background:${esc(colors.editorBackground)};color:${esc(colors.editorForeground)}">${codeHtml}\n</pre>
+    </div>`;
+    syncSyntaxThemeTokenInputs(theme);
+  }
+
+  function syncSyntaxThemeModeButtons() {
+    if (!state.syntaxThemeDraft) return;
+    for (const mode of ['light', 'dark']) {
+      const button = $(`#syntax-theme-mode-${mode}`);
+      if (!button) continue;
+      const active = state.syntaxThemeDraft.mode === mode;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  function openSyntaxThemeModal(themeId = '', options = {}) {
+    if (!THEMES) {
+      showToast('Theme engine unavailable');
+      return;
+    }
+    const existing = themeId ? customSyntaxThemeSpecs().find((spec) => spec.id === themeId) : null;
+    if (themeId && !existing) return;
+    const current = currentSyntaxTheme();
+    state.syntaxThemeEditingId = existing ? existing.id : '';
+    const baseColors = existing
+      ? THEMES.buildSyntaxTheme(existing).colors
+      : { ...(current?.colors || THEMES.buildSyntaxTheme({ mode: current?.mode || 'dark' }).colors) };
+    state.syntaxThemeDraft = {
+      id: existing?.id || '',
+      name: existing?.name || 'Custom syntax theme',
+      mode: existing?.mode || current?.mode || 'dark',
+      colors: { ...baseColors },
+    };
+
+    const modal = $('#syntax-theme-modal');
+    if (!modal) return;
+    $('#syntax-theme-modal-title').textContent = existing ? 'Edit syntax theme' : 'New syntax theme';
+    $('#syntax-theme-modal-subtitle').textContent = existing
+      ? 'Recolour editor canvas, syntax tokens and Markdown scopes, then save.'
+      : 'Tune every editor token. Markdown gets its own group below — headings, bold, code, links, tasks and more.';
+    $('#syntax-theme-save-label').textContent = existing ? 'Save changes' : 'Save syntax theme';
+    $('#syntax-theme-name').value = state.syntaxThemeDraft.name;
+    const details = $('#syntax-theme-import-details');
+    if (details) details.open = Boolean(options.importMode);
+    const json = $('#syntax-theme-json');
+    if (json) json.value = '';
+    syncSyntaxThemeModeButtons();
+    renderSyntaxThemeFields();
+    renderSyntaxThemePreview();
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    setTimeout(() => {
+      const focusTarget = options.importMode ? $('#syntax-theme-json') : $('#syntax-theme-name');
+      focusTarget?.focus();
+    }, 40);
+  }
+
+  function closeSyntaxThemeModal() {
+    const modal = $('#syntax-theme-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    state.syntaxThemeDraft = null;
+    state.syntaxThemeEditingId = '';
+  }
+
+  function saveSyntaxThemeDraft() {
+    if (!THEMES || !state.syntaxThemeDraft) return;
+    const name = ($('#syntax-theme-name')?.value || '').trim().slice(0, 80);
+    if (!name) {
+      showToast('Give the syntax theme a name');
+      $('#syntax-theme-name')?.focus();
+      return;
+    }
+    const settings = state.workspace.settings;
+    const existing = state.syntaxThemeEditingId
+      ? (settings.customSyntaxThemes || []).find((spec) => spec.id === state.syntaxThemeEditingId)
+      : null;
+    const wasSelected = Boolean(existing && settings.syntaxThemeId === existing.id);
+    const built = THEMES.buildSyntaxTheme({
+      id: existing?.id || D.uid('syntax-theme'),
+      name,
+      mode: state.syntaxThemeDraft.mode,
+      colors: state.syntaxThemeDraft.colors,
+    });
+    const spec = {
+      id: built.id,
+      name: built.name,
+      mode: built.mode,
+      colors: built.colors,
+    };
+    if (existing) {
+      settings.customSyntaxThemes = (settings.customSyntaxThemes || []).map((entry) =>
+        entry.id === existing.id ? spec : entry
+      );
+    } else {
+      settings.customSyntaxThemes = [...(settings.customSyntaxThemes || []), spec];
+    }
+    if (!existing || wasSelected) settings.syntaxThemeId = spec.id;
+    applyCurrentSyntaxTheme();
+    persistThemeCache();
+    saveNow(false);
+    closeSyntaxThemeModal();
+    render();
+    showToast(existing ? 'Syntax theme updated' : 'Syntax theme created');
+  }
+
+  function deleteCustomSyntaxTheme(themeId) {
+    const settings = state.workspace.settings;
+    const spec = (settings.customSyntaxThemes || []).find((entry) => entry.id === themeId);
+    if (!spec) return;
+    withConfirm(
+      `Delete “${spec.name}”?`,
+      'The syntax theme will be removed from this workspace. Your notes and app theme are unchanged.',
+      () => {
+        settings.customSyntaxThemes = (settings.customSyntaxThemes || []).filter((entry) => entry.id !== themeId);
+        if (settings.syntaxThemeId === themeId) settings.syntaxThemeId = 'auto';
+        applyCurrentSyntaxTheme();
+        persistThemeCache();
+        saveNow(false);
+        render();
+        showToast('Syntax theme deleted');
+      },
+      'Delete syntax theme'
+    );
+  }
+
+  function copySyntaxThemeDraftJson() {
+    if (!THEMES || !state.syntaxThemeDraft) return;
+    const name = ($('#syntax-theme-name')?.value || state.syntaxThemeDraft.name || 'Custom syntax theme').trim();
+    copyText(
+      THEMES.serializeSyntaxTheme({ ...state.syntaxThemeDraft, name, colors: state.syntaxThemeDraft.colors }),
+      'syntax theme JSON'
+    );
+  }
+
+  function importSyntaxThemeJson() {
+    if (!THEMES || !state.syntaxThemeDraft) return;
+    const spec = THEMES.parseSyntaxThemeJson($('#syntax-theme-json')?.value || '');
+    if (!spec) {
+      showToast('Invalid syntax theme JSON');
+      return;
+    }
+    const built = THEMES.buildSyntaxTheme(spec);
+    state.syntaxThemeDraft = {
+      id: state.syntaxThemeDraft.id || '',
+      name: spec.name,
+      mode: spec.mode,
+      colors: built.colors,
+    };
+    $('#syntax-theme-name').value = spec.name;
+    syncSyntaxThemeModeButtons();
+    renderSyntaxThemeFields();
+    renderSyntaxThemePreview();
+    showToast('Syntax JSON loaded — review and save');
   }
 
   function syncThemeModeButtons() {
@@ -4413,6 +4895,13 @@
     if (themeName) themeName.textContent = theme?.name || 'Theme';
     const themeButton = $('#status-theme');
     if (themeButton) themeButton.title = `Theme: ${theme?.name || 'Theme'} — click to change`;
+    const syntaxTheme = currentSyntaxTheme();
+    const syntaxThemeName = $('#status-syntax-theme-name');
+    if (syntaxThemeName) syntaxThemeName.textContent = syntaxTheme?.name || 'Syntax';
+    const syntaxButton = $('#status-syntax-theme');
+    if (syntaxButton) {
+      syntaxButton.title = `Editor theme: ${syntaxTheme?.name || 'Syntax'} — click to change`;
+    }
     const mode = $('#status-mode');
     if (mode) {
       const modeText =
@@ -7723,8 +8212,64 @@
       case 'open-theme-picker':
         openThemePicker();
         break;
+      case 'open-syntax-theme-picker':
+        openThemePicker();
+        break;
       case 'close-theme-picker':
         closeThemePicker();
+        break;
+      case 'syntax-theme-select': {
+        const syntaxThemeId = target.dataset.themeId;
+        if (!syntaxThemeId || !THEMES) break;
+        state.workspace.settings.syntaxThemeId = syntaxThemeId.toLowerCase() === 'auto' ? 'auto' : syntaxThemeId;
+        applyCurrentSyntaxTheme();
+        persistThemeCache();
+        saveNow(false);
+        if (isThemePickerOpen()) closeThemePicker();
+        render();
+        showToast('Editor theme applied');
+        break;
+      }
+      case 'syntax-theme-new':
+        closeThemePicker();
+        openSyntaxThemeModal();
+        break;
+      case 'syntax-theme-import-open':
+        closeThemePicker();
+        openSyntaxThemeModal('', { importMode: true });
+        break;
+      case 'syntax-theme-edit':
+        closeThemePicker();
+        openSyntaxThemeModal(target.dataset.themeId);
+        break;
+      case 'syntax-theme-delete':
+        closeThemePicker();
+        deleteCustomSyntaxTheme(target.dataset.themeId);
+        break;
+      case 'syntax-theme-mode': {
+        if (!state.syntaxThemeDraft) break;
+        const nextMode = target.dataset.mode === 'light' ? 'light' : 'dark';
+        if (state.syntaxThemeDraft.mode !== nextMode) {
+          const base = THEMES.buildSyntaxTheme({ mode: nextMode }).colors;
+          state.syntaxThemeDraft.colors = { ...base };
+        }
+        state.syntaxThemeDraft.mode = nextMode;
+        syncSyntaxThemeModeButtons();
+        renderSyntaxThemeFields();
+        renderSyntaxThemePreview();
+        break;
+      }
+      case 'syntax-theme-import-apply':
+        importSyntaxThemeJson();
+        break;
+      case 'syntax-theme-copy-json':
+        copySyntaxThemeDraftJson();
+        break;
+      case 'save-syntax-theme':
+        saveSyntaxThemeDraft();
+        break;
+      case 'close-syntax-theme':
+        closeSyntaxThemeModal();
         break;
       case 'theme-select': {
         const themeId = target.dataset.themeId;
@@ -8433,6 +8978,25 @@
       }
     }
 
+    if (target.closest('#syntax-theme-modal') && state.syntaxThemeDraft && THEMES) {
+      if (target.id === 'syntax-theme-name') {
+        state.syntaxThemeDraft.name = target.value;
+        renderSyntaxThemePreview();
+        return;
+      }
+      if (target.matches('[data-syntax-theme-token]')) {
+        const key = target.dataset.syntaxThemeToken;
+        const hex = THEMES.normalizeHex(target.value) || target.value;
+        if (!state.syntaxThemeDraft.colors) state.syntaxThemeDraft.colors = {};
+        state.syntaxThemeDraft.colors[key] = hex;
+        renderSyntaxThemePreview();
+        const field = target.closest('[data-syntax-token-field]');
+        const label = field ? field.querySelector('[data-syntax-token-label]') : null;
+        if (label) label.textContent = hex;
+        return;
+      }
+    }
+
     if (target.id === 'edit-tag-text') {
       updateTagComposerPreview();
       return;
@@ -8573,6 +9137,7 @@
       closeRenameModal();
       closeEditModal();
       closeThemePicker();
+      closeSyntaxThemeModal();
       closeThemeModal();
       closeWorkspaceDialog();
       closeConfirm();
@@ -8721,6 +9286,24 @@
         if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
           event.preventDefault();
           saveThemeDraft();
+        }
+      });
+    }
+
+    const syntaxThemeModal = $('#syntax-theme-modal');
+    if (syntaxThemeModal) {
+      syntaxThemeModal.addEventListener('mousedown', (event) => {
+        if (event.target === syntaxThemeModal) closeSyntaxThemeModal();
+      });
+      syntaxThemeModal.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          closeSyntaxThemeModal();
+          return;
+        }
+        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+          event.preventDefault();
+          saveSyntaxThemeDraft();
         }
       });
     }

@@ -289,13 +289,18 @@ Every invoke handler starts with `trusted(event)` and rejects untrusted senders.
   has a drag grip at its bottom edge to resize it (double-click resets); a section in raw mode fills
   the editor viewport when it is the only section on the note.
 - Raw editors use `highlighter.js` (`DevPad.highlight`) for VS Code-style syntax colouring:
-  Markdown structure plus generic tokenizers for JavaScript/TypeScript, Python, JSON, SQL, Shell,
-  PowerShell, YAML, INI/env, HTML, CSS, Java, C/C++, C#, Go, Rust, PHP, Ruby and Diff. Fenced
-  Markdown blocks delegate to their declared language. The raw toolbar **Language** dropdown
-  (`settings.rawEditorLanguage`: `auto` or a forced language) and **Syntax** toggle
+  Markdown structure (headings, bold/emphasis with separate marker scopes, inline code, fences,
+  links/images, lists, tasks, blockquotes, tables, rules) plus generic tokenizers for
+  JavaScript/TypeScript, Python, JSON, SQL, Shell, PowerShell, YAML, INI/env, HTML, CSS, Java,
+  C/C++, C#, Go, Rust, PHP, Ruby and Diff. Fenced Markdown blocks delegate to their declared
+  language. The raw toolbar **Language** dropdown (`settings.rawEditorLanguage`: `auto` or a
+  forced language, including an explicit `markdown` override) and **Syntax** toggle
   (`settings.rawHighlighting`) persist; snippet/command sections fall back to their stored
-  language tag in auto mode. Token colours come from `syntax*` theme tokens (see
-  `docs/THEMES.md`) mapped to `.tok-*` classes in `styles/input.css`; raw HTML is always escaped.
+  language tag in auto mode. Token colours come from the independent editor syntax themes in
+  `themes.js` (`--syntax-*` variables, 49 tokens incl. a dedicated Markdown group; see
+  `docs/THEMES.md`) mapped to `.tok-*` classes in `styles/input.css` — the token CSS is
+  deliberately **unlayered** because Tailwind purges `@layer` rules for dynamically generated
+  class names. Raw HTML is always escaped.
 - Raw editors implement VS Code-style editing commands: line cut/copy, move/copy line up/down,
   delete line, insert line above/below (keeping indentation), indent/outdent, toggle/add/remove
   line comment (`Ctrl+K` chord), jump to matching bracket, scroll line/page, word-wrap toggle

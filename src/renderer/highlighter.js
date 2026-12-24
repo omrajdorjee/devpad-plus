@@ -733,77 +733,153 @@
     return out.join('');
   }
 
-  function highlightInlineMarkdown(text, out) {
+  function highlightInlineMarkdown(text, out, context = 'body') {
+    const contextPrefix = context === 'heading' ? 'md-heading' : 'md';
     let plainStart = 0;
     let i = 0;
     const n = text.length;
     const flush = (end) => {
       if (end > plainStart) emit(out, 'plain', text.slice(plainStart, end));
     };
+    const emitInline = (kind, value) => {
+      const mappedKind = kind === 'strong' ? `${contextPrefix}-strong` : kind === 'emphasis' ? `${contextPrefix}-emphasis` : kind;
+      emit(out, mappedKind, value);
+    };
+
     while (i < n) {
       const ch = text[i];
+
       if (ch === '`') {
         const close = text.indexOf('`', i + 1);
         if (close !== -1) {
           flush(i);
-          emit(out, 'string', text.slice(i, close + 1));
+          emit(out, 'punctuation', '`');
+          if (close > i + 1) emit(out, 'string', text.slice(i + 1, close));
+          emit(out, 'punctuation', '`');
           i = close + 1;
           plainStart = i;
           continue;
         }
       }
-      if (ch === '[') {
-        const closeBracket = text.indexOf(']', i + 1);
+
+      if (ch === '!' && text[i + 1] === '[') {
+        const closeBracket = text.indexOf(']', i + 2);
         if (closeBracket !== -1 && text[closeBracket + 1] === '(') {
           const closeParen = text.indexOf(')', closeBracket + 2);
           if (closeParen !== -1) {
             flush(i);
-            emit(out, 'meta', text.slice(i, closeBracket + 1));
-            emit(out, 'string', text.slice(closeBracket + 1, closeParen + 1));
+            emit(out, 'md-image-marker', '!');
+            emit(out, 'punctuation', '[');
+            emitInline('emphasis', text.slice(i + 2, closeBracket));
+            emit(out, 'punctuation', '](');
+            emit(out, 'string', text.slice(closeBracket + 2, closeParen));
+            emit(out, 'punctuation', ')');
             i = closeParen + 1;
             plainStart = i;
             continue;
           }
         }
       }
-      if (ch === '*' && text[i + 1] === '*') {
-        const close = text.indexOf('**', i + 2);
+
+      if (ch === '[') {
+        const closeBracket = text.indexOf(']', i + 1);
+        if (closeBracket !== -1 && text[closeBracket + 1] === '(') {
+          const closeParen = text.indexOf(')', closeBracket + 2);
+          if (closeParen !== -1) {
+            flush(i);
+            emit(out, 'punctuation', '[');
+            emitInline('emphasis', text.slice(i + 1, closeBracket));
+            emit(out, 'punctuation', '](');
+            emit(out, 'string', text.slice(closeBracket + 2, closeParen));
+            emit(out, 'punctuation', ')');
+            i = closeParen + 1;
+            plainStart = i;
+            continue;
+          }
+        }
+        if (closeBracket !== -1 && text[closeBracket + 1] === '[') {
+          const closeRef = text.indexOf(']', closeBracket + 2);
+          if (closeRef !== -1) {
+            flush(i);
+            emit(out, 'punctuation', '[');
+            emitInline('emphasis', text.slice(i + 1, closeBracket));
+            emit(out, 'punctuation', '][');
+            emit(out, 'string', text.slice(closeBracket + 2, closeRef));
+            emit(out, 'punctuation', ']');
+            i = closeRef + 1;
+            plainStart = i;
+            continue;
+          }
+        }
+      }
+
+      if (ch === '<') {
+        const autolink = text.slice(i).match(/^<((?:https?:\/\/|mailto:)[^>\s]+)>/);
+        if (autolink) {
+          flush(i);
+          emit(out, 'punctuation', '<');
+          emit(out, 'string', autolink[1]);
+          emit(out, 'punctuation', '>');
+          i += autolink[0].length;
+          plainStart = i;
+          continue;
+        }
+        const htmlTag = text.slice(i).match(/^<\/?[A-Za-z][^>\n]*>/);
+        if (htmlTag) {
+          flush(i);
+          emit(out, 'tag', htmlTag[0]);
+          i += htmlTag[0].length;
+          plainStart = i;
+          continue;
+        }
+      }
+
+      if (ch === '!' && text[i + 1] === '[') {
+        // handled above; fall through just in case
+      }
+
+      if ((ch === '*' && text[i + 1] === '*') || (ch === '_' && text[i + 1] === '_')) {
+        const marker = `${ch}${ch}`;
+        const close = text.indexOf(marker, i + 2);
         if (close !== -1) {
           flush(i);
-          emit(out, 'operator', '**');
-          emit(out, 'keyword', text.slice(i + 2, close));
-          emit(out, 'operator', '**');
+          emit(out, 'md-strong-marker', marker);
+          emitInline('strong', text.slice(i + 2, close));
+          emit(out, 'md-strong-marker', marker);
           i = close + 2;
           plainStart = i;
           continue;
         }
       }
-      if (ch === '*' || ch === '_') {
-        const close = text.indexOf(ch, i + 1);
-        if (close !== -1 && close > i + 1) {
-          flush(i);
-          emit(out, 'operator', ch);
-          emit(out, 'keyword', text.slice(i + 1, close));
-          emit(out, 'operator', ch);
-          i = close + 1;
-          plainStart = i;
-          continue;
-        }
-      }
+
       if (ch === '~' && text[i + 1] === '~') {
         const close = text.indexOf('~~', i + 2);
         if (close !== -1) {
           flush(i);
           emit(out, 'operator', '~~');
-          emit(out, 'keyword', text.slice(i + 2, close));
+          emitInline('emphasis', text.slice(i + 2, close));
           emit(out, 'operator', '~~');
           i = close + 2;
           plainStart = i;
           continue;
         }
       }
-      if ((text.startsWith('http://', i) || text.startsWith('https://', i))) {
-        const match = text.slice(i).match(/^https?:\/\/[^\s)'"<>]+/);
+
+      if (ch === '*' || ch === '_') {
+        const close = text.indexOf(ch, i + 1);
+        if (close !== -1 && close > i + 1) {
+          flush(i);
+          emit(out, 'md-emphasis-marker', ch);
+          emitInline('emphasis', text.slice(i + 1, close));
+          emit(out, 'md-emphasis-marker', ch);
+          i = close + 1;
+          plainStart = i;
+          continue;
+        }
+      }
+
+      if (text.startsWith('http://', i) || text.startsWith('https://', i)) {
+        const match = text.slice(i).match(/^https?:\/\/[^\s<'")\]]+/);
         if (match) {
           flush(i);
           emit(out, 'string', match[0]);
@@ -812,6 +888,7 @@
           continue;
         }
       }
+
       i += 1;
     }
     flush(n);
@@ -824,25 +901,29 @@
     let fenceChar = '';
     let fenceLen = 0;
     let fenceLang = '';
+    let previousLine = '';
 
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
       const fence = line.includes('```') || line.trimStart().startsWith('~~~') ? line.match(MARKDOWN_FENCE_RE) : null;
 
       if (!inFence && fence) {
-        emit(out, 'meta', line);
+        emit(out, 'punctuation', fence[2]);
+        if (fence[3]) emit(out, 'meta', fence[3]);
+        if (index < lines.length - 1) out.push('\n');
         inFence = true;
         fenceChar = fence[2][0];
         fenceLen = fence[2].length;
-        fenceLang = normalizeLang(fence[3] || '');
-        if (index < lines.length - 1) out.push('\n');
+        fenceLang = normalizeLang(fence[3] || '').trim();
+        previousLine = line;
         continue;
       }
       if (inFence) {
         const closing = line.match(MARKDOWN_FENCE_RE);
         const isClosing = closing && closing[2][0] === fenceChar && closing[2].length >= fenceLen;
         if (isClosing) {
-          emit(out, 'meta', line);
+          emit(out, 'punctuation', closing[2]);
+          if (closing[3]) emit(out, 'meta', closing[3]);
           inFence = false;
           fenceChar = '';
           fenceLen = 0;
@@ -851,54 +932,101 @@
           out.push(highlightCode(line, fenceLang === 'markdown' ? 'text' : fenceLang));
         }
         if (index < lines.length - 1) out.push('\n');
+        previousLine = line;
         continue;
       }
 
-      const heading = line.match(/^(\s{0,3}#{1,6}\s?)(.*)$/);
+      const heading = line.match(/^(\s{0,3})(#{1,6})(\s+)(.*)$/) || line.match(/^(\s{0,3})(#{1,6})\s*$/);
       if (heading) {
-        emit(out, 'meta', heading[1]);
-        const inner = [];
-        highlightInlineMarkdown(heading[2], inner);
-        out.push(inner.join(''));
+        if (heading[1]) emit(out, 'plain', heading[1]);
+        emit(out, 'md-heading-marker', heading[2]);
+        if (heading[3]) emit(out, 'plain', heading[3]);
+        if (heading[4]) {
+          const inner = [];
+          highlightInlineMarkdown(heading[4], inner, 'heading');
+          out.push(inner.join(''));
+        }
         if (index < lines.length - 1) out.push('\n');
+        previousLine = line;
         continue;
       }
+
       if (MARKDOWN_HR_RE.test(line)) {
-        emit(out, 'meta', line);
+        emit(out, 'md-separator', line);
         if (index < lines.length - 1) out.push('\n');
+        previousLine = line;
         continue;
       }
-      if (MARKDOWN_TABLE_SEPARATOR_RE.test(line) && line.includes('|') && line.includes('-')) {
-        emit(out, 'meta', line);
+
+      if (previousLine.trim() && line.trim() && /^=+$/.test(line.trim())) {
+        emit(out, 'md-heading-marker', line.trim());
         if (index < lines.length - 1) out.push('\n');
+        previousLine = line;
         continue;
       }
+      if (previousLine.trim() && line.trim() && /^-+$/.test(line.trim()) && !/^\s*[-*+]/.test(line)) {
+        emit(out, 'md-heading-marker', line.trim());
+        if (index < lines.length - 1) out.push('\n');
+        previousLine = line;
+        continue;
+      }
+
       const task = line.match(MARKDOWN_TASK_RE);
       if (task) {
-        emit(out, 'operator', task[1]);
-        emit(out, 'operator', '[');
-        emit(out, 'constant', task[2]);
-        emit(out, 'operator', ']');
+        emit(out, 'md-list-marker', task[1]);
+        emit(out, 'punctuation', '[');
+        emit(out, task[2].toLowerCase() === 'x' ? 'md-task-done' : 'md-task-open', task[2]);
+        emit(out, 'punctuation', ']');
         highlightInlineMarkdown(task[3], out);
         if (index < lines.length - 1) out.push('\n');
+        previousLine = line;
         continue;
       }
+
       const list = line.match(MARKDOWN_LIST_RE);
       if (list) {
-        emit(out, 'operator', list[1]);
+        emit(out, 'md-list-marker', list[1]);
         highlightInlineMarkdown(list[2], out);
         if (index < lines.length - 1) out.push('\n');
+        previousLine = line;
         continue;
       }
+
       if (MARKDOWN_BLOCKQUOTE_RE.test(line)) {
         const quoteAt = line.indexOf('>');
-        emit(out, 'meta', line.slice(0, quoteAt + 1));
+        emit(out, 'md-blockquote', line.slice(0, quoteAt + 1));
         highlightInlineMarkdown(line.slice(quoteAt + 1), out);
         if (index < lines.length - 1) out.push('\n');
+        previousLine = line;
         continue;
       }
+
+      if (line.includes('|')) {
+        let plainStart = 0;
+        let i = 0;
+        const n = line.length;
+        const flush = (end) => {
+          if (end > plainStart) emit(out, 'plain', line.slice(plainStart, end));
+        };
+        while (i < n) {
+          if (line[i] === '|' && line[i - 1] !== '\\') {
+            flush(i);
+            emit(out, 'md-table', '|');
+            i += 1;
+            plainStart = i;
+            continue;
+          }
+          i += 1;
+        }
+        flush(n);
+        if (index < lines.length - 1) out.push('\n');
+        previousLine = line;
+        continue;
+      }
+
       highlightInlineMarkdown(line, out);
       if (index < lines.length - 1) out.push('\n');
+      previousLine = line;
     }
     return out.join('');
   }

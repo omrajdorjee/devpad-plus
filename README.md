@@ -21,7 +21,7 @@ save folder and auto-updates.
 It started as a high-fidelity port of the DevPad++ HTML design and now ships with a fully generic
 example workspace (`example.md`) that you can replace with your own notes.
 
-[![Download for Windows](https://img.shields.io/badge/Download_v1.5.0-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.5.0/devpad-plus-setup-1.5.0.exe)
+[![Download for Windows](https://img.shields.io/badge/Download_v1.6.0-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.6.0/devpad-plus-setup-1.6.0.exe)
 [![All releases](https://img.shields.io/badge/All_releases-GitHub-444444?style=for-the-badge&logo=github&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases)
 
 ![DevPad++ workspace in the Amber Sand theme](docs/screenshot.png)
@@ -90,9 +90,9 @@ Everything is just sections in the one note:
    - The portable build runs directly from the `.exe` with no installation.
 4. Uninstall the installer build from **Windows Settings → Apps** whenever you want.
 
-Direct installer for the current **v1.5.0** release:
+Direct installer for the current **v1.6.0** release:
 
-<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.5.0/devpad-plus-setup-1.5.0.exe>
+<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.6.0/devpad-plus-setup-1.6.0.exe>
 
 Direct asset URLs always include the tag:
 `releases/download/v<version>/devpad-plus-setup-<version>.exe`.
@@ -226,8 +226,9 @@ verification and signing details.
   tag-icon pickers render the actual icons in the dropdown, with a live tag preview.
 - **Themes** — 11 built-in palettes (Slate Mint is the default; the screenshots use Amber Sand)
   with light/dark modes, a custom palette builder, per-component colour overrides and JSON
-  import/export. The footer shows the current theme name; click it to open the theme picker dialog
-  and switch between built-in and custom themes instantly. Beside the Material palette you can
+  import/export. The footer shows both the app theme (**App:**) and the independent editor
+  syntax theme (**Editor:**); click either to open the theme picker and switch built-in or
+  custom themes instantly. Beside the Material palette you can
   recolour the header, tab bar and tabs, sidebar,
   menu items, section and section-title backgrounds, row hover, copy buttons (including the
   Copied state), icons, inputs, scrollbars, text selection, code blocks and border separators,
@@ -408,16 +409,23 @@ In both editors:
   painted in muted italic gray and always sit on their own line. The **Metadata** toggle hides
   them; edits made while hidden are merged back into the metadata by line position, so hiding
   never discards tags, icons, colours or API requests. The preference is remembered.
-- **Language syntax highlighting** — the raw editor paints VS Code-style colours for the note
-  content (keywords, strings, numbers, comments, types, properties, operators, functions,
-  variables, constants, HTML tags, regexes, headings/directives and diff additions/removals).
-  Languages include Markdown, JavaScript, TypeScript, Python, JSON, SQL, Shell, PowerShell, YAML,
-  INI/env, HTML, CSS, Java, C, C++, C#, Go, Rust, PHP, Ruby and Diff. The **Language** dropdown
-  defaults to **Auto-detect** (Markdown structure wins for notes; snippet/command sections use
-  their stored language tag), and **Syntax** toggles highlighting on/off. Both preferences are
-  remembered. Fenced code blocks inside Markdown are highlighted in their own language, and the
-  same palette colours snippet cards and Markdown preview code blocks. Syntax colours follow the
-  active theme and can be recoloured per theme under **Syntax highlighting** in the theme dialog.
+- **Language syntax highlighting** — the raw editor paints real VS Code-style colours for the
+  note content (keywords, strings, numbers, comments, types, properties, operators, functions,
+  variables, constants, HTML tags, regexes and diff additions/removals). Languages include
+  Markdown, JavaScript, TypeScript, Python, JSON, SQL, Shell, PowerShell, YAML, INI/env, HTML,
+  CSS, Java, C, C++, C#, Go, Rust, PHP, Ruby and Diff. The **Language** dropdown defaults to
+  **Auto-detect** (Markdown structure wins for notes; snippet/command sections use their stored
+  language tag), and **Syntax** toggles highlighting on/off. Both preferences are remembered.
+  Fenced code blocks inside Markdown are highlighted in their own language, and the same palette
+  colours snippet cards and Markdown preview code blocks.
+- **Independent editor syntax themes** — editor colours are completely separate from the app
+  theme. Pick from built-in VS Code-style presets (Dark+, Light+, Monokai, One Dark, GitHub
+  Light, Solarized Dark, Dracula) or **Auto** (Dark+/Light+ follows the app theme), create your
+  own with the syntax theme editor (49 tokens: editor canvas, syntax tokens, and a dedicated
+  **Markdown syntax** group for headings, heading markers, bold, emphasis, bold/italic markers,
+  inline code, code fences, link text/URLs, list markers, blockquotes, tables, task states and
+  horizontal rules), or import/export syntax JSON. The footer shows both **App:** and
+  **Editor:** theme names; click either to change it instantly. See [docs/THEMES.md](docs/THEMES.md).
 - **Resizable panes** — drag the grip along the bottom edge to change the editor height (minimum
   112 px); double-click the grip to reset it. A single-section raw view fills the editor area.
 - **Apply / Rebuild** — **Apply** rebuilds only the section it belongs to; **Rebuild smart view**
@@ -551,10 +559,12 @@ Keep a running history of what is deployed to production — one row per release
 
 ### Settings (`Ctrl+,`)
 
-- **Appearance** — the footer shows the active theme name; click it for the quick theme picker
-  dialog. In Settings you can pick a built-in light/dark palette, create a custom theme from four
-  colours, fine-tune any component colour (header, tabs, sidebar, menus, sections, copy buttons,
-  icons, inputs, borders, …), or import/export theme JSON. Changes apply instantly. See
+- **Appearance** — the footer shows both themes (**App:** and **Editor:**); click either for the
+  quick picker dialog covering app themes and independent editor syntax themes. In Settings you
+  can pick a built-in light/dark palette, create a custom app theme from four colours, fine-tune
+  any component colour (header, tabs, sidebar, menus, sections, copy buttons, icons, inputs,
+  borders, …), pick a syntax preset (Dark+, Monokai, One Dark, …) or build a custom syntax theme
+  with full Markdown token control, or import/export theme JSON. Changes apply instantly. See
   [docs/THEMES.md](docs/THEMES.md).
 - **Local AI formatting** — optional Ollama URL/model, connection test and enable toggle. See
   [Auto-format and local Ollama](#auto-format-and-local-ollama).
@@ -672,7 +682,7 @@ are tied to the release tag:
 - Portable: `https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-portable-<version>.exe`
 
 For example:
-`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.5.0/devpad-plus-setup-1.5.0.exe`
+`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.6.0/devpad-plus-setup-1.6.0.exe`
 
 Local builds keep the friendlier `DevPad++-Setup-<version>.exe` and
 `DevPad++-Portable-<version>.exe` names. If you publish by hand, upload the installer under the

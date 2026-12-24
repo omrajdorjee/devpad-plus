@@ -210,3 +210,55 @@ test('syntax token group derives editor colours from the Material palette', () =
   assert.equal(T.isUiTokenKey('syntaxKeyword'), true);
   assert.equal(T.isUiTokenKey('syntax-diff-add'), true);
 });
+
+test('independent syntax themes ship VS Code-style presets and resolve auto', () => {
+  const T = loadThemes();
+  assert.ok(T.SYNTAX_THEMES.length >= 5);
+  const ids = T.SYNTAX_THEMES.map((theme) => theme.id);
+  for (const expected of [
+    'editor-dark-plus',
+    'editor-light-plus',
+    'editor-monokai',
+    'editor-one-dark',
+    'editor-github-light',
+    'editor-solarized-dark',
+    'editor-dracula',
+  ]) {
+    assert.ok(ids.includes(expected), `missing ${expected}`);
+  }
+  for (const theme of T.SYNTAX_THEMES) {
+    for (const key of T.SYNTAX_TOKEN_KEYS) {
+      assert.match(theme.colors[key], /^#[0-9A-F]{6}$/, `${theme.id}.${key} should be hex`);
+    }
+  }
+  const darkPlus = T.resolveSyntaxTheme('editor-dark-plus', []);
+  assert.equal(darkPlus.colors.keyword, '#569CD6');
+  assert.equal(darkPlus.colors.string, '#CE9178');
+  assert.equal(darkPlus.colors.comment, '#6A9955');
+  assert.equal(darkPlus.colors.editorBackground, '#1E1E1E');
+  assert.equal(T.resolveSyntaxTheme('auto', []).id, 'editor-dark-plus');
+  assert.equal(T.DEFAULT_SYNTAX_THEME_ID, 'editor-dark-plus');
+
+  const custom = T.buildSyntaxTheme({
+    id: 'mine',
+    name: 'Mine',
+    mode: 'dark',
+    colors: { keyword: '#FF0000', 'md-heading': '#00FF00' },
+  });
+  assert.equal(custom.colors.keyword, '#FF0000');
+  assert.equal(custom.colors.mdHeading, '#00FF00');
+  assert.equal(custom.colors.string, '#CE9178');
+
+  const parsed = T.parseSyntaxThemeJson(
+    JSON.stringify({ name: 'Imported', mode: 'light', colors: { keyword: '#123456' } })
+  );
+  assert.ok(parsed);
+  assert.equal(parsed.mode, 'light');
+  assert.equal(parsed.colors.keyword, '#123456');
+  assert.equal(T.parseSyntaxThemeJson('{"name":"Nope"}'), null);
+  assert.equal(T.parseSyntaxThemeJson('not json'), null);
+
+  const exported = JSON.parse(T.serializeSyntaxTheme({ name: 'X', mode: 'dark', colors: { keyword: '#ABCDEF' } }));
+  assert.equal(exported.colors.keyword, '#ABCDEF');
+  for (const key of T.SYNTAX_TOKEN_KEYS) assert.match(exported.colors[key], /^#[0-9A-F]{6}$/);
+});
