@@ -78,11 +78,15 @@ dialog and written as CSS variables (`headerBg` → `--color-header-bg`).
 | Sections, rows & borders | `sectionBg`, `sectionHeaderBg`, `sectionHeaderText`, `sectionBorder`, `rowHoverBg`, `divider` |
 | Copy buttons | `copyBg`, `copyText`, `copyBorder`, `copyHoverBg`, `copyHoverText`, `copyActiveBg`, `copyActiveText` |
 | Icons, inputs & highlights | `icon`, `iconActive`, `inputBg`, `inputText`, `inputBorder`, `scrollbar`, `scrollbarHover`, `selectionBg`, `selectionText`, `codeBg`, `codeText` |
+| Syntax highlighting | `syntaxKeyword`, `syntaxString`, `syntaxNumber`, `syntaxComment`, `syntaxType`, `syntaxProperty`, `syntaxOperator`, `syntaxFunction`, `syntaxVariable`, `syntaxConstant`, `syntaxTag`, `syntaxRegexp`, `syntaxMeta`, `syntaxDiffAdd`, `syntaxDiffRemove` |
 
 Defaults always derive from the active Material palette. For example `headerBg` follows
 `surfaceContainerLow`, `tabActiveBg` follows `surfaceContainerLowest`, `sectionHeaderBg` follows
 `surfaceContainerLow`, `divider` follows `outlineVariant`, `copyBg` follows `surfaceContainer`,
-`icon` follows `onSurfaceVariant` and `iconActive` follows `primary`. Overriding a Material token
+`icon` follows `onSurfaceVariant` and `iconActive` follows `primary`. Syntax tokens follow
+`primary` (keywords/properties), `secondary` (strings/directives), `tertiary` (numbers/types),
+`success` (functions/regex/diff additions), `warning` (constants) and `error` (tags/diff removals).
+Overriding a Material token
 (such as `primary` or `surfaceContainerLow`) recalculates any component token that was not
 explicitly overridden.
 
@@ -100,6 +104,11 @@ Notes on what each group drives:
   API/env exports) and the copied-state feedback after clicking one.
 - **Icons** — muted icons (`text-on-surface-variant` / `text-icon`) and accent icons
   (`text-primary`), plus inputs, scrollbars, text selection and code blocks.
+- **Syntax highlighting** — the editor token palette (keywords, strings, numbers, comments, types,
+  properties, operators, functions/built-ins, variables, constants, HTML tags, regexes, Markdown
+  directives/headings and diff add/remove colours) used by the raw editor, snippet cards and
+  Markdown preview code blocks. Set them in the theme dialog's **Syntax highlighting** group or via
+  theme JSON (`syntaxKeyword`, `syntax-diff-add`, …).
 
 Changing the palette or Light/Dark mode drops palette-derived Material overrides but keeps your
 explicit component colour overrides. **Reset overrides** in the component section clears every

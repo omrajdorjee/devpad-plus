@@ -176,9 +176,17 @@
     return `<span class="raw-meta-line">${esc(line)}</span>`;
   }
 
-  function rawHighlightHtml(lines) {
+  function rawHighlightHtml(lines, options = {}) {
     // Every line ends with a newline so metadata never shares a line with content.
-    return lines.map((entry) => `${entry.meta ? metaLineHtml(entry.line) : esc(entry.line)}\n`).join('');
+    const language = options.language || 'markdown';
+    const highlighting = options.highlighting !== false;
+    return lines
+      .map((entry) => {
+        if (entry.meta) return `${metaLineHtml(entry.line)}\n`;
+        if (!highlighting || !D.highlight) return `${esc(entry.line)}\n`;
+        return `${D.highlight.highlightCode(entry.line, language)}\n`;
+      })
+      .join('');
   }
 
   /* ------------------------------------------------------------------ */
@@ -700,7 +708,11 @@
       envSearch: '',
       snippetTags: {},
       releaseFilters: {},
+      apiCollection: {},
+      apiCollectionForm: null,
       libLang: 'all',
+      rawEditorLanguage: 'auto',
+      rawHighlighting: true,
       envFormSectionId: null,
         hideRawMeta: false,
         shortcutsOpen: false,
@@ -760,125 +772,15 @@
   };
 
   function highlightCode(code, lang) {
-    const normalized = String(lang || '').toLowerCase();
-    const keywords = KEYWORDS[normalized] || KEYWORDS.typescript;
-    const supportsHashComment = /bash|shell|sh|python|yaml/.test(normalized);
-    const supportsDashComment = /sql|postgres/.test(normalized);
-
-    let out = '';
-    let i = 0;
-    const n = code.length;
-
-    while (i < n) {
-      const ch = code[i];
-      const rest = code.slice(i);
-
-      if (rest.startsWith('//')) {
-        const end = code.indexOf('\n', i);
-        const stop = end === -1 ? n : end;
-        out += `<span class="text-on-surface-variant">${esc(code.slice(i, stop))}</span>`;
-        i = stop;
-        continue;
-      }
-      if (supportsDashComment && rest.startsWith('--')) {
-        const end = code.indexOf('\n', i);
-        const stop = end === -1 ? n : end;
-        out += `<span class="text-on-surface-variant">${esc(code.slice(i, stop))}</span>`;
-        i = stop;
-        continue;
-      }
-      if (supportsHashComment && ch === '#') {
-        const end = code.indexOf('\n', i);
-        const stop = end === -1 ? n : end;
-        out += `<span class="text-on-surface-variant">${esc(code.slice(i, stop))}</span>`;
-        i = stop;
-        continue;
-      }
-
-      if (ch === '"' || ch === "'" || ch === '`') {
-        let j = i + 1;
-        while (j < n) {
-          if (code[j] === '\\') {
-            j += 2;
-            continue;
-          }
-          if (code[j] === ch) {
-            j += 1;
-            break;
-          }
-          j += 1;
-        }
-        const isJsonKey = normalized === 'json' && /^\s*:/.test(code.slice(j));
-        out += `<span class="${isJsonKey ? 'text-primary' : 'text-secondary'}">${esc(code.slice(i, j))}</span>`;
-        i = j;
-        continue;
-      }
-
-      if (rest.startsWith('http://') || rest.startsWith('https://')) {
-        const match = rest.match(/^https?:\/\/[^\s'"`)]+/);
-        if (match) {
-          out += `<span class="text-secondary">${esc(match[0])}</span>`;
-          i += match[0].length;
-          continue;
-        }
-      }
-
-      if (/[A-Za-z_$]/.test(ch)) {
-        let j = i + 1;
-        while (j < n && /[A-Za-z0-9_$]/.test(code[j])) j += 1;
-        const word = code.slice(i, j);
-        out += keywords.has(word)
-          ? `<span class="text-primary font-medium">${esc(word)}</span>`
-          : esc(word);
-        i = j;
-        continue;
-      }
-
-      if (/[0-9]/.test(ch)) {
-        let j = i + 1;
-        while (j < n && /[0-9._]/.test(code[j])) j += 1;
-        out += `<span class="text-tertiary">${esc(code.slice(i, j))}</span>`;
-        i = j;
-        continue;
-      }
-
-      if (ch === '-' && /[A-Za-z-]/.test(code[i + 1] || '')) {
-        let j = i + 1;
-        while (j < n && /[A-Za-z0-9-]/.test(code[j])) j += 1;
-        out += `<span class="text-tertiary">${esc(code.slice(i, j))}</span>`;
-        i = j;
-        continue;
-      }
-
-      out += esc(ch);
-      i += 1;
-    }
-
-    return out;
+    if (D.highlight) return D.highlight.highlightCode(code, lang || 'text');
+    return esc(code);
   }
-
-  const MARKDOWN_CODE_ALIASES = {
-    sh: 'bash',
-    shell: 'bash',
-    zsh: 'bash',
-    powershell: 'bash',
-    pwsh: 'bash',
-    ts: 'typescript',
-    tsx: 'typescript',
-    js: 'typescript',
-    jsx: 'typescript',
-    py: 'python',
-    postgres: 'sql',
-    postgresql: 'sql',
-    mysql: 'sql',
-  };
 
   function highlightMarkdownCode(code, lang) {
     const normalized = String(lang || '').trim().toLowerCase();
     if (!normalized) return esc(code);
-    const key = MARKDOWN_CODE_ALIASES[normalized] || normalized;
-    if (!KEYWORDS[key]) return esc(code);
-    return highlightCode(code, key);
+    if (D.highlight) return D.highlight.highlightCode(code, normalized);
+    return highlightCode(code, normalized);
   }
 
   /* ------------------------------------------------------------------ */
@@ -926,6 +828,8 @@
     state.ui.envFilter = 'all';
     state.ui.snippetTags = {};
     state.ui.releaseFilters = {};
+    state.ui.apiCollection = {};
+    state.ui.apiCollectionForm = null;
     state.ui.libLang = 'all';
     state.ui.envFormSectionId = null;
     state.ui.envSearch = '';
@@ -1965,6 +1869,42 @@
     return state.apiRuntime.get(request?.id) || defaultApiRuntime();
   }
 
+  function apiCollectionName(value) {
+    return typeof D.normalizeApiCollectionName === 'function'
+      ? D.normalizeApiCollectionName(value)
+      : String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  }
+
+  function apiCollectionKey(value) {
+    return (apiCollectionName(value) || 'General').toLowerCase();
+  }
+
+  /**
+   * Returns the section's ordered collection list, creating "General" when the
+   * section has none and mapping every request to a canonical collection name.
+   */
+  function apiCollections(section) {
+    if (!section) return [];
+    if (!Array.isArray(section.collections)) section.collections = [];
+    const names = [];
+    const seen = new Map();
+    const register = (raw) => {
+      const value = apiCollectionName(raw) || 'General';
+      const key = value.toLowerCase();
+      if (seen.has(key)) return seen.get(key);
+      seen.set(key, value);
+      names.push(value);
+      return value;
+    };
+    for (const existing of section.collections) register(existing);
+    for (const request of Array.isArray(section.requests) ? section.requests : []) {
+      request.collection = register(request.collection);
+    }
+    if (!names.length) names.push(register('General'));
+    section.collections = names;
+    return names;
+  }
+
   function apiRequests(section) {
     if (!section) return [];
     if (!Array.isArray(section.requests)) section.requests = [];
@@ -1973,14 +1913,18 @@
       section.requests.push({
         id: D.uid('api'),
         name: '',
+        collection: apiCollections(section)[0] || 'General',
         method: String(base.method || 'GET'),
         url: String(base.url || ''),
         headers: (Array.isArray(base.headers) ? base.headers : []).map((header) => ({
           key: String(header.key || ''),
           value: String(header.value || ''),
         })),
+        body: String(base.body || ''),
+        bodyType: ['json', 'text', 'form'].includes(base.bodyType) ? base.bodyType : 'json',
       });
     }
+    apiCollections(section);
     return section.requests;
   }
 
@@ -2003,20 +1947,35 @@
   }
 
   function renderApiSection(section, ctx, isFirstHeadingSection) {
-    const requests = apiRequests(section);
-    const request = activeApiRequest(section);
-    const runtime = apiRuntimeFor(request);
-    const statusTone =
-      runtime.tone === 'error'
-        ? 'bg-error-container text-on-error-container'
-        : 'bg-secondary-container text-on-secondary-container';
-    const inputId = `${esc(section.id)}-${esc(request.id)}`;
-    const method = String(request.method || 'GET').toUpperCase();
-    const allowsBody = D.methodAllowsBody(method);
+      const requests = apiRequests(section);
+      const collections = apiCollections(section);
+      const activeRequest = activeApiRequest(section);
+      const storedFilter = state.ui.apiCollection?.[section.id] || 'all';
+      const collectionFilter =
+        storedFilter === 'all'
+          ? 'all'
+          : collections.find((name) => name.toLowerCase() === String(storedFilter).toLowerCase()) || 'all';
+      const visibleRequests =
+        collectionFilter === 'all'
+          ? requests
+          : requests.filter((entry) => apiCollectionKey(entry.collection) === collectionFilter.toLowerCase());
+      const request =
+        collectionFilter === 'all'
+          ? activeRequest
+          : visibleRequests.find((entry) => entry.id === section.activeRequestId) || visibleRequests[0] || null;
+      const runtime = request ? apiRuntimeFor(request) : defaultApiRuntime();
+      const statusTone =
+        runtime.tone === 'error'
+          ? 'bg-error-container text-on-error-container'
+          : 'bg-secondary-container text-on-secondary-container';
+      const inputId = request ? `${esc(section.id)}-${esc(request.id)}` : esc(section.id);
+      const method = request ? String(request.method || 'GET').toUpperCase() : 'GET';
+      const allowsBody = request ? D.methodAllowsBody(method) : false;
+      const collectionCount = (name) =>
+        requests.filter((entry) => apiCollectionKey(entry.collection) === apiCollectionKey(name)).length;
 
-    const requestChips = requests
-      .map((entry) => {
-        const isActive = entry.id === request.id;
+      const requestChipHtml = (entry) => {
+        const isActive = entry.id === request?.id;
         return `<div class="inline-flex items-center rounded-sm border overflow-hidden ${
           isActive
             ? 'bg-primary text-on-primary border-primary'
@@ -2041,160 +2000,315 @@
               : ''
           }
         </div>`;
-      })
-      .join('');
+      };
 
-    return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change bg-section-bg" data-section-id="${esc(
-      section.id
-    )}" data-kind="api">
-      ${renderSectionHeader(section, ctx.next(), isFirstHeadingSection)}
-      <div class="grid grid-cols-[44px_1fr] items-center bg-section-header-bg border-y border-section-border/60">
-        ${emptyLineGutter('py-1.5')}
-        <div class="px-gutter-lg py-1.5 flex flex-wrap items-center gap-gutter-xs">
-          ${requestChips}
-          <button type="button" data-action="api-add" data-section-id="${esc(
-            section.id
-          )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-1 rounded font-label text-label-sm hover:bg-surface-container-high">
-            ${ICON('add', 13)}<span>Add API</span>
-          </button>
-        </div>
-      </div>
-      <div class="grid grid-cols-[44px_1fr] items-start searchable-row" data-kind="api" data-api-request-panel="${esc(
-        request.id
-      )}">
-        ${lineCell(ctx.next(), 'pt-[18px]', 'items-start')}
-        <div class="px-gutter-lg py-3 flex flex-col gap-gutter-md">
-          <div class="flex flex-wrap items-center gap-gutter-sm">
-            <label for="api-method-${inputId}" class="sr-only">HTTP Method</label>
-            <select id="api-method-${inputId}" data-api-method class="px-gutter-md py-1.5 rounded bg-surface-container border border-divider font-mono text-mono-sm font-medium text-primary focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
-              ${['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
-                .map((verb) => `<option value="${verb}" ${request.method === verb ? 'selected' : ''}>${verb}</option>`)
-                .join('')}
-            </select>
-            <label for="api-url-${inputId}" class="sr-only">Request URL</label>
-            <input id="api-url-${inputId}" data-api-url type="url" spellcheck="false" value="${esc(request.url)}"
-              placeholder="https://api.example.com/resource — or paste a cURL command"
-              title="Paste a cURL command here to fill method, URL, headers and body"
-              class="flex-1 min-w-[260px] px-gutter-md py-1.5 rounded bg-surface-container-low border border-divider font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
-            <button type="button" data-action="api-send" data-section-id="${esc(section.id)}"
-              class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-1.5 rounded font-label text-label-lg hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
-              ${ICON('send', 16)}<span>Send</span>
+      let requestChips = '';
+      if (collectionFilter === 'all' && collections.length > 1) {
+        const groups = collections
+          .map((name) => ({
+            name,
+            items: visibleRequests.filter((entry) => apiCollectionKey(entry.collection) === apiCollectionKey(name)),
+          }))
+          .filter((group) => group.items.length);
+        requestChips = groups
+          .map(
+            (group) => `<div class="inline-flex flex-wrap items-center gap-gutter-xs">
+              <span class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-on-surface-variant uppercase tracking-wider">${ICON(
+                'folder',
+                13
+              )}${esc(group.name)}</span>
+              <div class="inline-flex flex-wrap items-center gap-gutter-xs">${group.items
+                .map((entry) => requestChipHtml(entry))
+                .join('')}</div>
+            </div>`
+          )
+          .join('<span class="hidden sm:inline-block w-px h-4 bg-divider" aria-hidden="true"></span>');
+      } else {
+        requestChips = visibleRequests.map((entry) => requestChipHtml(entry)).join('');
+      }
+      if (!requestChips) {
+        requestChips = `<span class="font-body text-body-sm text-on-surface-variant">No APIs in ${
+          collectionFilter === 'all' ? 'this section' : `“${esc(collectionFilter)}”`
+        } yet.</span>`;
+      }
+
+      const allTabActive = collectionFilter === 'all';
+      const collectionTabs = [
+        `<button type="button" data-action="api-collection-select" data-section-id="${esc(
+          section.id
+        )}" data-collection="all" aria-pressed="${allTabActive}"
+          class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded-sm border font-label text-label-sm transition-colors duration-state-change ${
+            allTabActive
+              ? 'bg-primary text-on-primary border-primary'
+              : 'bg-surface-container text-on-surface border-divider hover:bg-surface-container-high'
+          }">
+          ${ICON('workspaces', 13)}<span>All</span><span class="font-mono text-mono-sm ${
+            allTabActive ? 'opacity-80' : 'text-on-surface-variant'
+          }">${requests.length}</span>
+        </button>`,
+        ...collections.map((name) => {
+          const isActive = collectionFilter.toLowerCase() === name.toLowerCase();
+          return `<div class="inline-flex items-center rounded-sm border overflow-hidden ${
+            isActive
+              ? 'bg-primary text-on-primary border-primary'
+              : 'bg-surface-container text-on-surface border-divider hover:bg-surface-container-high'
+          }">
+            <button type="button" data-action="api-collection-select" data-section-id="${esc(
+              section.id
+            )}" data-collection="${esc(name)}" aria-pressed="${isActive}"
+              class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 font-label text-label-sm">
+              ${ICON('folder', 13)}<span class="truncate max-w-[180px]">${esc(name)}</span><span class="font-mono text-mono-sm ${
+                isActive ? 'opacity-80' : 'text-on-surface-variant'
+              }">${collectionCount(name)}</span>
             </button>
-          </div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md">
-            <div class="p-gutter-md rounded-md bg-surface-container-low border border-divider flex flex-col gap-gutter-sm">
-              <div class="flex items-center justify-between">
-                <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Headers</span>
-                <button type="button" data-action="api-add-header" data-section-id="${esc(
-                  section.id
-                )}" class="inline-flex items-center gap-gutter-xs text-primary hover:underline font-label text-label-sm">
-                  ${ICON('add', 14)}<span>Add header</span>
-                </button>
-              </div>
-              <div class="flex flex-col gap-gutter-xs">
-                ${
-                  request.headers.length
-                    ? request.headers
-                        .map(
-                          (header, index) => `<div class="api-header-row flex items-center gap-gutter-xs min-w-0">
-                      <input type="text" value="${esc(header.key)}" placeholder="X-Custom-Header" aria-label="Header key"
-                        data-api-header-index="${index}" data-api-header-field="key"
-                        class="api-hdr-key w-28 shrink-0 px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
-                      <input type="text" value="${esc(header.value)}" placeholder="value" aria-label="Header value"
-                        data-api-header-index="${index}" data-api-header-field="value"
-                        class="api-hdr-val flex-1 min-w-0 px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
-                      <button type="button" data-action="api-del-header" data-section-id="${esc(
-                        section.id
-                      )}" data-index="${index}" aria-label="Remove header"
-                        class="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-sm text-on-surface-variant hover:bg-surface-container-high">
-                        ${ICON('close', 14)}
-                      </button>
-                    </div>`
-                        )
-                        .join('')
-                    : '<span class="font-body text-body-sm text-on-surface-variant">No headers yet.</span>'
-                }
-              </div>
-
-              ${
-                allowsBody
-                  ? `<div class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-divider">
-                <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
-                  <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Body</span>
-                  <div class="inline-flex items-center border border-divider overflow-hidden" role="group" aria-label="Request body type">
-                    ${[
-                      { key: 'json', label: 'JSON' },
-                      { key: 'text', label: 'Text' },
-                      { key: 'form', label: 'Form' },
-                    ]
-                      .map((option) => {
-                        const active = (request.bodyType || 'json') === option.key;
-                        return `<button type="button" data-action="api-body-type" data-section-id="${esc(
+            ${
+              isActive
+                ? `<button type="button" data-action="api-collection-rename" data-section-id="${esc(
+                    section.id
+                  )}" data-collection="${esc(name)}" aria-label="Rename collection ${esc(
+                    name
+                  )}" title="Rename collection" class="inline-flex items-center justify-center w-6 h-6 border-l ${
+                    isActive ? 'border-on-primary/30 hover:bg-on-primary/15' : 'border-divider hover:bg-surface-container-highest'
+                  }">${ICON('edit', 12)}</button>${
+                    collections.length > 1
+                      ? `<button type="button" data-action="api-collection-remove" data-section-id="${esc(
                           section.id
-                        )}" data-body-type="${option.key}" aria-pressed="${active}"
-                          class="px-gutter-sm py-0.5 font-label text-label-sm ${
-                            active
-                              ? 'bg-primary text-on-primary'
-                              : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
-                          }">${option.label}</button>`;
-                      })
-                      .join('')}
-                  </div>
-                </div>
-                <label for="api-body-${inputId}" class="sr-only">Request body</label>
-                <textarea id="api-body-${inputId}" data-api-body-input rows="4" spellcheck="false"
-                  placeholder="${esc(
-                    request.bodyType === 'form'
-                      ? 'key=value&other=value'
-                      : request.bodyType === 'text'
-                        ? 'Plain text body'
-                        : '{\n  "key": "value"\n}'
-                  )}"
-                  class="w-full px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary resize-y">${esc(
-                    request.body || ''
-                  )}</textarea>
-                ${
-                  request.bodyType === 'json' && request.body
-                    ? `<span data-api-body-hint class="font-body text-label-sm ${isValidJson(
-                        request.body
-                      ) ? 'text-on-surface-variant' : 'text-error'}">${
-                        isValidJson(request.body) ? 'Valid JSON' : 'Invalid JSON — sent as-is'
-                      }</span>`
-                    : ''
-                }
-              </div>`
-                  : `<div class="pt-gutter-sm border-t border-divider font-body text-label-sm text-on-surface-variant">Body is not sent for ${esc(
-                      method
-                    )} requests. Switch the method to POST, PUT, PATCH or DELETE to add one.</div>`
-              }
+                        )}" data-collection="${esc(name)}" aria-label="Delete collection ${esc(
+                          name
+                        )}" title="Delete collection" class="inline-flex items-center justify-center w-6 h-6 hover:bg-on-primary/15">${ICON(
+                          'close',
+                          12
+                        )}</button>`
+                      : ''
+                  }`
+                : ''
+            }
+          </div>`;
+        }),
+      ].join('');
+
+      const collectionForm = state.ui.apiCollectionForm?.sectionId === section.id ? state.ui.apiCollectionForm : null;
+      const collectionFormHtml = collectionForm
+        ? `<div class="flex flex-wrap items-center gap-gutter-xs pt-gutter-xs border-t border-divider/60">
+            <label for="api-collection-input-${esc(section.id)}" class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">${
+              collectionForm.mode === 'rename' ? 'Rename collection' : 'New collection'
+            }</label>
+            <input id="api-collection-input-${esc(section.id)}" data-api-collection-input type="text" maxlength="60" spellcheck="false"
+              value="${esc(collectionForm.value || '')}" placeholder="e.g. User Management"
+              class="w-56 px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-body text-body-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
+            <button type="button" data-action="api-collection-save" data-section-id="${esc(
+              section.id
+            )}" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded bg-primary text-on-primary font-label text-label-sm hover:bg-on-primary-container">
+              ${ICON('check', 13)}<span>${collectionForm.mode === 'rename' ? 'Rename' : 'Create'}</span>
+            </button>
+            <button type="button" data-action="api-collection-cancel" data-section-id="${esc(
+              section.id
+            )}" class="px-gutter-sm py-1 rounded bg-surface-container text-on-surface border border-divider font-label text-label-sm hover:bg-surface-container-high">Cancel</button>
+          </div>`
+        : '';
+      const addApiLabel = collectionFilter === 'all' ? 'Add API' : `Add API to ${collectionFilter}`;
+      const addApiButton = `<button type="button" data-action="api-add" data-section-id="${esc(
+        section.id
+      )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-1 rounded font-label text-label-sm hover:bg-surface-container-high">
+        ${ICON('add', 13)}<span>${esc(addApiLabel)}</span>
+      </button>`;
+
+      const panelHtml = request
+        ? `<div class="grid grid-cols-[44px_1fr] items-start searchable-row" data-kind="api" data-api-request-panel="${esc(
+            request.id
+          )}">
+          ${lineCell(ctx.next(), 'pt-[18px]', 'items-start')}
+          <div class="px-gutter-lg py-3 flex flex-col gap-gutter-md">
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <div class="flex items-center gap-gutter-xs flex-1 min-w-[220px]">
+                <label for="api-name-${inputId}" class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider whitespace-nowrap">Name</label>
+                <input id="api-name-${inputId}" data-api-name type="text" spellcheck="false" value="${esc(
+                  request.name || ''
+                )}" placeholder="Request name (optional) — e.g. List users"
+                  class="flex-1 min-w-0 px-gutter-sm py-1.5 rounded bg-input-bg border border-input-border font-body text-body-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
+              </div>
+              <div class="flex items-center gap-gutter-xs">
+                <label for="api-collection-${inputId}" class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider whitespace-nowrap">Collection</label>
+                <select id="api-collection-${inputId}" data-api-collection
+                  class="px-gutter-sm py-1.5 rounded bg-input-bg border border-input-border font-label text-label-lg text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+                  ${collections
+                    .map(
+                      (name) => `<option value="${esc(name)}" ${
+                        apiCollectionKey(name) === apiCollectionKey(request.collection) ? 'selected' : ''
+                      }>${esc(name)}</option>`
+                    )
+                    .join('')}
+                  <option value="__new__">+ New collection…</option>
+                </select>
+              </div>
             </div>
 
-            <div class="p-gutter-md rounded-md bg-surface-container-low border border-divider flex flex-col gap-gutter-sm">
-              <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
-                <div class="flex items-center gap-gutter-sm">
-                  <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Response</span>
-                  <span data-api-status class="inline-flex items-center px-gutter-sm py-0.5 rounded-full ${statusTone} font-mono text-mono-sm">${esc(
-                    runtime.statusText
-                  )}</span>
-                  <span data-api-latency class="font-mono text-mono-sm text-on-surface-variant tabular-nums">${esc(
-                    runtime.latency
-                  )}</span>
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <label for="api-method-${inputId}" class="sr-only">HTTP Method</label>
+              <select id="api-method-${inputId}" data-api-method class="px-gutter-md py-1.5 rounded bg-surface-container border border-divider font-mono text-mono-sm font-medium text-primary focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+                ${['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+                  .map((verb) => `<option value="${verb}" ${request.method === verb ? 'selected' : ''}>${verb}</option>`)
+                  .join('')}
+              </select>
+              <label for="api-url-${inputId}" class="sr-only">Request URL</label>
+              <input id="api-url-${inputId}" data-api-url type="url" spellcheck="false" value="${esc(request.url)}"
+                placeholder="https://api.example.com/resource — or paste a cURL command"
+                title="Paste a cURL command here to fill method, URL, headers and body"
+                class="flex-1 min-w-[260px] px-gutter-md py-1.5 rounded bg-surface-container-low border border-divider font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
+              <button type="button" data-action="api-send" data-section-id="${esc(section.id)}"
+                class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-md py-1.5 rounded font-label text-label-lg hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+                ${ICON('send', 16)}<span>Send</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md">
+              <div class="p-gutter-md rounded-md bg-surface-container-low border border-divider flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between">
+                  <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Headers</span>
+                  <button type="button" data-action="api-add-header" data-section-id="${esc(
+                    section.id
+                  )}" class="inline-flex items-center gap-gutter-xs text-primary hover:underline font-label text-label-sm">
+                    ${ICON('add', 14)}<span>Add header</span>
+                  </button>
                 </div>
-                <button type="button" data-action="api-copy-json" data-section-id="${esc(
-                  section.id
-                )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
-                  ${ICON('content_copy', 13)}<span>Copy JSON</span>
-                </button>
+                <div class="flex flex-col gap-gutter-xs">
+                  ${
+                    request.headers.length
+                      ? request.headers
+                          .map(
+                            (header, index) => `<div class="api-header-row flex items-center gap-gutter-xs min-w-0">
+                        <input type="text" value="${esc(header.key)}" placeholder="X-Custom-Header" aria-label="Header key"
+                          data-api-header-index="${index}" data-api-header-field="key"
+                          class="api-hdr-key w-28 shrink-0 px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
+                        <input type="text" value="${esc(header.value)}" placeholder="value" aria-label="Header value"
+                          data-api-header-index="${index}" data-api-header-field="value"
+                          class="api-hdr-val flex-1 min-w-0 px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary" />
+                        <button type="button" data-action="api-del-header" data-section-id="${esc(
+                          section.id
+                        )}" data-index="${index}" aria-label="Remove header"
+                          class="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-sm text-on-surface-variant hover:bg-surface-container-high">
+                          ${ICON('close', 14)}
+                        </button>
+                      </div>`
+                          )
+                          .join('')
+                      : '<span class="font-body text-body-sm text-on-surface-variant">No headers yet.</span>'
+                  }
+                </div>
+
+                ${
+                  allowsBody
+                    ? `<div class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-divider">
+                  <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+                    <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Body</span>
+                    <div class="inline-flex items-center border border-divider overflow-hidden" role="group" aria-label="Request body type">
+                      ${[
+                        { key: 'json', label: 'JSON' },
+                        { key: 'text', label: 'Text' },
+                        { key: 'form', label: 'Form' },
+                      ]
+                        .map((option) => {
+                          const active = (request.bodyType || 'json') === option.key;
+                          return `<button type="button" data-action="api-body-type" data-section-id="${esc(
+                            section.id
+                          )}" data-body-type="${option.key}" aria-pressed="${active}"
+                            class="px-gutter-sm py-0.5 font-label text-label-sm ${
+                              active
+                                ? 'bg-primary text-on-primary'
+                                : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                            }">${option.label}</button>`;
+                        })
+                        .join('')}
+                    </div>
+                  </div>
+                  <label for="api-body-${inputId}" class="sr-only">Request body</label>
+                  <textarea id="api-body-${inputId}" data-api-body-input rows="4" spellcheck="false"
+                    placeholder="${esc(
+                      request.bodyType === 'form'
+                        ? 'key=value&other=value'
+                        : request.bodyType === 'text'
+                          ? 'Plain text body'
+                          : '{\n  "key": "value"\n}'
+                    )}"
+                    class="w-full px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-mono text-mono-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary resize-y">${esc(
+                      request.body || ''
+                    )}</textarea>
+                  ${
+                    request.bodyType === 'json' && request.body
+                      ? `<span data-api-body-hint class="font-body text-label-sm ${isValidJson(
+                          request.body
+                        ) ? 'text-on-surface-variant' : 'text-error'}">${
+                          isValidJson(request.body) ? 'Valid JSON' : 'Invalid JSON — sent as-is'
+                        }</span>`
+                      : ''
+                  }
+                </div>`
+                    : `<div class="pt-gutter-sm border-t border-divider font-body text-label-sm text-on-surface-variant">Body is not sent for ${esc(
+                        method
+                      )} requests. Switch the method to POST, PUT, PATCH or DELETE to add one.</div>`
+                }
               </div>
-              <pre data-api-body class="p-gutter-sm rounded bg-code-bg text-code-text border border-divider font-mono text-mono-sm overflow-x-auto leading-relaxed">${runtime.bodyHtml}</pre>
+
+              <div class="p-gutter-md rounded-md bg-surface-container-low border border-divider flex flex-col gap-gutter-sm">
+                <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+                  <div class="flex items-center gap-gutter-sm">
+                    <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Response</span>
+                    <span data-api-status class="inline-flex items-center px-gutter-sm py-0.5 rounded-full ${statusTone} font-mono text-mono-sm">${esc(
+                      runtime.statusText
+                    )}</span>
+                    <span data-api-latency class="font-mono text-mono-sm text-on-surface-variant tabular-nums">${esc(
+                      runtime.latency
+                    )}</span>
+                  </div>
+                  <button type="button" data-action="api-copy-json" data-section-id="${esc(
+                    section.id
+                  )}" class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-0.5 rounded font-label text-label-sm hover:bg-surface-container-high">
+                    ${ICON('content_copy', 13)}<span>Copy JSON</span>
+                  </button>
+                </div>
+                <pre data-api-body class="p-gutter-sm rounded bg-code-bg text-code-text border border-divider font-mono text-mono-sm overflow-x-auto leading-relaxed">${runtime.bodyHtml}</pre>
+              </div>
+            </div>
+          </div>
+        </div>`
+        : `<div class="grid grid-cols-[44px_1fr] items-start searchable-row" data-kind="api">
+          ${lineCell(ctx.next(), 'pt-[18px]', 'items-start')}
+          <div class="px-gutter-lg py-4 flex flex-wrap items-center justify-between gap-gutter-sm">
+            <span class="font-body text-body-sm text-on-surface-variant">No API requests in “${esc(
+              collectionFilter === 'all' ? 'this section' : collectionFilter
+            )}” yet. Add one to start building this collection.</span>
+            ${addApiButton}
+          </div>
+        </div>`;
+
+      return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change bg-section-bg" data-section-id="${esc(
+        section.id
+      )}" data-kind="api">
+        ${renderSectionHeader(section, ctx.next(), isFirstHeadingSection)}
+        <div class="grid grid-cols-[44px_1fr] items-start bg-section-header-bg border-y border-section-border/60">
+          ${emptyLineGutter('py-1.5')}
+          <div class="px-gutter-lg py-1.5 flex flex-col gap-gutter-sm min-w-0">
+            <div class="flex flex-wrap items-center gap-gutter-xs">
+              <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider mr-gutter-xs">Collections</span>
+              ${collectionTabs}
+              <button type="button" data-action="api-collection-new" data-section-id="${esc(
+                section.id
+              )}" title="Create a collection to group API requests"
+                class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-1 rounded font-label text-label-sm hover:bg-surface-container-high">
+                ${ICON('create_new_folder', 13)}<span>Collection</span>
+              </button>
+            </div>
+            ${collectionFormHtml}
+            <div class="flex flex-wrap items-center gap-gutter-xs">
+              ${requestChips}
+              ${addApiButton}
             </div>
           </div>
         </div>
-      </div>
-      ${renderRowsFor(section, ctx)}
-    </section>`;
-  }
+        ${panelHtml}
+        ${renderRowsFor(section, ctx)}
+      </section>`;
+    }
 
   function renderSectionHeader(section, line, isFirst) {
     const badge = section.badge ? renderBadge(section.badge) : '';
@@ -2465,6 +2579,59 @@
     </button>`;
   }
 
+  function rawHighlightingEnabled() {
+    return state.ui.rawHighlighting !== false && state.workspace?.settings?.rawHighlighting !== false;
+  }
+
+  function rawEditorLanguageFor(section, value) {
+    const settings = state.workspace?.settings || {};
+    const override = String(state.ui.rawEditorLanguage || settings.rawEditorLanguage || 'auto').toLowerCase();
+    if (override && override !== 'auto' && override !== 'markdown') return override;
+    if (section?.kind) {
+      const kindLang = {
+        snippet: (section.rows || []).find((row) => row.type === 'snippet')?.lang || '',
+        command: (section.rows || []).find((row) => row.type === 'command')?.lang || '',
+      };
+      const fromKind = kindLang[section.kind];
+      if (fromKind) return fromKind;
+    }
+    if (D.highlight?.detectLanguage) {
+      const detected = D.highlight.detectLanguage(value || '');
+      if (detected && detected !== 'text') return detected;
+    }
+    return 'markdown';
+  }
+
+  function rawLanguageOptions() {
+    const options = [{ id: 'auto', label: 'Auto-detect' }];
+    if (D.highlight?.supportedLanguages) options.push(...D.highlight.supportedLanguages());
+    else options.push({ id: 'markdown', label: 'Markdown' });
+    return options;
+  }
+
+  function rawLanguageSelect() {
+    const selected = String(state.ui.rawEditorLanguage || state.workspace?.settings?.rawEditorLanguage || 'auto').toLowerCase();
+    return `<label class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-on-surface-variant">Language
+      <select data-raw-language aria-label="Raw editor language" class="px-gutter-sm py-gutter-xs rounded bg-input-bg border border-input-border font-label text-label-sm text-on-surface focus:outline-none focus:border-primary focus-visible:ring-2 focus-visible:ring-primary">
+        ${rawLanguageOptions()
+          .map((option) => `<option value="${esc(option.id)}" ${option.id === selected || (selected === 'auto' && option.id === 'auto') ? 'selected' : ''}>${esc(option.label)}</option>`)
+          .join('')}
+      </select>
+    </label>`;
+  }
+
+  function rawHighlightToggle() {
+    const enabled = rawHighlightingEnabled();
+    return `<button type="button" data-action="toggle-raw-highlight" aria-pressed="${enabled}" title="${enabled ? 'Turn syntax highlighting off' : 'Turn syntax highlighting on'}"
+      class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded font-label text-label-sm border transition-colors duration-state-change ${
+        enabled
+          ? 'bg-primary text-on-primary border-primary hover:bg-on-primary-container'
+          : 'bg-surface-container text-on-surface border-divider hover:bg-surface-container-high'
+      }">
+      ${ICON('palette', 14)}<span>Syntax</span>
+    </button>`;
+  }
+
   function shortcutsPanel() {
     if (!state.ui.shortcutsOpen) return '';
     return `<div class="rounded border border-divider bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm" role="region" aria-label="Raw editor shortcuts">
@@ -2501,6 +2668,7 @@
     const lineStart = ctx.line;
     const numbers = lines.map(() => ctx.next());
     const value = lines.map((entry) => entry.line).join('\n');
+    const language = rawEditorLanguageFor(section, value);
     const editorStyle = height ? ` style="height:${Number(height)}px;flex:0 0 auto"` : '';
     return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change bg-section-bg flex flex-col flex-1 min-h-[220px]" data-section-id="${esc(
       section.id
@@ -2516,6 +2684,8 @@
             <div class="flex items-center gap-gutter-xs">
               ${shortcutsButton()}
               ${metaToggleButton()}
+              ${rawHighlightToggle()}
+              ${rawLanguageSelect()}
               <button type="button" data-action="apply-section-raw" data-section-id="${esc(
                 section.id
               )}" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-on-primary-container">
@@ -2531,8 +2701,9 @@
           ${shortcutsPanel()}
           <div class="raw-editor relative flex flex-1 min-h-[112px] resize-y overflow-hidden bg-input-bg border border-input-border rounded focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
             data-raw-resize data-section-id="${esc(section.id)}"${editorStyle}>
-            <div aria-hidden="true" class="raw-editor-highlight absolute inset-0 overflow-hidden pointer-events-none p-gutter-md font-mono text-mono-sm leading-[20px] whitespace-pre-wrap break-words text-on-surface">${rawHighlightHtml(
-              lines
+            <div aria-hidden="true" data-raw-language="${esc(language)}" class="raw-editor-highlight absolute inset-0 overflow-hidden pointer-events-none p-gutter-md font-mono text-mono-sm leading-[20px] whitespace-pre-wrap break-words text-on-surface">${rawHighlightHtml(
+              lines,
+              { language, highlighting: rawHighlightingEnabled() }
             )}</div>
             <textarea data-section-raw="${esc(section.id)}" spellcheck="false" wrap="soft"
               class="raw-editor-input relative z-10 w-full h-full p-gutter-md font-mono text-mono-sm leading-[20px] bg-transparent text-transparent caret-on-surface resize-none focus:outline-none">${esc(
@@ -2601,11 +2772,13 @@
       }">
       ${ICON(preview ? 'code' : 'description', 14)}<span>${preview ? 'Raw editor' : 'View as Markdown'}</span>
     </button>`;
+    const language = rawEditorLanguageFor(null, value);
     const editorPane = `<label for="raw-editor-textarea" class="sr-only">Raw Notepad++ text</label>
         <div class="raw-editor relative flex flex-1 min-h-[320px] resize-y overflow-hidden bg-input-bg border border-input-border rounded-md focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
           data-raw-resize>
-          <div aria-hidden="true" class="raw-editor-highlight absolute inset-0 overflow-hidden pointer-events-none p-gutter-md font-mono text-mono-md leading-[20px] whitespace-pre-wrap break-words text-on-surface">${rawHighlightHtml(
-            lines
+          <div aria-hidden="true" data-raw-language="${esc(language)}" class="raw-editor-highlight absolute inset-0 overflow-hidden pointer-events-none p-gutter-md font-mono text-mono-md leading-[20px] whitespace-pre-wrap break-words text-on-surface">${rawHighlightHtml(
+            lines,
+            { language, highlighting: rawHighlightingEnabled() }
           )}</div>
           <textarea id="raw-editor-textarea" spellcheck="false" wrap="soft"
             class="raw-editor-input relative z-10 w-full h-full p-gutter-md font-mono text-mono-md leading-[20px] bg-transparent text-transparent caret-on-surface resize-none focus:outline-none">${esc(
@@ -2633,7 +2806,7 @@
           <div class="flex flex-wrap items-center gap-gutter-xs">
             ${markdownToggle}
             ${preview ? copyButton(previewSource, 'Markdown', { labelText: 'Copy Markdown' }) : ''}
-            ${preview ? '' : `${shortcutsButton()}${metaToggleButton()}`}
+            ${preview ? '' : `${shortcutsButton()}${metaToggleButton()}${rawHighlightToggle()}${rawLanguageSelect()}`}
             <button type="button" data-action="format-raw" ${state.formatting ? 'disabled' : ''}
               class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed">
               ${ICON('format_quote', 14)}<span>${state.formatting ? 'Formatting…' : usingOllama ? 'Format with Ollama' : 'Auto-format'}</span>
@@ -2915,6 +3088,91 @@
         }
       </div>
     </div>`;
+  }
+
+  function renderThemePickerContent() {
+    if (!THEMES) {
+      return `<p class="font-body text-body-sm text-on-surface-variant">The theme engine could not be loaded.</p>`;
+    }
+    const settings = state.workspace.settings;
+    const selectedId = settings.themeId;
+    const builtIns = THEMES.THEMES;
+    const customThemes = customThemeList();
+    const grid = (items, custom = false) =>
+      `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-gutter-sm">${items
+        .map((theme) => renderThemeCard(theme, theme.id === selectedId, custom))
+        .join('')}</div>`;
+    const section = (label, items, custom = false) =>
+      items.length
+        ? `<div class="flex flex-col gap-gutter-sm">
+            <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">${esc(label)}</span>
+            ${grid(items, custom)}
+          </div>`
+        : '';
+    return `
+      <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+        <span class="font-body text-body-sm text-on-surface-variant">Current theme: <strong class="text-on-surface">${esc(
+          currentTheme()?.name || 'Custom'
+        )}</strong></span>
+        <div class="flex flex-wrap items-center gap-gutter-xs">
+          <button type="button" data-action="theme-import-open"
+            class="inline-flex items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-surface-container-high">
+            ${ICON('download', 14)}<span>Import JSON</span>
+          </button>
+          <button type="button" data-action="theme-new"
+            class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm py-gutter-xs rounded font-label text-label-sm hover:bg-on-primary-container">
+            ${ICON('add', 14)}<span>New theme</span>
+          </button>
+        </div>
+      </div>
+      ${section(
+        'Dark themes',
+        builtIns.filter((theme) => theme.mode === 'dark')
+      )}
+      ${section(
+        'Light themes',
+        builtIns.filter((theme) => theme.mode === 'light')
+      )}
+      ${
+        customThemes.length
+          ? section('Custom themes', customThemes, true)
+          : `<div class="flex flex-col gap-gutter-sm">
+              <span class="font-label text-label-sm text-on-surface-variant uppercase tracking-wider">Custom themes</span>
+              <div class="border border-dashed border-divider bg-surface-container-low p-gutter-md font-body text-body-sm text-on-surface-variant">No custom themes yet. Create one from a palette or import theme JSON.</div>
+            </div>`
+      }`;
+  }
+
+  function openThemePicker() {
+    if (!THEMES) {
+      showToast('Theme engine unavailable');
+      return;
+    }
+    const modal = $('#theme-picker-modal');
+    if (!modal) return;
+    const body = $('#theme-picker-body');
+    if (body) body.innerHTML = renderThemePickerContent();
+    const subtitle = $('#theme-picker-subtitle');
+    if (subtitle) {
+      subtitle.textContent = `Current theme: ${currentTheme()?.name || '—'}. Click a theme to apply it instantly.`;
+    }
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    setTimeout(() => {
+      modal.querySelector('[aria-pressed="true"]')?.focus();
+    }, 40);
+  }
+
+  function closeThemePicker() {
+    const modal = $('#theme-picker-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+
+  function isThemePickerOpen() {
+    const modal = $('#theme-picker-modal');
+    return Boolean(modal && !modal.classList.contains('hidden'));
   }
 
   function syncThemeModeButtons() {
@@ -4150,6 +4408,11 @@
   }
 
   function renderStatus(tab, lineCount, tokenCount) {
+    const theme = currentTheme();
+    const themeName = $('#status-theme-name');
+    if (themeName) themeName.textContent = theme?.name || 'Theme';
+    const themeButton = $('#status-theme');
+    if (themeButton) themeButton.title = `Theme: ${theme?.name || 'Theme'} — click to change`;
     const mode = $('#status-mode');
     if (mode) {
       const modeText =
@@ -4646,9 +4909,17 @@
       apiRequests(section).find((entry) => entry.id === panel.dataset.apiRequestPanel) || activeApiRequest(section);
     const method = $('[data-api-method]', panel);
     const url = $('[data-api-url]', panel);
+    const nameInput = $('[data-api-name]', panel);
+    const collectionSelect = $('[data-api-collection]', panel);
     const bodyInput = $('[data-api-body-input]', panel);
     if (method) request.method = method.value;
     if (url) request.url = url.value;
+    if (nameInput) request.name = nameInput.value;
+    if (collectionSelect && collectionSelect.value !== '__new__') {
+      const collections = apiCollections(section);
+      const match = collections.find((name) => apiCollectionKey(name) === apiCollectionKey(collectionSelect.value));
+      request.collection = match || collectionSelect.value;
+    }
     if (bodyInput) request.body = bodyInput.value;
     if (!Array.isArray(request.headers)) request.headers = [];
     $$('[data-api-header-index]', panel).forEach((input) => {
@@ -4782,13 +5053,180 @@
     if (!section) return;
     readApiInputs(section);
     const requests = apiRequests(section);
-    const request = { id: D.uid('api'), name: '', method: 'GET', url: '', headers: [], body: '', bodyType: 'json' };
+    const collections = apiCollections(section);
+    const stored = state.ui.apiCollection?.[section.id] || 'all';
+    const filterMatch =
+      stored !== 'all' ? collections.find((name) => apiCollectionKey(name) === apiCollectionKey(stored)) : '';
+    const preferred = filterMatch || activeApiRequest(section)?.collection || collections[0] || 'General';
+    const target = collections.find((name) => apiCollectionKey(name) === apiCollectionKey(preferred)) || collections[0];
+    const request = {
+      id: D.uid('api'),
+      name: '',
+      collection: target,
+      method: 'GET',
+      url: '',
+      headers: [],
+      body: '',
+      bodyType: 'json',
+    };
     requests.push(request);
     section.activeRequestId = request.id;
+    state.ui.apiCollection = { ...(state.ui.apiCollection || {}), [section.id]: filterMatch || 'all' };
+    state.ui.apiCollectionForm = null;
     state.pendingFocus = '[data-api-url]';
     markDirty();
     render();
-    showToast('API request added');
+    showToast(filterMatch ? `API request added to “${target}”` : 'API request added');
+  }
+
+  function selectApiCollection(sectionId, collection) {
+    const section = findSection(sectionId);
+    if (!section) return;
+    readApiInputs(section);
+    const collections = apiCollections(section);
+    const match =
+      collection === 'all'
+        ? 'all'
+        : collections.find((name) => apiCollectionKey(name) === apiCollectionKey(collection)) || 'all';
+    state.ui.apiCollection = { ...(state.ui.apiCollection || {}), [section.id]: match };
+    state.ui.apiCollectionForm = null;
+    if (match !== 'all') {
+      const inCollection = apiRequests(section).filter(
+        (entry) => apiCollectionKey(entry.collection) === apiCollectionKey(match)
+      );
+      if (inCollection.length && !inCollection.some((entry) => entry.id === section.activeRequestId)) {
+        section.activeRequestId = inCollection[0].id;
+      }
+    }
+    markDirty();
+    render();
+  }
+
+  function openApiCollectionForm(sectionId, mode = 'new', collection = '') {
+    const section = findSection(sectionId);
+    if (!section) return;
+    readApiInputs(section);
+    const collections = apiCollections(section);
+    if (mode === 'rename') {
+      const current = collections.find((name) => apiCollectionKey(name) === apiCollectionKey(collection));
+      if (!current) return;
+      state.ui.apiCollectionForm = { sectionId, mode: 'rename', original: current, value: current };
+    } else {
+      state.ui.apiCollectionForm = {
+        sectionId,
+        mode: 'new',
+        value: '',
+        assignRequestId: collection === '__new__' ? activeApiRequest(section)?.id || '' : '',
+      };
+    }
+    state.pendingFocus = `#sec-${section.id} [data-api-collection-input]`;
+    render();
+  }
+
+  function saveApiCollection(sectionId) {
+    const section = findSection(sectionId);
+    if (!section) return;
+    const form = state.ui.apiCollectionForm?.sectionId === section.id ? state.ui.apiCollectionForm : null;
+    if (!form) return;
+    const input = document.querySelector(`#sec-${section.id} [data-api-collection-input]`);
+    const nextName = apiCollectionName(input ? input.value : form.value);
+    if (!nextName) {
+      showToast('Enter a collection name');
+      input?.focus();
+      return;
+    }
+    if (nextName.toLowerCase() === '__new__') {
+      showToast('Choose a different collection name');
+      input?.focus();
+      return;
+    }
+    readApiInputs(section);
+    const collections = apiCollections(section);
+
+    if (form.mode === 'rename') {
+      const original = apiCollectionName(form.original);
+      const index = collections.findIndex((name) => apiCollectionKey(name) === apiCollectionKey(original));
+      if (index === -1) {
+        state.ui.apiCollectionForm = null;
+        render();
+        return;
+      }
+      const clash = collections.some(
+        (name, position) => position !== index && apiCollectionKey(name) === apiCollectionKey(nextName)
+      );
+      if (clash) {
+        showToast(`Collection “${nextName}” already exists`);
+        input?.focus();
+        input?.select();
+        return;
+      }
+      collections[index] = nextName;
+      section.collections = collections;
+      for (const request of Array.isArray(section.requests) ? section.requests : []) {
+        if (apiCollectionKey(request.collection) === apiCollectionKey(original)) request.collection = nextName;
+      }
+      if (apiCollectionKey(state.ui.apiCollection?.[section.id] || '') === apiCollectionKey(original)) {
+        state.ui.apiCollection = { ...(state.ui.apiCollection || {}), [section.id]: nextName };
+      }
+      state.ui.apiCollectionForm = null;
+      markDirty();
+      render();
+      showToast(`Renamed collection to “${nextName}”`);
+      return;
+    }
+
+    let targetName = collections.find((name) => apiCollectionKey(name) === apiCollectionKey(nextName)) || '';
+    const created = !targetName;
+    if (!targetName) {
+      targetName = nextName;
+      collections.push(targetName);
+      section.collections = collections;
+    }
+    if (form.assignRequestId) {
+      const assigned = (Array.isArray(section.requests) ? section.requests : []).find(
+        (request) => request.id === form.assignRequestId
+      );
+      if (assigned) {
+        assigned.collection = targetName;
+        section.activeRequestId = assigned.id;
+      }
+    }
+    state.ui.apiCollection = { ...(state.ui.apiCollection || {}), [section.id]: targetName };
+    state.ui.apiCollectionForm = null;
+    markDirty();
+    render();
+    showToast(created ? `Created collection “${targetName}”` : `Using collection “${targetName}”`);
+  }
+
+  function removeApiCollection(sectionId, collection) {
+    const section = findSection(sectionId);
+    if (!section) return;
+    readApiInputs(section);
+    const collections = apiCollections(section);
+    if (collections.length <= 1) {
+      showToast('Keep at least one collection');
+      return;
+    }
+    const index = collections.findIndex((name) => apiCollectionKey(name) === apiCollectionKey(collection));
+    if (index === -1) return;
+    const [removed] = collections.splice(index, 1);
+    const fallback = collections[0] || 'General';
+    section.collections = collections;
+    const affected = (Array.isArray(section.requests) ? section.requests : []).filter(
+      (request) => apiCollectionKey(request.collection) === apiCollectionKey(removed)
+    );
+    for (const request of affected) request.collection = fallback;
+    if (apiCollectionKey(state.ui.apiCollection?.[section.id] || '') === apiCollectionKey(removed)) {
+      state.ui.apiCollection = { ...(state.ui.apiCollection || {}), [section.id]: 'all' };
+    }
+    state.ui.apiCollectionForm = null;
+    markDirty();
+    render();
+    showToast(
+      affected.length
+        ? `Removed “${removed}” · moved ${affected.length} API${affected.length === 1 ? '' : 's'} to “${fallback}”`
+        : `Removed collection “${removed}”`
+    );
   }
 
   function selectApiRequest(sectionId, requestId) {
@@ -6846,6 +7284,8 @@
     state.ui.envFilter = 'all';
     state.ui.snippetTags = {};
     state.ui.releaseFilters = {};
+    state.ui.apiCollection = {};
+    state.ui.apiCollectionForm = null;
     state.ui.libLang = 'all';
     state.ui.envFormSectionId = null;
     state.ui.envSearch = '';
@@ -6904,6 +7344,7 @@
     section.controls = controlsForKind(section.kind);
     section.rows = next.rows || [];
     section.requests = next.requests || [];
+    section.collections = next.collections || [];
     section.activeRequestId = next.activeRequestId || '';
     section.api = next.api || null;
     refreshSectionMeta(section);
@@ -7200,6 +7641,14 @@
         render();
         showToast(state.ui.hideRawMeta ? 'GUI metadata hidden' : 'GUI metadata shown');
         break;
+      case 'toggle-raw-highlight':
+        state.ui.rawHighlighting = !rawHighlightingEnabled();
+        state.workspace.settings.rawHighlighting = state.ui.rawHighlighting;
+        state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
+        markDirty();
+        render();
+        showToast(state.ui.rawHighlighting ? 'Syntax highlighting on' : 'Syntax highlighting off');
+        break;
       case 'toggle-shortcuts':
         state.ui.shortcutsOpen = !state.ui.shortcutsOpen;
         state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
@@ -7271,26 +7720,37 @@
         }
         break;
       }
+      case 'open-theme-picker':
+        openThemePicker();
+        break;
+      case 'close-theme-picker':
+        closeThemePicker();
+        break;
       case 'theme-select': {
         const themeId = target.dataset.themeId;
         if (!themeId || !THEMES) break;
         state.workspace.settings.themeId = themeId;
         applyCurrentTheme();
         saveNow(false);
+        if (isThemePickerOpen()) closeThemePicker();
         render();
         showToast('Theme applied');
         break;
       }
       case 'theme-new':
+        closeThemePicker();
         openThemeModal();
         break;
       case 'theme-import-open':
+        closeThemePicker();
         openThemeModal('', { importMode: true });
         break;
       case 'theme-edit':
+        closeThemePicker();
         openThemeModal(target.dataset.themeId);
         break;
       case 'theme-delete':
+        closeThemePicker();
         deleteCustomTheme(target.dataset.themeId);
         break;
       case 'theme-mode':
@@ -7654,6 +8114,25 @@
       case 'api-add':
         addApiRequest(target.dataset.sectionId);
         break;
+      case 'api-collection-select':
+        selectApiCollection(target.dataset.sectionId, target.dataset.collection);
+        break;
+      case 'api-collection-new':
+        openApiCollectionForm(target.dataset.sectionId, 'new');
+        break;
+      case 'api-collection-rename':
+        openApiCollectionForm(target.dataset.sectionId, 'rename', target.dataset.collection);
+        break;
+      case 'api-collection-remove':
+        removeApiCollection(target.dataset.sectionId, target.dataset.collection);
+        break;
+      case 'api-collection-save':
+        saveApiCollection(target.dataset.sectionId);
+        break;
+      case 'api-collection-cancel':
+        state.ui.apiCollectionForm = null;
+        render();
+        break;
       case 'api-body-type': {
         const section = findSection(target.dataset.sectionId);
         if (!section) break;
@@ -7744,6 +8223,20 @@
   }
 
   function onChange(event) {
+    const rawLanguageSelect = event.target.closest?.('select[data-raw-language]');
+    if (rawLanguageSelect) {
+      const value = String(rawLanguageSelect.value || 'auto').toLowerCase();
+      state.ui.rawEditorLanguage = value;
+      state.workspace.settings.rawEditorLanguage = value;
+      state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
+      markDirty();
+      render();
+      const label = rawLanguageOptions().find((option) => option.id === value)?.label || 'Auto-detect';
+      showToast(value === 'auto' ? 'Language: auto-detect' : `Language: ${label}`);
+      document.querySelector('.raw-editor-input')?.focus({ preventScroll: true });
+      return;
+    }
+
     const workspaceSelect = event.target.closest('#workspace-select');
     if (workspaceSelect) {
       selectWorkspace(workspaceSelect.value);
@@ -7793,6 +8286,33 @@
       return;
     }
 
+    const apiCollectionSelect = event.target.closest?.('select[data-api-collection]');
+    if (apiCollectionSelect) {
+      const section = findSection(apiCollectionSelect.closest('.smart-block')?.dataset.sectionId);
+      if (!section) return;
+      if (apiCollectionSelect.value === '__new__') {
+        const request = readApiInputs(section) || activeApiRequest(section);
+        state.ui.apiCollectionForm = {
+          sectionId: section.id,
+          mode: 'new',
+          value: '',
+          assignRequestId: request?.id || '',
+        };
+        state.pendingFocus = `#sec-${section.id} [data-api-collection-input]`;
+        render();
+        return;
+      }
+      readApiInputs(section);
+      const moved = activeApiRequest(section);
+      const filter = state.ui.apiCollection?.[section.id];
+      if (filter && filter !== 'all' && moved && apiCollectionKey(filter) !== apiCollectionKey(moved.collection)) {
+        state.ui.apiCollection = { ...(state.ui.apiCollection || {}), [section.id]: moved.collection };
+      }
+      markDirty();
+      render();
+      return;
+    }
+
     const checkbox = event.target.closest('input[data-action="qa-toggle"]');
     if (!checkbox) {
       // Changing the HTTP method toggles the Body editor (GET/HEAD have none).
@@ -7839,7 +8359,10 @@
     request.bodyType = parsed.bodyType || 'json';
     markDirty();
     render();
-    showToast(`Imported cURL: ${request.method} ${request.url}`);
+    const cleaned = parsed.removedHeaderCount
+      ? ` · removed ${parsed.removedHeaderCount} browser header${parsed.removedHeaderCount === 1 ? '' : 's'}`
+      : '';
+    showToast(`Imported cURL: ${request.method} ${request.url}${cleaned}`);
   }
 
   // Keeps the painted metadata layer (and line numbers) aligned with the
@@ -7849,7 +8372,12 @@
     const layer = host ? host.querySelector('.raw-editor-highlight') : null;
     if (!layer) return;
     const lines = rawLines(textarea.value, state.ui.hideRawMeta);
-    layer.innerHTML = rawHighlightHtml(lines);
+    const sectionId = textarea.dataset.sectionRaw;
+    const section = sectionId ? findSection(sectionId) : null;
+    const value = lines.map((entry) => entry.line).join('\n');
+    const language = rawEditorLanguageFor(section, value);
+    layer.dataset.rawLanguage = language;
+    layer.innerHTML = rawHighlightHtml(lines, { language, highlighting: rawHighlightingEnabled() });
     const gutter = host.closest('.grid')?.querySelector('[data-raw-gutter]');
     if (gutter) {
       const start = Number(gutter.dataset.lineStart) || 1;
@@ -7981,6 +8509,15 @@
       return;
     }
 
+    if (target.matches('[data-api-name]')) {
+      const section = findSection(target.closest('.smart-block')?.dataset.sectionId);
+      if (!section) return;
+      readApiInputs(section);
+      markDirty();
+      updateApiDom(section);
+      return;
+    }
+
     if (target.matches('[data-api-url],[data-api-method],[data-api-body-input]')) {
       const section = findSection(target.closest('.smart-block')?.dataset.sectionId);
       if (!section) return;
@@ -8007,6 +8544,20 @@
       return;
     }
 
+    if (document.activeElement?.matches?.('[data-api-collection-input]')) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        saveApiCollection(document.activeElement.closest('.smart-block')?.dataset.sectionId);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        state.ui.apiCollectionForm = null;
+        render();
+        return;
+      }
+    }
+
     // Always keep a keyboard escape hatch for closing the desktop window.
     if (desktop && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
       event.preventDefault();
@@ -8021,6 +8572,7 @@
       closeTabMenu();
       closeRenameModal();
       closeEditModal();
+      closeThemePicker();
       closeThemeModal();
       closeWorkspaceDialog();
       closeConfirm();
@@ -8173,6 +8725,19 @@
       });
     }
 
+    const themePickerModal = $('#theme-picker-modal');
+    if (themePickerModal) {
+      themePickerModal.addEventListener('mousedown', (event) => {
+        if (event.target === themePickerModal) closeThemePicker();
+      });
+      themePickerModal.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          closeThemePicker();
+        }
+      });
+    }
+
     const editModal = $('#edit-modal');
     editModal.addEventListener('mousedown', (event) => {
       if (event.target === editModal) closeEditModal();
@@ -8282,6 +8847,8 @@
     const active = state.workspace.tabs.find((tab) => tab.id === state.workspace.activeTabId);
     state.workspace.view = active && state.rawNotes.has(active.id) ? 'raw' : 'smart';
     state.ui.hideRawMeta = state.workspace.settings?.hideRawMeta === true;
+    state.ui.rawEditorLanguage = state.workspace.settings?.rawEditorLanguage || 'auto';
+    state.ui.rawHighlighting = state.workspace.settings?.rawHighlighting !== false;
 
     const initialWorkspace = activeWorkspace();
     const initialProject = activeProject();

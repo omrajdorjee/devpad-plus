@@ -9,9 +9,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DevPad++ — Smart Notes</title>
     <!-- Bump this asset revision when renderer CSS/JS changes must bypass the local file cache. -->
-    <link rel="stylesheet" href="./styles/app.css?v=20261224-1" />
-    <script src="./themes.js?v=20261224-1"></script>
-    <script src="./theme-boot.js?v=20261224-1"></script>
+    <link rel="stylesheet" href="./styles/app.css?v=20261224-4" />
+    <script src="./themes.js?v=20261224-4"></script>
+    <script src="./theme-boot.js?v=20261224-4"></script>
   </head>
   <body class="bg-surface text-on-surface font-body text-body-md antialiased">
     <div id="app" class="app-shell h-screen flex flex-col bg-surface">
@@ -166,6 +166,11 @@
       >
         <div id="status-left" class="flex items-center gap-gutter-md"></div>
         <div id="status-right" class="flex items-center gap-gutter-md">
+          <button type="button" id="status-theme" data-action="open-theme-picker" title="Change theme"
+            class="inline-flex items-center gap-gutter-xs px-gutter-xs py-0.5 rounded bg-status-bar-bg text-status-bar-text border border-status-bar-border hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[14px] text-primary" aria-hidden="true">crop_square</span>
+            <span id="status-theme-name">Theme</span>
+          </button>
           <span>Passwords masked</span>
           <span id="status-mode" class="hidden"></span>
           <span>UTF-8</span>
@@ -745,6 +750,44 @@ Password - Password123!</textarea
       </div>
     </div>
 
+    <!-- Theme picker dialog -->
+    <div
+      id="theme-picker-modal"
+      class="fixed inset-0 z-[68] hidden items-center justify-center modal-backdrop p-gutter-lg"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="theme-picker-title"
+    >
+      <div
+        class="modal-enter w-full max-w-4xl max-h-[90vh] overflow-hidden bg-surface-container-lowest border border-divider rounded-xl shadow-2xl flex flex-col"
+      >
+        <div
+          class="flex items-start gap-gutter-md px-gutter-xl py-gutter-lg border-b border-divider bg-gradient-to-r from-primary-container/70 via-surface-container-low to-surface-container-lowest shrink-0"
+        >
+          <span
+            class="material-symbols-outlined w-11 h-11 rounded-lg bg-primary text-on-primary text-[22px] shadow-sm inline-flex items-center justify-center shrink-0"
+            aria-hidden="true"
+            >crop_square</span
+          >
+          <div class="flex flex-col gap-0.5 min-w-0 flex-1">
+            <h2 id="theme-picker-title" class="font-headline text-headline-md text-on-surface">Choose a theme</h2>
+            <p id="theme-picker-subtitle" class="font-body text-body-sm text-on-surface-variant">
+              Select a built-in or custom theme for this workspace.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-action="close-theme-picker"
+            aria-label="Close theme selector"
+            class="inline-flex items-center justify-center w-8 h-8 rounded-md text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <div id="theme-picker-body" class="flex-1 min-h-0 overflow-y-auto px-gutter-xl py-gutter-lg flex flex-col gap-gutter-lg"></div>
+      </div>
+    </div>
+
     <!-- Workspace / project dialog -->
     <div
       id="workspace-modal"
@@ -836,7 +879,8 @@ Password - Password123!</textarea
     </div>
 
     <!-- Keep the revision token in sync with the stylesheet/head scripts above. -->
-    <script src="./model.js?v=20261224-1"></script>
-    <script src="./app.js?v=20261224-1"></script>
+    <script src="./highlighter.js?v=20261224-4"></script>
+    <script src="./model.js?v=20261224-4"></script>
+    <script src="./app.js?v=20261224-4"></script>
   </body>
 </html>

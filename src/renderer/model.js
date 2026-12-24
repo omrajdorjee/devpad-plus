@@ -70,6 +70,8 @@
     ollamaUrl: 'http://127.0.0.1:11434',
     ollamaModel: 'llama3.2',
     hideRawMeta: false,
+    rawEditorLanguage: 'auto',
+    rawHighlighting: true,
   };
 
   const TAG_COLORS = ['neutral', 'primary', 'secondary', 'tertiary', 'success', 'warning', 'danger'];
@@ -94,10 +96,53 @@
     return tags;
   }
 
+  const DEFAULT_API_COLLECTION = 'General';
+
+  function normalizeApiCollectionName(value) {
+    return String(value ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 60);
+  }
+
+  /**
+   * Keeps the collection order and dedupes names case-insensitively. Collections
+   * referenced by requests are always included, and at least "General" exists.
+   */
+  function normalizeApiCollections(rawCollections, requests = []) {
+    const names = [];
+    const seen = new Map();
+    const register = (value) => {
+      const name = normalizeApiCollectionName(value) || DEFAULT_API_COLLECTION;
+      const key = name.toLowerCase();
+      if (seen.has(key)) return seen.get(key);
+      seen.set(key, name);
+      names.push(name);
+      return name;
+    };
+    for (const raw of Array.isArray(rawCollections) ? rawCollections : []) register(raw);
+    for (const request of Array.isArray(requests) ? requests : []) register(request?.collection);
+    if (!names.length) register(DEFAULT_API_COLLECTION);
+    return names;
+  }
+
+  /** Canonicalises each request's collection against the section's collection list. */
+  function attachApiCollections(requests, rawCollections) {
+    const list = Array.isArray(requests) ? requests : [];
+    const collections = normalizeApiCollections(rawCollections, list);
+    const canonical = new Map(collections.map((name) => [name.toLowerCase(), name]));
+    for (const request of list) {
+      const key = normalizeApiCollectionName(request.collection).toLowerCase();
+      request.collection = canonical.get(key) || DEFAULT_API_COLLECTION;
+    }
+    return collections;
+  }
+
   function normalizeApiRequest(raw) {
     return {
       id: typeof raw?.id === 'string' && raw.id ? raw.id : uid('api'),
       name: String(raw?.name || ''),
+      collection: normalizeApiCollectionName(raw?.collection) || DEFAULT_API_COLLECTION,
       method: String(raw?.method || 'GET'),
       url: String(raw?.url || ''),
       headers: (Array.isArray(raw?.headers) ? raw.headers : [])
@@ -231,6 +276,21 @@
     '--retry', '--range', '--retry-delay', '--retry-max-time', '--interface', '--dns-servers',
   ]);
 
+  // Chrome's "Copy as cURL" includes browser plumbing that is never useful for
+  // an API request definition. Meaningful headers (Content-Type, Authorization,
+  // Accept, Cookie, custom X-*) are kept.
+  const BROWSER_NOISE_HEADERS = new Set([
+    'accept-encoding', 'accept-language', 'cache-control', 'connection', 'content-length', 'dnt', 'host',
+    'origin', 'pragma', 'priority', 'referer', 'te', 'upgrade-insecure-requests', 'user-agent', 'x-client-data',
+  ]);
+
+  function isBrowserNoiseHeader(key) {
+    const name = String(key || '').trim().toLowerCase();
+    if (!name) return true;
+    if (name.startsWith(':') || name.startsWith('sec-')) return true;
+    return BROWSER_NOISE_HEADERS.has(name);
+  }
+
   /**
    * Parses a cURL command (bash, zsh, PowerShell/cmd variants) into the fields
    * the API tester stores: method, url, headers, body and bodyType.
@@ -249,7 +309,7 @@
     const start = tokens.findIndex((token) => /^curl(\.exe)?$/i.test(token));
     if (start === -1) return null;
 
-    const result = { method: '', url: '', headers: [], body: '', bodyType: 'json' };
+    const result = { method: '', url: '', headers: [], body: '', bodyType: 'json', removedHeaderCount: 0 };
     const bodies = [];
     let forcedGet = false;
     let headOnly = false;
@@ -285,9 +345,18 @@
         case '-H':
         case '--header': {
           const value = takeValue();
+          if (String(value).trim().startsWith(':')) {
+            result.removedHeaderCount += 1;
+            break;
+          }
           const colon = value.indexOf(':');
           if (colon > 0) {
-            result.headers.push({ key: value.slice(0, colon).trim(), value: value.slice(colon + 1).trim() });
+            const key = value.slice(0, colon).trim();
+            if (isBrowserNoiseHeader(key)) {
+              result.removedHeaderCount += 1;
+            } else {
+              result.headers.push({ key, value: value.slice(colon + 1).trim() });
+            }
           } else if (value.trim()) {
             result.headers.push({ key: value.trim(), value: '' });
           }
@@ -832,7 +901,14 @@ curl -X GET https://api.example.com/health -H 'Authorization: Bearer $TOKEN'
 SELECT id, name, status FROM jobs WHERE status = 'FAILED';
 export const authHeader = (token: string) => ({ Authorization: \`Bearer \${token}\` });
 ## API tester
-https://api.example.com/health
+GET https://api.example.com/health
+- Authorization: Bearer $API_TOKEN
+- Content-Type: application/json
+GET https://api.example.com/api/users
+- Authorization: Bearer $API_TOKEN
+- Accept: application/json
+GET https://api.example.com/api/masters
+- Authorization: Bearer $API_TOKEN
 ## Production releases
 \`\`\`release
 service: FE
@@ -1037,16 +1113,37 @@ notes: Rolled back after SMTP timeouts
             tags: [{ text: 'health', color: 'secondary', icon: 'check_circle' }],
             rows: [],
             activeRequestId: 'api-health',
+            collections: ['General', 'User Management', 'Masters'],
             requests: [
               {
                 id: 'api-health',
                 name: 'Health check',
+                collection: 'General',
                 method: 'GET',
                 url: 'https://api.example.com/health',
                 headers: [
                   { key: 'Authorization', value: 'Bearer $API_TOKEN' },
                   { key: 'Content-Type', value: 'application/json' },
                 ],
+              },
+              {
+                id: 'api-users',
+                name: 'List users',
+                collection: 'User Management',
+                method: 'GET',
+                url: 'https://api.example.com/api/users',
+                headers: [
+                  { key: 'Authorization', value: 'Bearer $API_TOKEN' },
+                  { key: 'Accept', value: 'application/json' },
+                ],
+              },
+              {
+                id: 'api-masters',
+                name: 'List masters',
+                collection: 'Masters',
+                method: 'GET',
+                url: 'https://api.example.com/api/masters',
+                headers: [{ key: 'Authorization', value: 'Bearer $API_TOKEN' }],
               },
             ],
             api: {
@@ -1665,11 +1762,13 @@ notes: Rolled back after SMTP timeouts
         controls: info.controls || null,
         rows: kind === 'api' ? [] : rows,
         requests: [],
+        collections: [],
         activeRequestId: '',
         api: null,
       };
       if (kind === 'api') {
         section.requests = rows;
+        section.collections = attachApiCollections(section.requests, []);
         section.api = rows[0];
         section.activeRequestId = rows[0].id;
       }
@@ -1844,8 +1943,10 @@ notes: Rolled back after SMTP timeouts
           : null,
         rows: [],
         requests: [],
+        collections: [],
         activeRequestId: typeof sectionMeta.activeRequestId === 'string' ? sectionMeta.activeRequestId : '',
         _requestMeta: Array.isArray(sectionMeta.requests) ? sectionMeta.requests.map(normalizeApiRequest) : [],
+        _collectionMeta: Array.isArray(sectionMeta.collections) ? sectionMeta.collections.slice() : [],
         _kindFromMeta: Boolean(requestedKind),
         _iconFromMeta: Boolean(sectionMeta.icon),
         _metaFromSource: typeof sectionMeta.meta === 'string',
@@ -2195,10 +2296,15 @@ notes: Rolled back after SMTP timeouts
             })
           : metaRequests;
         section.requests = requests.length ? requests : [normalizeApiRequest({})];
+        section.collections = attachApiCollections(section.requests, [
+          ...(section._collectionMeta || []),
+          ...section.requests.map((request) => request.collection),
+        ]);
         section.api = section.requests[0];
         section.activeRequestId = section.activeRequestId || section.requests[0].id;
       } else {
         section.requests = [];
+        section.collections = [];
         section.api = null;
         section.activeRequestId = '';
       }
@@ -2208,6 +2314,7 @@ notes: Rolled back after SMTP timeouts
         return row;
       });
       delete section._requestMeta;
+      delete section._collectionMeta;
       delete section._kindFromMeta;
       delete section._iconFromMeta;
       delete section._metaFromSource;
@@ -2248,6 +2355,11 @@ notes: Rolled back after SMTP timeouts
           ? raw.ollamaModel.trim()
           : DEFAULT_SETTINGS.ollamaModel,
       hideRawMeta: raw?.hideRawMeta === true,
+      rawEditorLanguage:
+        typeof raw?.rawEditorLanguage === 'string' && raw.rawEditorLanguage.trim()
+          ? raw.rawEditorLanguage.trim().toLowerCase()
+          : DEFAULT_SETTINGS.rawEditorLanguage,
+      rawHighlighting: raw?.rawHighlighting !== false,
     };
   }
 
@@ -2273,46 +2385,51 @@ notes: Rolled back after SMTP timeouts
         const sections = Array.isArray(candidate.sections) ? candidate.sections : [];
         tab.sections = sections
           .filter((section) => section && typeof section === 'object')
-          .map((section) => ({
-            id: typeof section.id === 'string' ? section.id : uid('sec'),
-            kind: SECTION_ICON[section.kind] ? section.kind : 'note',
-            title: String(section.title || 'Section'),
-            outlineLabel: String(section.outlineLabel || ''),
-            icon: normalizeSectionIcon(section),
-            headingSize: ['lg', 'md', 'sm'].includes(section.headingSize) ? section.headingSize : 'sm',
-            meta: String(section.meta || ''),
-            badge:
-              section.badge && section.badge.text
-                ? { text: String(section.badge.text), tone: String(section.badge.tone || 'status') }
-                : null,
-            tags: normalizeTags(section.tags),
-            color: TAG_COLORS.includes(section.color) ? section.color : 'neutral',
-            view: section.view === 'raw' ? 'raw' : 'gui',
-            controls: ['env', 'snippets', 'api', 'release'].includes(section.controls)
-              ? section.controls
-              : section.kind === 'release'
-                ? 'release'
-                : null,
-            rows: (Array.isArray(section.rows) ? section.rows : [])
-              .filter((row) => row && typeof row === 'object')
-              .map((row) => ({
-                ...row,
-                id: typeof row.id === 'string' ? row.id : uid('row'),
-                tags: normalizeTags(row.tags),
-              })),
-            api:
-              section.api && typeof section.api === 'object'
-                ? {
-                    method: String(section.api.method || 'GET'),
-                    url: String(section.api.url || ''),
-                    headers: (Array.isArray(section.api.headers) ? section.api.headers : [])
-                      .filter((header) => header && typeof header === 'object')
-                      .map((header) => ({ key: String(header.key || ''), value: String(header.value || '') })),
-                  }
-                : null,
-            requests: normalizeSectionRequests(section),
-            activeRequestId: typeof section.activeRequestId === 'string' ? section.activeRequestId : '',
-          }));
+          .map((section) => {
+            const requests = normalizeSectionRequests(section);
+            const collections = attachApiCollections(requests, section.collections);
+            return {
+              id: typeof section.id === 'string' ? section.id : uid('sec'),
+              kind: SECTION_ICON[section.kind] ? section.kind : 'note',
+              title: String(section.title || 'Section'),
+              outlineLabel: String(section.outlineLabel || ''),
+              icon: normalizeSectionIcon(section),
+              headingSize: ['lg', 'md', 'sm'].includes(section.headingSize) ? section.headingSize : 'sm',
+              meta: String(section.meta || ''),
+              badge:
+                section.badge && section.badge.text
+                  ? { text: String(section.badge.text), tone: String(section.badge.tone || 'status') }
+                  : null,
+              tags: normalizeTags(section.tags),
+              color: TAG_COLORS.includes(section.color) ? section.color : 'neutral',
+              view: section.view === 'raw' ? 'raw' : 'gui',
+              controls: ['env', 'snippets', 'api', 'release'].includes(section.controls)
+                ? section.controls
+                : section.kind === 'release'
+                  ? 'release'
+                  : null,
+              rows: (Array.isArray(section.rows) ? section.rows : [])
+                .filter((row) => row && typeof row === 'object')
+                .map((row) => ({
+                  ...row,
+                  id: typeof row.id === 'string' ? row.id : uid('row'),
+                  tags: normalizeTags(row.tags),
+                })),
+              api:
+                section.api && typeof section.api === 'object'
+                  ? {
+                      method: String(section.api.method || 'GET'),
+                      url: String(section.api.url || ''),
+                      headers: (Array.isArray(section.api.headers) ? section.api.headers : [])
+                        .filter((header) => header && typeof header === 'object')
+                        .map((header) => ({ key: String(header.key || ''), value: String(header.value || '') })),
+                    }
+                  : null,
+              requests,
+              collections,
+              activeRequestId: typeof section.activeRequestId === 'string' ? section.activeRequestId : '',
+            };
+          });
         if (!tab.sections.length) {
           tab.sections = [
             {
@@ -2565,6 +2682,7 @@ notes: Rolled back after SMTP timeouts
     const requests = (section.requests || (section.api ? [section.api] : [])).map((request) => ({
       id: request.id || '',
       name: request.name || '',
+      collection: normalizeApiCollectionName(request.collection) || DEFAULT_API_COLLECTION,
       method: request.method || 'GET',
       url: request.url || '',
       headers: (request.headers || []).map((header) => ({
@@ -2574,6 +2692,8 @@ notes: Rolled back after SMTP timeouts
       body: request.body || '',
       bodyType: request.bodyType || 'json',
     }));
+    const isApi = section.kind === 'api' || requests.length > 0 || (Array.isArray(section.collections) && section.collections.length > 0);
+    const collections = isApi ? attachApiCollections(requests, section.collections) : [];
     return {
       v: 1,
       id: section.id || '',
@@ -2589,6 +2709,7 @@ notes: Rolled back after SMTP timeouts
       view: section.view === 'raw' ? 'raw' : 'gui',
       controls: section.controls || null,
       activeRequestId: section.activeRequestId || '',
+      ...(isApi ? { collections } : {}),
       requests,
     };
   }
@@ -2873,6 +2994,9 @@ notes: Rolled back after SMTP timeouts
     SECTION_ICON_CHOICES,
     methodAllowsBody,
     parseCurlCommand,
+    DEFAULT_API_COLLECTION,
+    normalizeApiCollectionName,
+    normalizeApiCollections,
     renderMarkdown,
     renderMarkdownInline,
     createDefaultWorkspace,

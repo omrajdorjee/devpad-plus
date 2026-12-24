@@ -106,6 +106,21 @@
   --color-selection-text: 0 0 0;
   --color-code-bg: 62 60 69;
   --color-code-text: 236 235 240;
+  --color-syntax-keyword: 211 218 217;
+  --color-syntax-string: 133 113 113;
+  --color-syntax-number: 172 166 165;
+  --color-syntax-comment: 185 184 190;
+  --color-syntax-type: 172 166 165;
+  --color-syntax-property: 211 218 217;
+  --color-syntax-operator: 185 184 190;
+  --color-syntax-function: 143 221 165;
+  --color-syntax-variable: 236 235 240;
+  --color-syntax-constant: 255 210 122;
+  --color-syntax-tag: 255 180 171;
+  --color-syntax-regexp: 143 221 165;
+  --color-syntax-meta: 133 113 113;
+  --color-syntax-diff-add: 143 221 165;
+  --color-syntax-diff-remove: 255 180 171;
   color-scheme: dark;
 }
 
@@ -252,6 +267,57 @@
   .raw-meta-line {
     color: rgb(var(--color-on-surface-variant) / 0.5);
     font-style: italic;
+  }
+
+  /* Syntax tokens painted by highlighter.js (VS Code-style scopes). */
+  .tok-keyword {
+    color: rgb(var(--color-syntax-keyword));
+    font-style: italic;
+  }
+  .tok-string {
+    color: rgb(var(--color-syntax-string));
+  }
+  .tok-number {
+    color: rgb(var(--color-syntax-number));
+  }
+  .tok-comment {
+    color: rgb(var(--color-syntax-comment) / 0.85);
+    font-style: italic;
+  }
+  .tok-type {
+    color: rgb(var(--color-syntax-type));
+  }
+  .tok-property {
+    color: rgb(var(--color-syntax-property));
+  }
+  .tok-operator {
+    color: rgb(var(--color-syntax-operator));
+  }
+  .tok-function,
+  .tok-builtin {
+    color: rgb(var(--color-syntax-function));
+  }
+  .tok-variable {
+    color: rgb(var(--color-syntax-variable));
+  }
+  .tok-constant {
+    color: rgb(var(--color-syntax-constant));
+  }
+  .tok-tag {
+    color: rgb(var(--color-syntax-tag));
+  }
+  .tok-regexp {
+    color: rgb(var(--color-syntax-regexp));
+  }
+  .tok-meta {
+    color: rgb(var(--color-syntax-meta));
+    font-weight: 600;
+  }
+  .tok-diff-add {
+    color: rgb(var(--color-syntax-diff-add));
+  }
+  .tok-diff-remove {
+    color: rgb(var(--color-syntax-diff-remove));
   }
 
   /* Markdown preview: rendered from the raw note, styled with theme tokens. */

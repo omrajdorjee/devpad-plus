@@ -71,8 +71,11 @@ test('smart Markdown round-trips GUI-only metadata', () => {
   assert.equal(parsedSnippet.code, snippet.code);
   assert.deepEqual(parsedSnippet.tags, snippet.tags);
   assert.equal(parsedApi.requests.length, api.requests.length);
-  assert.equal(parsedApi.requests[1].name, 'Create user');
-  assert.equal(parsedApi.requests[1].method, 'POST');
+  const parsedCreate = parsedApi.requests.find((request) => request.id === 'api-create');
+  assert.ok(parsedCreate);
+  assert.equal(parsedCreate.name, 'Create user');
+  assert.equal(parsedCreate.method, 'POST');
+  assert.equal(parsedCreate.collection, 'General');
   assert.equal(parsedApi.activeRequestId, 'api-create');
 });
 
@@ -261,6 +264,49 @@ test('API requests without bodies keep the old Markdown shape', () => {
   assert.equal(api.requests[0].body, '');
 });
 
+test('API collections normalize, persist and round-trip in raw Markdown', () => {
+  const D = loadModel();
+  assert.equal(D.DEFAULT_API_COLLECTION, 'General');
+  assert.deepEqual(D.normalizeApiCollections([], [{ collection: '   ' }]), ['General']);
+  assert.deepEqual(D.normalizeApiCollections(['Masters', 'masters', 'User   Management']), [
+    'Masters',
+    'User Management',
+  ]);
+
+  const tab = sampleTab(D);
+  const api = tab.sections.find((entry) => entry.kind === 'api');
+  assert.deepEqual(api.collections, ['General', 'User Management', 'Masters']);
+  api.collections.push('Reports');
+  api.requests.find((request) => request.id === 'api-users').collection = 'Reports';
+
+  const raw = D.sectionsToMarkdown(tab);
+  assert.match(raw, /"collections":\["General","User Management","Masters","Reports"\]/);
+
+  const parsed = D.parseRawNote(tab.title, raw);
+  const parsedApi = parsed.find((entry) => entry.kind === 'api');
+  assert.deepEqual(parsedApi.collections, ['General', 'User Management', 'Masters', 'Reports']);
+  assert.equal(parsedApi.requests.find((request) => request.id === 'api-users').collection, 'Reports');
+  assert.equal(parsedApi.requests.find((request) => request.id === 'api-masters').collection, 'Masters');
+  assert.equal(parsedApi.requests.find((request) => request.id === 'api-health').collection, 'General');
+});
+
+test('workspace normalization derives API collections from requests', () => {
+  const D = loadModel();
+  const workspace = D.createDefaultWorkspace();
+  const api = workspace.tabs[0].sections.find((entry) => entry.kind === 'api');
+  delete api.collections;
+  api.requests[0].collection = '  user   management ';
+  api.requests[1].collection = 'Masters';
+  api.requests[2].collection = 'User Management';
+
+  const normalized = D.normalizeWorkspace(workspace);
+  const normalizedApi = normalized.tabs[0].sections.find((entry) => entry.kind === 'api');
+  assert.deepEqual(normalizedApi.collections, ['user management', 'Masters']);
+  assert.equal(normalizedApi.requests[0].collection, 'user management');
+  assert.equal(normalizedApi.requests[1].collection, 'Masters');
+  assert.equal(normalizedApi.requests[2].collection, 'user management');
+});
+
 test('release records round-trip through fenced release blocks', () => {
   const D = loadModel();
   const tab = sampleTab(D);
@@ -362,7 +408,7 @@ test('release counts and section metadata normalize', () => {
   const tab = workspace.tabs[0];
   const counts = D.countTokens(tab.sections);
   assert.equal(counts.release, 3);
-  assert.equal(counts.all, 24);
+  assert.equal(counts.all, 26);
   assert.equal(D.metaForKind('release', 1), '1 release');
   assert.equal(D.metaForKind('release', 3), '3 releases');
 
@@ -504,6 +550,51 @@ test('cURL paste ignores non-curl text and handles basic auth', () => {
   const auth = parsed.headers.find((header) => header.key === 'Authorization');
   assert.ok(auth);
   assert.ok(auth.value.startsWith('Basic '));
+});
+
+test('cURL paste strips Chrome browser boilerplate headers', () => {
+  const D = loadModel();
+  const chromeCurl = `curl 'https://api.example.com/api/users' \\
+  -H 'accept: application/json' \\
+  -H 'accept-encoding: gzip, deflate, br, zstd' \\
+  -H 'accept-language: en-US,en;q=0.9' \\
+  -H 'authorization: Bearer abc.def' \\
+  -H 'content-type: application/json' \\
+  -H 'cookie: session=xyz' \\
+  -H 'origin: https://app.example.com' \\
+  -H 'priority: u=1, i' \\
+  -H 'referer: https://app.example.com/users' \\
+  -H 'sec-ch-ua: "Chromium";v="131", "Not_A Brand";v="24"' \\
+  -H 'sec-ch-ua-mobile: ?0' \\
+  -H 'sec-ch-ua-platform: "Windows"' \\
+  -H 'sec-fetch-dest: empty' \\
+  -H 'sec-fetch-mode: cors' \\
+  -H 'sec-fetch-site: same-origin' \\
+  -H 'user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' \\
+  -H 'x-tenant: acme' \\
+  --compressed`;
+
+  const parsed = D.parseCurlCommand(chromeCurl);
+  assert.ok(parsed);
+  assert.equal(parsed.method, 'GET');
+  assert.equal(parsed.url, 'https://api.example.com/api/users');
+  assert.deepEqual(
+    parsed.headers.map((header) => header.key.toLowerCase()),
+    ['accept', 'authorization', 'content-type', 'cookie', 'x-tenant']
+  );
+  assert.equal(parsed.headers.find((header) => header.key === 'authorization').value, 'Bearer abc.def');
+  assert.equal(parsed.removedHeaderCount, 12);
+
+  const windowsCurl = [
+    "curl.exe 'https://api.example.com/api/masters' ^",
+    "  -H 'sec-ch-ua: \"Chromium\";v=\"131\"' ^",
+    "  -H 'priority: u=0, i' ^",
+    "  -H 'authorization: Bearer token'",
+  ].join('\n');
+  const parsedWindows = D.parseCurlCommand(windowsCurl);
+  assert.ok(parsedWindows);
+  assert.deepEqual(parsedWindows.headers, [{ key: 'authorization', value: 'Bearer token' }]);
+  assert.equal(parsedWindows.removedHeaderCount, 2);
 });
 
 test('markdown preview renders headings, inline formatting, lists and quotes', () => {

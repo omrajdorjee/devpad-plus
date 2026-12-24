@@ -392,6 +392,27 @@
         { key: 'codeText', label: 'Code block text' },
       ],
     },
+    {
+      id: 'syntax',
+      label: 'Syntax highlighting',
+      tokens: [
+        { key: 'syntaxKeyword', label: 'Syntax: keywords' },
+        { key: 'syntaxString', label: 'Syntax: strings' },
+        { key: 'syntaxNumber', label: 'Syntax: numbers' },
+        { key: 'syntaxComment', label: 'Syntax: comments' },
+        { key: 'syntaxType', label: 'Syntax: types & classes' },
+        { key: 'syntaxProperty', label: 'Syntax: properties & keys' },
+        { key: 'syntaxOperator', label: 'Syntax: operators' },
+        { key: 'syntaxFunction', label: 'Syntax: functions & built-ins' },
+        { key: 'syntaxVariable', label: 'Syntax: variables' },
+        { key: 'syntaxConstant', label: 'Syntax: constants' },
+        { key: 'syntaxTag', label: 'Syntax: HTML tags' },
+        { key: 'syntaxRegexp', label: 'Syntax: regex literals' },
+        { key: 'syntaxMeta', label: 'Syntax: directives & headings' },
+        { key: 'syntaxDiffAdd', label: 'Syntax: diff additions' },
+        { key: 'syntaxDiffRemove', label: 'Syntax: diff removals' },
+      ],
+    },
   ];
 
   const UI_TOKEN_KEYS = UI_TOKEN_GROUPS.flatMap((group) => group.tokens.map((token) => token.key));
@@ -455,6 +476,21 @@
       selectionText: colors.onPrimary,
       codeBg: colors.surfaceContainerLow,
       codeText: colors.onSurface,
+      syntaxKeyword: colors.primary,
+      syntaxString: colors.secondary,
+      syntaxNumber: colors.tertiary,
+      syntaxComment: colors.onSurfaceVariant,
+      syntaxType: colors.tertiary,
+      syntaxProperty: colors.primary,
+      syntaxOperator: colors.onSurfaceVariant,
+      syntaxFunction: colors.success,
+      syntaxVariable: colors.onSurface,
+      syntaxConstant: colors.warning,
+      syntaxTag: colors.error,
+      syntaxRegexp: colors.success,
+      syntaxMeta: colors.secondary,
+      syntaxDiffAdd: colors.success,
+      syntaxDiffRemove: colors.error,
     };
   }
 

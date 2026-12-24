@@ -169,9 +169,12 @@ scroll, so the titlebar controls can never scroll out of reach.
 Row types: `command`, `check`, `link`, `credential`, `env`, `ssh`, `snippet`, `release`, `note`.
 Sections with `controls` get the env manager, snippet tag filters, API tester UI or the prod
 release tracker. Section behaviour is editable from the header settings dialog: the chosen preset
-updates `kind` and `controls`, and keeps existing rows. API sections keep an array of requests
-(`{ id, name, method, url, headers }`) plus `activeRequestId`; each request has its own response
-runtime in the renderer. Release sections keep an array of release rows
+updates `kind` and `controls`, and keeps existing rows. API sections keep an ordered
+`collections` name list (default `General`) and an array of requests
+(`{ id, name, collection, method, url, headers, body, bodyType }`) plus `activeRequestId`; each
+request has its own response runtime in the renderer. Collection names are trimmed, limited to 60
+characters and deduped case-insensitively, and requests always reference an existing collection.
+Release sections keep an array of release rows
 (`{ id, service, build, env, version, image, date, status, server, region, url, commit, by, notes }`):
 `build` is `docker | ec2 | ssh | k8s | serverless | other | <custom>`, `status` is
 `active | staged | inactive | rolled_back`, and at most one row per service + environment stays
@@ -285,6 +288,14 @@ Every invoke handler starts with `trusted(event)` and rejects untrusted senders.
   back into the metadata by line position, so hiding never discards GUI-only data. Each raw editor
   has a drag grip at its bottom edge to resize it (double-click resets); a section in raw mode fills
   the editor viewport when it is the only section on the note.
+- Raw editors use `highlighter.js` (`DevPad.highlight`) for VS Code-style syntax colouring:
+  Markdown structure plus generic tokenizers for JavaScript/TypeScript, Python, JSON, SQL, Shell,
+  PowerShell, YAML, INI/env, HTML, CSS, Java, C/C++, C#, Go, Rust, PHP, Ruby and Diff. Fenced
+  Markdown blocks delegate to their declared language. The raw toolbar **Language** dropdown
+  (`settings.rawEditorLanguage`: `auto` or a forced language) and **Syntax** toggle
+  (`settings.rawHighlighting`) persist; snippet/command sections fall back to their stored
+  language tag in auto mode. Token colours come from `syntax*` theme tokens (see
+  `docs/THEMES.md`) mapped to `.tok-*` classes in `styles/input.css`; raw HTML is always escaped.
 - Raw editors implement VS Code-style editing commands: line cut/copy, move/copy line up/down,
   delete line, insert line above/below (keeping indentation), indent/outdent, toggle/add/remove
   line comment (`Ctrl+K` chord), jump to matching bracket, scroll line/page, word-wrap toggle
@@ -316,8 +327,19 @@ Every invoke handler starts with `trusted(event)` and rejects untrusted senders.
   `RELEASE_DEFAULTS` (`build: docker`, `env: PROD`, `status: active`) instead of stale metadata.
 - Pasting a `curl …` command into the API URL box is intercepted by `onPaste` and parsed with
   `D.parseCurlCommand()` (bash/zsh, PowerShell and cmd quoting, `$'…'` ANSI-C strings, `-X`,
-  `-H`, `-d`/`--data*`, `-u` basic auth, `-H 'Cookie'`, `--url`, `-G`). The parsed method, URL,
-  headers, body and body type replace the current request's fields, and a toast confirms the import.
+  `-H`, `-d`/`--data*`, `-u` basic auth, `-H 'Cookie'`, `--url`, `-G`). Browser boilerplate
+  headers emitted by Chrome's "Copy as cURL" (`sec-ch-ua*`, `sec-fetch-*`, `user-agent`,
+  `accept-encoding`, `accept-language`, `priority`, `referer`, `origin`, `connection`,
+  `content-length`, `host`, `upgrade-insecure-requests`, `cache-control`, `pragma`, `dnt`, `te`,
+  `x-client-data` and HTTP/2 pseudo headers) are dropped while `Authorization`, `Content-Type`,
+  `Accept`, `Cookie` and custom headers are kept; `parseCurlCommand` reports
+  `removedHeaderCount`. The parsed method, URL, headers, body and body type replace the current
+  request's fields, and a toast confirms the import and cleanup.
+- API collections are stored per section (`section.collections` + `request.collection`) and
+  canonicalised by `D.normalizeApiCollections` in `normalizeTabList` and `parseRawNote`; raw
+  section metadata carries `collections` and each request's `collection`, so organisation
+  survives raw Markdown editing and workspace reloads. The renderer keeps the active collection
+  filter (`state.ui.apiCollection[sectionId]`) and inline collection form state in memory.
 - Sections carry an accent colour (`section.color`, one of the tag colours) shown in the section
   header and outline entry; it is edited from the section dialog and stored in the section metadata.
 

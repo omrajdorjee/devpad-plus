@@ -177,3 +177,36 @@ test('isUiTokenKey recognises camelCase and kebab-case component tokens only', (
   assert.equal(T.isUiTokenKey('primary'), false);
   assert.equal(T.isUiTokenKey('notAToken'), false);
 });
+
+test('syntax token group derives editor colours from the Material palette', () => {
+  const T = loadThemes();
+  const group = T.UI_TOKEN_GROUPS.find((entry) => entry.id === 'syntax');
+  assert.ok(group);
+  assert.ok(group.tokens.length >= 12);
+  const theme = T.THEMES[0];
+  for (const token of group.tokens) {
+    assert.match(theme.colors[token.key], /^#[0-9A-F]{6}$/, `${token.key} should derive a hex colour`);
+  }
+  assert.equal(theme.colors.syntaxKeyword, theme.colors.primary);
+  assert.equal(theme.colors.syntaxString, theme.colors.secondary);
+  assert.equal(theme.colors.syntaxNumber, theme.colors.tertiary);
+  assert.equal(theme.colors.syntaxComment, theme.colors.onSurfaceVariant);
+  assert.equal(theme.colors.syntaxFunction, theme.colors.success);
+  assert.equal(theme.colors.syntaxConstant, theme.colors.warning);
+  assert.equal(theme.colors.syntaxTag, theme.colors.error);
+  assert.equal(theme.colors.syntaxDiffAdd, theme.colors.success);
+  assert.equal(theme.colors.syntaxDiffRemove, theme.colors.error);
+
+  const custom = T.buildTheme({
+    ...CANDY_CANE,
+    colors: {
+      ...CANDY_CANE.colors,
+      syntaxKeyword: '#FF00AA',
+      'syntax-string': '#00FFAA',
+    },
+  });
+  assert.equal(custom.colors.syntaxKeyword, '#FF00AA');
+  assert.equal(custom.colors.syntaxString, '#00FFAA');
+  assert.equal(T.isUiTokenKey('syntaxKeyword'), true);
+  assert.equal(T.isUiTokenKey('syntax-diff-add'), true);
+});

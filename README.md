@@ -21,7 +21,7 @@ save folder and auto-updates.
 It started as a high-fidelity port of the DevPad++ HTML design and now ships with a fully generic
 example workspace (`example.md`) that you can replace with your own notes.
 
-[![Download for Windows](https://img.shields.io/badge/Download_v1.4.0-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.4.0/devpad-plus-setup-1.4.0.exe)
+[![Download for Windows](https://img.shields.io/badge/Download_v1.5.0-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.5.0/devpad-plus-setup-1.5.0.exe)
 [![All releases](https://img.shields.io/badge/All_releases-GitHub-444444?style=for-the-badge&logo=github&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases)
 
 ![DevPad++ workspace in the Amber Sand theme](docs/screenshot.png)
@@ -51,7 +51,7 @@ of detail. Every section renders its own controls while the project stays in a s
 | What the project needs | Section type | What the section gives you |
 | --- | --- | --- |
 | Accounts & logins | **Credentials** | Emails, masked passwords with reveal, role/status badges (ADMIN, Verified, …), one-click copy |
-| API endpoints | **API tester** | Several requests per section, method + URL, headers, JSON/Text/Form body, send & inspect responses, paste cURL to import, copy cURL/JSON |
+| API endpoints | **API tester** | Several requests per section, grouped into collections (e.g. User Management, Masters), method + URL, headers, JSON/Text/Form body, send & inspect responses, paste cURL to import (Chrome browser noise headers removed), copy cURL/JSON |
 | Production releases | **Prod releases** | Service (FE/BE/MAIL/…), build type (Docker, manual EC2/SSH, Kubernetes, Serverless), image tag, app version, date selector, active status, server/region/URL/commit, filters, **Set active** / **Rollback**, copy buttons everywhere |
 | Environment variables | **Environment & SSH** | `KEY=value` rows scoped STAGING/PROD with reveal, copy and `.env` export — or link the project's real `.env` file |
 | Runbooks & shell commands | **Commands** | Optional label, shell/tool tag (`bash`, `powershell`, `npm`, …) and multi-line commands |
@@ -90,9 +90,9 @@ Everything is just sections in the one note:
    - The portable build runs directly from the `.exe` with no installation.
 4. Uninstall the installer build from **Windows Settings → Apps** whenever you want.
 
-Direct installer for the current **v1.4.0** release:
+Direct installer for the current **v1.5.0** release:
 
-<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.4.0/devpad-plus-setup-1.4.0.exe>
+<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.5.0/devpad-plus-setup-1.5.0.exe>
 
 Direct asset URLs always include the tag:
 `releases/download/v<version>/devpad-plus-setup-<version>.exe`.
@@ -154,9 +154,11 @@ verification and signing details.
 - **Configurable sections and tags** — turn any section into notes, commands, links, credentials,
   env & SSH, snippets, an API tester or prod releases. Give each section its own accent colour,
   icon, heading size and colour + icon tags.
-- **Multi-request API tester** — keep several requests per section, switch between them, set
-  JSON/Text/Form request bodies, paste cURL into the URL box to import method/URL/headers/body,
-  send requests, inspect status/latency/size/JSON and copy cURL.
+- **Multi-request API tester with collections** — organise requests into collections (e.g. User
+  Management, Masters) with collection tabs, grouped request chips and per-request collection
+  assignment; create, rename or delete collections, set JSON/Text/Form request bodies, paste cURL
+  into the URL box to import method/URL/headers/body (Chrome "Copy as cURL" browser headers are
+  stripped automatically), send requests, inspect status/latency/size/JSON and copy cURL.
 - **Prod releases tracker** — record production deployments per service: build type (Docker,
   manual EC2/SSH, Kubernetes, Serverless), image tag, app version, date picker, active status,
   server/region/URL/commit, deployed-by and notes. Filter by service or status, **Set active** or
@@ -224,7 +226,9 @@ verification and signing details.
   tag-icon pickers render the actual icons in the dropdown, with a live tag preview.
 - **Themes** — 11 built-in palettes (Slate Mint is the default; the screenshots use Amber Sand)
   with light/dark modes, a custom palette builder, per-component colour overrides and JSON
-  import/export. Beside the Material palette you can recolour the header, tab bar and tabs, sidebar,
+  import/export. The footer shows the current theme name; click it to open the theme picker dialog
+  and switch between built-in and custom themes instantly. Beside the Material palette you can
+  recolour the header, tab bar and tabs, sidebar,
   menu items, section and section-title backgrounds, row hover, copy buttons (including the
   Copied state), icons, inputs, scrollbars, text selection, code blocks and border separators,
   either from the theme dialog or from theme JSON. All colours are CSS variables, so switching a
@@ -240,7 +244,7 @@ verification and signing details.
 | Commands / SSH | Add an optional label and shell/tool tag (`bash`, `powershell`, `npm`, `docker`, `git`, …), keep multi-line commands with per-line numbers, copy, delete with confirm |
 | Environment variables | In-note env rows: add, filter STAGING/PROD, reveal, copy, export `.env`, delete |
 | Code snippets | Tag filters, language badge, syntax highlighting, copy, delete |
-| API tester | Add multiple API requests per section, switch request chips, edit headers and a JSON/Text/Form request body (GET/HEAD requests have no body), paste a cURL command into the URL box to import method/URL/headers/body, send requests, inspect each request's status/latency/size/JSON, copy cURL/JSON |
+| API tester | Organise requests into collections (create, rename, delete, filter via collection tabs; requests are grouped under collection headings in **All**), name requests, assign a collection per request, switch request chips, edit headers and a JSON/Text/Form request body (GET/HEAD requests have no body), paste a cURL command into the URL box to import method/URL/headers/body with Chrome browser noise headers removed, send requests, inspect each request's status/latency/size/JSON, copy cURL/JSON |
 | Prod releases | Service, build type, environment, version, image tag, release date, active/staged/inactive/rolled-back status, server, region, URL, commit, deployed-by and notes; filter by service/status, Set active, Rollback to the previous release, copy version/image/pull command/server/URL/commit/notes or the active releases summary |
 | Notes / checklist | Check off QA items, copy text, delete |
 
@@ -404,6 +408,16 @@ In both editors:
   painted in muted italic gray and always sit on their own line. The **Metadata** toggle hides
   them; edits made while hidden are merged back into the metadata by line position, so hiding
   never discards tags, icons, colours or API requests. The preference is remembered.
+- **Language syntax highlighting** — the raw editor paints VS Code-style colours for the note
+  content (keywords, strings, numbers, comments, types, properties, operators, functions,
+  variables, constants, HTML tags, regexes, headings/directives and diff additions/removals).
+  Languages include Markdown, JavaScript, TypeScript, Python, JSON, SQL, Shell, PowerShell, YAML,
+  INI/env, HTML, CSS, Java, C, C++, C#, Go, Rust, PHP, Ruby and Diff. The **Language** dropdown
+  defaults to **Auto-detect** (Markdown structure wins for notes; snippet/command sections use
+  their stored language tag), and **Syntax** toggles highlighting on/off. Both preferences are
+  remembered. Fenced code blocks inside Markdown are highlighted in their own language, and the
+  same palette colours snippet cards and Markdown preview code blocks. Syntax colours follow the
+  active theme and can be recoloured per theme under **Syntax highlighting** in the theme dialog.
 - **Resizable panes** — drag the grip along the bottom edge to change the editor height (minimum
   112 px); double-click the grip to reset it. A single-section raw view fills the editor area.
 - **Apply / Rebuild** — **Apply** rebuilds only the section it belongs to; **Rebuild smart view**
@@ -439,9 +453,22 @@ for SQL, and no comment prefix for JSON/text snippets.
 
 ### API tester
 
-- **Multiple requests per section** — use **+ Add API** to add a request and the request chips to
-  switch; the ✕ on a chip removes it (at least one is kept). Each request keeps its own method,
-  URL, headers, body and last response.
+- **Collections** — group requests inside an API section into collections such as **User
+  Management**, **Masters** or **Payments**, like folders in Postman. The collection bar on the
+  section shows **All** plus each collection with its request count:
+  - **+ Collection** creates a new collection; **Create / Rename / Delete** controls are shown on
+    the active collection chip. Deleting a collection moves its requests to the first remaining
+    collection (at least one collection is always kept).
+  - **All** shows every request grouped under its collection heading; selecting a collection
+    filters the request chips to that collection and switches the editor to its first request.
+  - **+ Add API** adds the new request to the selected collection. Inside the request editor,
+    **Name** lets you name the request and the **Collection** dropdown moves it to another
+    collection (choose **+ New collection…** to create one inline).
+  - Collection names and assignments survive raw Markdown round-trips through the hidden section
+    metadata (`collections` + each request's `collection` field).
+- **Multiple requests per section** — request chips switch between requests; the ✕ on a chip
+  removes it (at least one is kept). Each request keeps its own collection, name, method, URL,
+  headers, body and last response.
 - **Request fields** — choose the method, URL and headers, then add a body for POST, PUT, PATCH
   or DELETE. **Body** supports **JSON**, **Text** and **Form** modes with a live JSON validity
   hint; a matching `Content-Type` is inferred when you have not set one. GET and HEAD requests
@@ -453,6 +480,14 @@ for SQL, and no comment prefix for JSON/text snippets.
   `--data-urlencode`, `-u` (Basic auth), `-b` Cookie, `-A` User-Agent, `-e` Referer, `--url`,
   `-I`, `-G`, and ignores common flags such as `--compressed` or `-L`. Pasting ordinary text is
   untouched.
+- **Chrome "Copy as cURL" cleanup** — when cURL comes from Chrome DevTools' network panel,
+  browser plumbing headers are removed automatically so the imported request stays clean:
+  `sec-ch-ua*`, `sec-fetch-*`, `sec-purpose`, other `sec-*` and HTTP/2 pseudo headers,
+  `user-agent`, `accept-encoding`, `accept-language`, `priority`, `referer`, `origin`,
+  `connection`, `content-length`, `host`, `upgrade-insecure-requests`, `cache-control`, `pragma`,
+  `dnt`, `te` and `x-client-data`. Meaningful headers such as `Authorization`, `Content-Type`,
+  `Accept`, `Cookie` and custom `X-*` headers are kept. The import toast reports how many browser
+  headers were removed.
 - **Send** — requests execute in the Electron main process (no browser CORS restriction); the
   response panel shows status, latency, size and pretty-printed JSON. **Copy JSON** copies the
   response body; **Copy cURL** builds a ready-to-run command from the active request (including
@@ -516,9 +551,10 @@ Keep a running history of what is deployed to production — one row per release
 
 ### Settings (`Ctrl+,`)
 
-- **Appearance** — pick a built-in light/dark palette, create a custom theme from four colours,
-  fine-tune any component colour (header, tabs, sidebar, menus, sections, copy buttons, icons,
-  inputs, borders, …), or import/export theme JSON. Changes apply instantly. See
+- **Appearance** — the footer shows the active theme name; click it for the quick theme picker
+  dialog. In Settings you can pick a built-in light/dark palette, create a custom theme from four
+  colours, fine-tune any component colour (header, tabs, sidebar, menus, sections, copy buttons,
+  icons, inputs, borders, …), or import/export theme JSON. Changes apply instantly. See
   [docs/THEMES.md](docs/THEMES.md).
 - **Local AI formatting** — optional Ollama URL/model, connection test and enable toggle. See
   [Auto-format and local Ollama](#auto-format-and-local-ollama).
@@ -636,7 +672,7 @@ are tied to the release tag:
 - Portable: `https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-portable-<version>.exe`
 
 For example:
-`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.4.0/devpad-plus-setup-1.4.0.exe`
+`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.5.0/devpad-plus-setup-1.5.0.exe`
 
 Local builds keep the friendlier `DevPad++-Setup-<version>.exe` and
 `DevPad++-Portable-<version>.exe` names. If you publish by hand, upload the installer under the
