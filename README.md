@@ -90,6 +90,16 @@ Everything is just sections in the one note:
    - The portable build runs directly from the `.exe` with no installation.
 4. Uninstall the installer build from **Windows Settings → Apps** whenever you want.
 
+**Ubuntu / Debian (Linux x64):**
+
+1. Download **`devpad-plus_<version>_amd64.deb`** and install with
+   `sudo apt install ./devpad-plus_<version>_amd64.deb`, or grab
+   **`devpad-plus-<version>-x86_64.AppImage`** for a portable single file:
+   `chmod +x devpad-plus-<version>-x86_64.AppImage` then run it.
+2. Launch **DevPad++** from your applications menu (`.deb`) or run the AppImage directly. The
+   `.deb` build does not auto-update — reinstall the latest `.deb` to update; data lives at
+   `~/.config/DevPad++/workspace.json`.
+
 Direct installer for the current **v1.6.0** release:
 
 <https://github.com/omrajdorjee/devpad-plus/releases/download/v1.6.0/devpad-plus-setup-1.6.0.exe>
@@ -634,15 +644,23 @@ npm run dist            # release\DevPad++-Setup-<version>.exe (~117 MB)
 npm run dist:portable   # release\DevPad++-Portable-<version>.exe (~106 MB)
 npm run dist:all        # both
 npm run dist:dir        # release\win-unpacked\DevPad++.exe (no installer)
+npm run dist:deb        # Linux .deb + AppImage (must run on Linux or in Docker; see below)
 ```
+
+Linux builds produce `release/devpad-plus_<version>_amd64.deb` and
+`release/devpad-plus-<version>-x86_64.AppImage`. They cannot be cross-built reliably from Windows,
+so build them on Linux or in the `electronuserland/builder` Docker image (see
+[docs/DISTRIBUTION.md](docs/DISTRIBUTION.md)); the release workflow builds them on an Ubuntu
+runner. macOS targets are not configured yet.
 
 The `build` block in [package.json](package.json) controls the app id, icon, NSIS options and
 publish provider. Builds are **unsigned** by default, so Windows SmartScreen warns on first run.
 To sign, provide a certificate through `CSC_LINK` + `CSC_KEY_PASSWORD` (or `win.certificateFile`
 and `win.certificatePassword` in the build config).
 
-macOS and Linux targets are not configured yet; add `mac`/`linux` targets and platform icons to
-the `build` block to produce `.dmg`/`.AppImage`/`.deb` artifacts.
+Linux (Ubuntu/Debian x64) targets are configured: the `linux`/`deb`/`appImage` blocks in
+[package.json](package.json) produce a `.deb` (with modern-Ubuntu-compatible dependencies) and a
+portable AppImage. macOS targets are not configured yet.
 
 ### CI and releases
 

@@ -43,13 +43,21 @@ function isPortableBuild() {
 const PORTABLE_UPDATE_MESSAGE =
   'The portable build does not auto-update. Install the latest installer to update.';
 
+// electron-updater cannot install updates over a .deb package on Linux.
+const LINUX_DEB_UPDATE_MESSAGE =
+  'The .deb build does not auto-update. Install the latest .deb from the releases page to update.';
+
 let lastUpdateStatus = {
   state: 'idle',
   message: isPortableBuild()
     ? PORTABLE_UPDATE_MESSAGE
-    : app.isPackaged
+    : process.platform === 'linux' && process.env.APPIMAGE
       ? 'Updates are checked against the feed configured for this build.'
-      : 'Update checks are available in the installed desktop app.',
+      : process.platform === 'linux' && app.isPackaged
+        ? LINUX_DEB_UPDATE_MESSAGE
+        : app.isPackaged
+          ? 'Updates are checked against the feed configured for this build.'
+          : 'Update checks are available in the installed desktop app.',
 };
 
 app.setAppUserModelId('com.devpadplus.app');
@@ -677,6 +685,10 @@ function registerIpc() {
       sendUpdateStatus({ state: 'portable', message: PORTABLE_UPDATE_MESSAGE });
       return { state: 'portable', message: PORTABLE_UPDATE_MESSAGE };
     }
+    if (process.platform === 'linux' && !process.env.APPIMAGE) {
+      sendUpdateStatus({ state: 'error', message: LINUX_DEB_UPDATE_MESSAGE });
+      return { state: 'error', message: LINUX_DEB_UPDATE_MESSAGE };
+    }
     if (!app.isPackaged) return { state: 'dev', message: 'Updates are available in the installed app.' };
     configureUpdater();
     try {
@@ -694,6 +706,10 @@ function registerIpc() {
     if (isPortableBuild()) {
       sendUpdateStatus({ state: 'portable', message: PORTABLE_UPDATE_MESSAGE });
       return { state: 'portable', message: PORTABLE_UPDATE_MESSAGE };
+    }
+    if (process.platform === 'linux' && !process.env.APPIMAGE) {
+      sendUpdateStatus({ state: 'error', message: LINUX_DEB_UPDATE_MESSAGE });
+      return { state: 'error', message: LINUX_DEB_UPDATE_MESSAGE };
     }
     if (!app.isPackaged) return { state: 'dev', message: 'Updates are available in the installed app.' };
     configureUpdater();
@@ -750,7 +766,9 @@ if (!gotLock) {
     createWindow();
 
     // Only poll automatically when a real feed is configured; manual checks always work.
-    if (app.isPackaged && !isPortableBuild() && updaterConfigured()) {
+    // Linux .deb builds cannot self-update (electron-updater limitation).
+    const linuxDeb = process.platform === 'linux' && !process.env.APPIMAGE && app.isPackaged;
+    if (app.isPackaged && !isPortableBuild() && !linuxDeb && updaterConfigured()) {
       setTimeout(() => {
         autoUpdater.checkForUpdates().catch(() => {
           /* surfaced through the update:error event */

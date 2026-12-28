@@ -1,9 +1,12 @@
 # Distribution and installation
 
-End users should **not** clone the repository. They download the published Windows build from
-GitHub Releases and run it. Node.js, npm, Git and build tools are only required for development.
+End users should **not** clone the repository. They download the published Windows or Ubuntu/Linux
+build from GitHub Releases and run it. Node.js, npm, Git and build tools are only required for
+development.
 
 ## For users
+
+### Windows
 
 1. Open the [latest release](https://github.com/omrajdorjee/devpad-plus/releases/latest).
 2. Download one of:
@@ -12,11 +15,29 @@ GitHub Releases and run it. Node.js, npm, Git and build tools are only required 
    - **`devpad-plus-portable-<version>.exe`** — portable executable, no installation.
 3. Run the `.exe`.
 
+### Ubuntu (Linux x64)
+
+1. Open the [latest release](https://github.com/omrajdorjee/devpad-plus/releases/latest).
+2. Download one of:
+   - **`devpad-plus_<version>_amd64.deb`** — Debian/Ubuntu package (recommended). Install with
+     `sudo apt install ./devpad-plus_<version>_amd64.deb` — dependencies resolve automatically.
+   - **`devpad-plus-<version>-x86_64.AppImage`** — portable single file, no installation:
+     `chmod +x devpad-plus-<version>-x86_64.AppImage && ./devpad-plus-<version>-x86_64.AppImage`.
+3. Launch **DevPad++** from your applications menu (`.deb`) or run the AppImage directly.
+
+Notes:
+
+- The `.deb` build does not auto-update (electron-updater limitation) — reinstall the latest
+  `.deb` to update. AppImage builds can check for updates when a feed is configured.
+- Ubuntu data lives at `~/.config/DevPad++/workspace.json`.
+
 Direct downloads use the release tag and the exact asset name:
 
 ```text
 https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-setup-<version>.exe
 https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-portable-<version>.exe
+https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus_<version>_amd64.deb
+https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-<version>-x86_64.AppImage
 ```
 
 For example, the v1.4.0 installer is:
@@ -42,7 +63,9 @@ The Release workflow (`.github/workflows/release.yml`) publishes these assets:
 | `devpad-plus-setup-<version>.exe.blockmap` | Differential update block map |
 | `latest.yml` | Update feed metadata (`version`, sha512, size, path) |
 | `devpad-plus-portable-<version>.exe` | Versioned portable build |
-| `SHA256SUMS.txt` | SHA-256 checksums for installer/portable assets |
+| `devpad-plus_<version>_amd64.deb` | Ubuntu/Debian package (x64); install via `sudo apt install ./<file>.deb` |
+| `devpad-plus-<version>-x86_64.AppImage` | Portable Linux build (x64), no installation |
+| `SHA256SUMS.txt` | SHA-256 checksums for installer/portable/Linux assets |
 
 Direct download URLs include the tag: `releases/download/v<version>/<asset-name>`. The
 update-safe versioned name is intentional. `latest.yml` must reference the exact uploaded
@@ -59,9 +82,13 @@ artifact name `DevPad++-Setup-<version>.exe`.
    ```
 
 2. The **Release** workflow runs on `v*` tags. It verifies that the tag matches
-   `package.json`, builds the NSIS installer and portable executable with `--publish never`,
-   prepares `latest.yml` + checksums, then creates one GitHub Release with
-   `gh release create --generate-notes --latest`.
+   `package.json`, builds the NSIS installer and portable executable on Windows and the `.deb` /
+   AppImage on Ubuntu with `--publish never`, prepares `latest.yml` + checksums, then creates one
+   GitHub Release with `gh release create --generate-notes --latest`.
+
+   Linux targets cannot be cross-built from Windows reliably (AppImage sandbox/`.deb` tooling),
+   so the workflow builds Windows and Linux in parallel jobs and a final `publish` job attaches
+   every artifact to the single release.
 
 3. The new release becomes the target of `releases/latest`. Direct asset URLs remain tied to
    their tag, for example
@@ -113,6 +140,21 @@ gh release create "v$version" `
 
 Verify `latest.yml` points at `devpad-plus-setup-<version>.exe` before publishing. Mismatched
 names break update checks.
+
+### Manual Linux build
+
+Linux artifacts must be built on Linux (AppImage tooling and `.deb` packaging do not run reliably
+on Windows). With Docker:
+
+```powershell
+docker run --rm -v "${PWD}:/project" -v devpad-node-modules:/project/node_modules -w /project `
+  electronuserland/builder:wine-chrome bash -lc "npm ci --no-audit --no-fund && npm run dist:deb"
+```
+
+This produces `release/devpad-plus_<version>_amd64.deb` and
+`release/devpad-plus-<version>-x86_64.AppImage`. Attach them to the release with
+`gh release upload v<version> <files> --clobber`, then regenerate `SHA256SUMS.txt` to include the
+Linux assets.
 
 ## Code signing
 

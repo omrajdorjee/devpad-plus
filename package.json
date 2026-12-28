@@ -7,7 +7,9 @@
   "license": "MIT",
   "private": true,
   "author": {
-    "name": "DevPad++ contributors"
+    "name": "DevPad++ contributors",
+    "email": "omrajdorjee@users.noreply.github.com",
+    "url": "https://github.com/omrajdorjee"
   },
   "homepage": "https://github.com/omrajdorjee/devpad-plus#readme",
   "repository": {
@@ -41,6 +43,7 @@
     "dist": "npm run build:css && electron-builder --win nsis --publish never",
     "dist:portable": "npm run build:css && electron-builder --win portable --publish never",
     "dist:all": "npm run build:css && electron-builder --win nsis portable --publish never",
+    "dist:deb": "npm run build:css && electron-builder --linux deb AppImage --publish never",
     "dist:dir": "npm run build:css && electron-builder --win --dir --publish never",
     "release": "npm run build:css && electron-builder --win nsis --publish never"
   },
@@ -83,6 +86,47 @@
     },
     "portable": {
       "artifactName": "DevPad++-Portable-${version}.${ext}"
+    },
+    "linux": {
+      "icon": "build/icon-512.png",
+      "category": "Office",
+      "vendor": "DevPad++ contributors",
+      "maintainer": "DevPad++ contributors <omrajdorjee@users.noreply.github.com>",
+      "executableName": "devpad-plus",
+      "syncDesktopName": true,
+      "desktop": {
+        "entry": {
+          "Name": "DevPad++",
+          "Comment": "Smart notes workspace for developer projects",
+          "Categories": "Office;Utility;"
+        }
+      },
+      "target": [
+        {
+          "target": "deb",
+          "arch": ["x64"]
+        },
+        {
+          "target": "AppImage",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "deb": {
+      "artifactName": "devpad-plus_${version}_amd64.deb",
+      "maintainer": "DevPad++ contributors <omrajdorjee@users.noreply.github.com>",
+      "depends": [
+        "libgtk-3-0 | libgtk-3-0t64",
+        "libnotify4 | libnotify4t64",
+        "libnss3",
+        "libxss1",
+        "libasound2 | libasound2t64",
+        "libxtst6",
+        "xdg-utils"
+      ]
+    },
+    "appImage": {
+      "artifactName": "devpad-plus-${version}-x86_64.AppImage"
     },
     "publish": [
       {

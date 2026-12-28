@@ -46,63 +46,116 @@ jobs:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
 
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            release/DevPad++-Setup-*.exe
+            release/DevPad++-Setup-*.exe.blockmap
+            release/DevPad++-Portable-*.exe
+            release/latest.yml
+          if-no-files-found: error
+          retention-days: 1
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build CSS
+        run: npm run build:css
+
+      - name: Build Linux deb and AppImage
+        run: npx electron-builder --linux deb AppImage --publish never
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: |
+            release/devpad-plus_*.deb
+            release/devpad-plus-*-x86_64.AppImage
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [release, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release
+
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-release
+          path: release
+
       - name: Create GitHub release
-        shell: pwsh
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $releaseDir = Join-Path (Get-Location) 'release'
-          $setup = Join-Path $releaseDir "DevPad++-Setup-$version.exe"
-          $portable = Join-Path $releaseDir "DevPad++-Portable-$version.exe"
-          $blockmap = "$setup.blockmap"
-          $latestPath = Join-Path $releaseDir 'latest.yml'
-          foreach ($file in @($setup, $blockmap, $portable, $latestPath)) {
-            if (-not (Test-Path $file)) { throw "Missing build artifact: $file" }
-          }
+          version="${{ github.ref_name }}"
+          version="${version#v}"
+          release_dir="$PWD/release"
+          setup="$release_dir/DevPad++-Setup-$version.exe"
+          portable="$release_dir/DevPad++-Portable-$version.exe"
+          blockmap="$setup.blockmap"
+          latest="$release_dir/latest.yml"
+          deb="$release_dir/devpad-plus_${version}_amd64.deb"
+          appimage="$release_dir/devpad-plus-${version}-x86_64.AppImage"
+          for file in "$setup" "$blockmap" "$portable" "$latest" "$deb" "$appimage"; do
+            if [ ! -f "$file" ]; then echo "Missing build artifact: $file" >&2; exit 1; fi
+          done
 
-          # Keep the updater on versioned names; direct download URLs use the
-          # same tag + asset names.
-          $safeSetup = Join-Path $releaseDir "devpad-plus-setup-$version.exe"
-          $safeBlockmap = "$safeSetup.blockmap"
-          $safePortable = Join-Path $releaseDir "devpad-plus-portable-$version.exe"
-          Copy-Item $setup $safeSetup -Force
-          Copy-Item $blockmap $safeBlockmap -Force
-          Copy-Item $portable $safePortable -Force
+          # Keep the updater on versioned names; direct download URLs use the same names.
+          safe_setup="$release_dir/devpad-plus-setup-$version.exe"
+          safe_blockmap="$safe_setup.blockmap"
+          safe_portable="$release_dir/devpad-plus-portable-$version.exe"
+          cp "$setup" "$safe_setup"
+          cp "$blockmap" "$safe_blockmap"
+          cp "$portable" "$safe_portable"
 
-          # electron-builder uses its configured artifactName in latest.yml;
-          # rewrite it only if it does not already point at the uploaded name.
-          $setupName = Split-Path $setup -Leaf
-          $safeSetupName = Split-Path $safeSetup -Leaf
-          $yml = [IO.File]::ReadAllText($latestPath)
-          if ($yml -notmatch [regex]::Escape($safeSetupName)) {
-            $yml = $yml.Replace($setupName, $safeSetupName)
-            $encodedSetupName = [uri]::EscapeDataString($setupName)
-            $yml = $yml.Replace($encodedSetupName, $safeSetupName)
-            [IO.File]::WriteAllText($latestPath, $yml, (New-Object System.Text.UTF8Encoding($false)))
-          }
-          if ($yml -notmatch [regex]::Escape($safeSetupName)) {
-            throw "latest.yml does not reference $safeSetupName"
-          }
+          setup_name="$(basename "$setup")"
+          safe_setup_name="$(basename "$safe_setup")"
+          if ! grep -qF "$safe_setup_name" "$latest"; then
+            sed -i "s|$setup_name|$safe_setup_name|g" "$latest"
+          fi
+          grep -qF "$safe_setup_name" "$latest" || { echo "latest.yml does not reference $safe_setup_name" >&2; exit 1; }
 
-          $checksums = foreach ($asset in @($safeSetup, $safePortable)) {
-            $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$hash  $(Split-Path $asset -Leaf)"
-          }
-          $checksumPath = Join-Path $releaseDir 'SHA256SUMS.txt'
-          [IO.File]::WriteAllLines(
-            $checksumPath,
-            $checksums,
-            (New-Object System.Text.UTF8Encoding($false))
-          )
+          checksum_path="$release_dir/SHA256SUMS.txt"
+          (cd "$release_dir" && sha256sum \
+            "devpad-plus-setup-$version.exe" \
+            "devpad-plus-portable-$version.exe" \
+            "devpad-plus_${version}_amd64.deb" \
+            "devpad-plus-${version}-x86_64.AppImage") > "$checksum_path"
 
-          gh release create "v$version" `
-            $safeSetup `
-            $safeBlockmap `
-            $safePortable `
-            $latestPath `
-            $checksumPath `
-            --verify-tag `
-            --title "DevPad++ $version" `
-            --generate-notes `
+          gh release create "v$version" \
+            "$safe_setup" \
+            "$safe_blockmap" \
+            "$safe_portable" \
+            "$deb" \
+            "$appimage" \
+            "$latest" \
+            "$checksum_path" \
+            --verify-tag \
+            --title "DevPad++ $version" \
+            --generate-notes \
             --latest
