@@ -19,8 +19,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/omrajdorjee/devpad-plus/releases/download/v1.7.0/devpad-plus-setup-1.7.0.exe"><img alt="Download for Windows" src="https://img.shields.io/badge/Download_v1.7.0-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white" /></a>
-  <a href="https://github.com/omrajdorjee/devpad-plus/releases/download/v1.7.0/devpad-plus_1.7.0_amd64.deb"><img alt="Download for Ubuntu" src="https://img.shields.io/badge/Download_v1.7.0-Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" /></a>
+  <a href="https://github.com/omrajdorjee/devpad-plus/releases/download/v1.8.0/devpad-plus-setup-1.8.0.exe"><img alt="Download for Windows" src="https://img.shields.io/badge/Download_v1.8.0-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white" /></a>
+  <a href="https://github.com/omrajdorjee/devpad-plus/releases/download/v1.8.0/devpad-plus_1.8.0_amd64.deb"><img alt="Download for Ubuntu" src="https://img.shields.io/badge/Download_v1.8.0-Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" /></a>
   <a href="https://github.com/omrajdorjee/devpad-plus/releases"><img alt="All releases" src="https://img.shields.io/badge/All_releases-GitHub-444444?style=for-the-badge&logo=github&logoColor=white" /></a>
 </p>
 
@@ -109,9 +109,9 @@ Everything is just sections in the one note:
    `.deb` build does not auto-update — reinstall the latest `.deb` to update; data lives at
    `~/.config/DevPad++/workspace.json`.
 
-Direct installer for the current **v1.7.0** release:
+Direct installer for the current **v1.8.0** release:
 
-<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.7.0/devpad-plus-setup-1.7.0.exe>
+<https://github.com/omrajdorjee/devpad-plus/releases/download/v1.8.0/devpad-plus-setup-1.8.0.exe>
 
 Direct asset URLs always include the tag:
 `releases/download/v<version>/devpad-plus-setup-<version>.exe`.
@@ -202,7 +202,8 @@ between sections. Comment shortcuts in the raw editor follow the tag (`#` shells
 - **Snippets** — language badge, syntax highlighting, tag filters and copy; the separate
   **Snippets Library** tab (`snippets.lib`) holds shared snippets across projects, filterable by
   language.
-- **Notes / checklist** — plain notes and tickable QA items that persist in the note.
+- **Notes / checklist** — plain notes and tickable QA items that persist in the note. Notes
+  sections can instead switch to a single-document **Markdown view** (see below).
 
 ## Editor, themes and formatting
 
@@ -462,6 +463,12 @@ Other scripts:
 - **Raw / GUI toggle** on every section header switches just that section between its widgets and
   its editable Markdown (with **Apply** to rebuild it). See
   [Raw editor and keyboard shortcuts](#raw-editor-and-keyboard-shortcuts).
+- **Markdown view (Notes sections)** — sections whose behaviour is **Notes** get an extra
+  **Markdown** toggle. With it on, the whole section renders as one Markdown document (headings,
+  paragraphs, lists, quotes, tables, highlighted code) instead of one row per line, and raw edits
+  save back as a single multi-line note — so long-form writing (project notes, specs, runbooks)
+  stays one document. Turn it off to return to individual note/check rows. The mode persists with
+  the section (including through raw Markdown round-trips).
 - **Edit** (pencil) opens a type-aware inline editor, **Duplicate** clones the item or section,
   and the drag handle moves items within or between sections. Command items accept an optional
   **Label** (shown as a badge) and a **Tag** such as `bash`, `powershell`, `npm`, `docker` or
@@ -775,7 +782,7 @@ are tied to the release tag:
 - Portable: `https://github.com/omrajdorjee/devpad-plus/releases/download/v<version>/devpad-plus-portable-<version>.exe`
 
 For example:
-`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.7.0/devpad-plus-setup-1.7.0.exe`
+`https://github.com/omrajdorjee/devpad-plus/releases/download/v1.8.0/devpad-plus-setup-1.8.0.exe`
 
 Local builds keep the friendlier `DevPad++-Setup-<version>.exe` and
 `DevPad++-Portable-<version>.exe` names. If you publish by hand, upload the installer under the

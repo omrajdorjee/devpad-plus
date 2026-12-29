@@ -475,6 +475,62 @@ test('section view mode survives the smart Markdown round trip', () => {
   assert.equal(parsed[0].view, 'gui');
 });
 
+test('Markdown Notes sections save raw edits as one document, not one row per line', () => {
+  const D = loadModel();
+  const tab = sampleTab(D);
+  const section = tab.sections[0];
+  section.kind = 'note';
+  section.viewMode = 'markdown';
+  section.rows = [
+    { id: 'md-a', type: 'note', text: 'First line\nsecond line\n\n- bullet\n\n> quote' },
+    { id: 'md-b', type: 'check', text: 'Ship it', done: true },
+  ];
+  D.normalizeMarkdownSection(section);
+  assert.equal(section.rows.length, 1);
+  assert.match(section.rows[0].text, /First line\nsecond line/);
+  assert.match(section.rows[0].text, /- \[x\] Ship it/);
+
+  const raw = D.sectionsToMarkdown(tab);
+  assert.match(raw, /"viewMode":"markdown"/);
+  const parsed = D.parseRawNote(tab.title, raw);
+  const parsedSection = parsed.find((entry) => entry.id === section.id);
+  assert.equal(parsedSection.kind, 'note');
+  assert.equal(parsedSection.viewMode, 'markdown');
+  assert.equal(parsedSection.rows.length, 1);
+  assert.equal(parsedSection.rows[0].type, 'note');
+  assert.equal(parsedSection.rows[0].text, section.rows[0].text);
+
+  // Editing the raw document keeps it a single row with paragraphs intact.
+  const edited = raw.replace('First line', 'Edited first line\nplus more');
+  const reparsed = D.parseRawNote(tab.title, edited).find((entry) => entry.id === section.id);
+  assert.equal(reparsed.rows.length, 1);
+  assert.match(reparsed.rows[0].text, /Edited first line\nplus more/);
+  assert.match(reparsed.rows[0].text, /\n\n- bullet\n\n> quote/);
+});
+
+test('Markdown view mode is Notes-only and survives workspace normalization', () => {
+  const D = loadModel();
+  const workspace = D.createDefaultWorkspace();
+  const tab = workspace.tabs[0];
+  const note = tab.sections[0];
+  note.kind = 'note';
+  note.viewMode = 'markdown';
+  note.rows = [
+    { id: 'n1', type: 'note', text: 'Alpha' },
+    { id: 'n2', type: 'note', text: 'Beta' },
+  ];
+  const link = tab.sections.find((entry) => entry.kind === 'link');
+  link.viewMode = 'markdown';
+
+  const normalized = D.normalizeWorkspace(workspace);
+  const n = normalized.tabs[0].sections.find((entry) => entry.id === note.id);
+  assert.equal(n.viewMode, 'markdown');
+  assert.equal(n.rows.length, 1);
+  assert.match(n.rows[0].text, /Alpha\n\nBeta/);
+  const l = normalized.tabs[0].sections.find((entry) => entry.kind === 'link');
+  assert.equal(l.viewMode, 'gui');
+});
+
 test('GET and HEAD requests do not carry a body', () => {
   const D = loadModel();
   assert.equal(D.methodAllowsBody('GET'), false);

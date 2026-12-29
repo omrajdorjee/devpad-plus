@@ -111,6 +111,54 @@
    * Keeps the collection order and dedupes names case-insensitively. Collections
    * referenced by requests are always included, and at least "General" exists.
    */
+  /**
+   * Notes sections can opt into a single-document Markdown view (`viewMode:
+   * 'markdown'`): the whole section is one rendered Markdown block and raw edits
+   * save as one multi-line note row instead of one row per line.
+   */
+  function isMarkdownSection(section) {
+    return section && section.kind === 'note' && section.viewMode === 'markdown';
+  }
+
+  function normalizeMarkdownSection(section) {
+    if (!section || typeof section !== 'object') return;
+    if (section.kind !== 'note') {
+      section.viewMode = 'gui';
+      return;
+    }
+    section.viewMode = section.viewMode === 'markdown' ? 'markdown' : 'gui';
+    if (section.viewMode === 'markdown') {
+      const rows = Array.isArray(section.rows) ? section.rows : [];
+      const mergedText = rows
+        .map((row) => (row.type === 'check' ? `- [${row.done ? 'x' : ' '}] ${row.text || ''}` : String(row.text || '')))
+        .filter((text) => text.trim())
+        .join('\n\n');
+      const first = rows[0];
+      section.rows = mergedText
+        ? [
+            {
+              id: first?.id || uid('row'),
+              type: 'note',
+              text: mergedText,
+              ...(Array.isArray(first?.tags) && first.tags.length ? { tags: first.tags } : {}),
+            },
+          ]
+        : [];
+    }
+  }
+
+  function sectionMarkdownText(section) {
+    if (!section) return '';
+    const rows = Array.isArray(section.rows) ? section.rows : [];
+    if (isMarkdownSection(section) && rows.length <= 1 && rows[0]?.type === 'note') {
+      return String(rows[0].text || '');
+    }
+    return rows
+      .map((row) => (row.type === 'check' ? `- [${row.done ? 'x' : ' '}] ${row.text || ''}` : String(row.text || '')))
+      .filter((text) => text.trim())
+      .join('\n\n');
+  }
+
   function normalizeApiCollections(rawCollections, requests = []) {
     const names = [];
     const seen = new Map();
@@ -1940,12 +1988,14 @@ notes: Rolled back after SMTP timeouts
         tags: normalizeTags(sectionMeta.tags),
         color: TAG_COLORS.includes(sectionMeta.color) ? sectionMeta.color : 'neutral',
         view: sectionMeta.view === 'raw' ? 'raw' : 'gui',
+        viewMode: sectionMeta.viewMode === 'markdown' && requestedKind === 'note' ? 'markdown' : 'gui',
         controls: ['env', 'snippets', 'api', 'release'].includes(sectionMeta.controls)
           ? sectionMeta.controls
           : null,
         rows: [],
         requests: [],
         collections: [],
+        _markdownLines: [],
         activeRequestId: typeof sectionMeta.activeRequestId === 'string' ? sectionMeta.activeRequestId : '',
         _requestMeta: Array.isArray(sectionMeta.requests) ? sectionMeta.requests.map(normalizeApiRequest) : [],
         _collectionMeta: Array.isArray(sectionMeta.collections) ? sectionMeta.collections.slice() : [],
@@ -1992,9 +2042,33 @@ notes: Rolled back after SMTP timeouts
 
     for (let index = 0; index < lines.length; index += 1) {
       const sourceLine = lines[index];
-      if (!sourceLine.trim()) continue;
       const rawLine = sourceLine.trim();
       const metadata = parseMetaLine(rawLine);
+
+      // Markdown-mode Notes sections keep their body verbatim as one document
+      // (blank lines and list markers included); only fenced blocks become rows.
+      if (
+        current &&
+        current.viewMode === 'markdown' &&
+        current.kind === 'note' &&
+        !metadata &&
+        !/^#{1,6}\s+/.test(rawLine)
+      ) {
+        current._markdownLines.push(sourceLine.replace(/\s+$/, ''));
+        if (/^```/.test(rawLine)) {
+          const fenceLang = rawLine.slice(3).trim().toLowerCase();
+          const code = [];
+          while (index + 1 < lines.length && !lines[index + 1].trim().startsWith('```')) {
+            index += 1;
+            code.push(lines[index].replace(/\s+$/, ''));
+          }
+          if (index + 1 < lines.length) index += 1;
+          current.rows.push(rowFromMeta('snippet', { type: 'snippet', title: '', lang: fenceLang, code: code.join('\n') }));
+        }
+        continue;
+      }
+
+      if (!sourceLine.trim()) continue;
       if (metadata?.kind === 'section') {
         pendingSectionMeta = metadata.value;
         pendingRowMeta = null;
@@ -2276,6 +2350,22 @@ notes: Rolled back after SMTP timeouts
 
     for (const section of sections) {
       if (!section._kindFromMeta && !section._apiDetected) section.kind = inferKind(section);
+      if (section.kind === 'note' && section.viewMode === 'markdown') {
+        const bodyLines = (section._markdownLines || []).slice();
+        // Trim only leading/trailing blank lines; interior blanks are content.
+        while (bodyLines.length && !bodyLines[0].trim()) bodyLines.shift();
+        while (bodyLines.length && !bodyLines[bodyLines.length - 1].trim()) bodyLines.pop();
+        if (bodyLines.length) {
+          section.rows = [
+            {
+              id: section.rows[0]?.id || uid('row'),
+              type: 'note',
+              text: bodyLines.join('\n'),
+            },
+          ];
+        }
+        section.rows = section.rows.map((row) => ({ ...row, type: row.type === 'check' ? 'check' : 'note' }));
+      }
       if (!section._iconFromMeta) section.icon = SECTION_ICON[section.kind] || SECTION_ICON.note;
       if (!section._metaFromSource) section.meta = metaForKind(section.kind, sectionTokenCount(section));
       if (section.kind === 'release' && !section.controls) section.controls = 'release';
@@ -2315,8 +2405,10 @@ notes: Rolled back after SMTP timeouts
         if (row.type === 'credential' && row.password === undefined) row.password = '';
         return row;
       });
+      normalizeMarkdownSection(section);
       delete section._requestMeta;
       delete section._collectionMeta;
+      delete section._markdownLines;
       delete section._kindFromMeta;
       delete section._iconFromMeta;
       delete section._metaFromSource;
@@ -2426,7 +2518,7 @@ notes: Rolled back after SMTP timeouts
           .map((section) => {
             const requests = normalizeSectionRequests(section);
             const collections = attachApiCollections(requests, section.collections);
-            return {
+            const normalized = {
               id: typeof section.id === 'string' ? section.id : uid('sec'),
               kind: SECTION_ICON[section.kind] ? section.kind : 'note',
               title: String(section.title || 'Section'),
@@ -2441,6 +2533,7 @@ notes: Rolled back after SMTP timeouts
               tags: normalizeTags(section.tags),
               color: TAG_COLORS.includes(section.color) ? section.color : 'neutral',
               view: section.view === 'raw' ? 'raw' : 'gui',
+              viewMode: section.viewMode === 'markdown' && section.kind === 'note' ? 'markdown' : 'gui',
               controls: ['env', 'snippets', 'api', 'release'].includes(section.controls)
                 ? section.controls
                 : section.kind === 'release'
@@ -2467,6 +2560,8 @@ notes: Rolled back after SMTP timeouts
               collections,
               activeRequestId: typeof section.activeRequestId === 'string' ? section.activeRequestId : '',
             };
+            normalizeMarkdownSection(normalized);
+            return normalized;
           });
         if (!tab.sections.length) {
           tab.sections = [
@@ -2745,6 +2840,7 @@ notes: Rolled back after SMTP timeouts
       tags: normalizeTags(section.tags),
       color: TAG_COLORS.includes(section.color) ? section.color : 'neutral',
       view: section.view === 'raw' ? 'raw' : 'gui',
+      viewMode: section.kind === 'note' && section.viewMode === 'markdown' ? 'markdown' : 'gui',
       controls: section.controls || null,
       activeRequestId: section.activeRequestId || '',
       ...(isApi ? { collections } : {}),
@@ -2778,6 +2874,13 @@ notes: Rolled back after SMTP timeouts
     for (const section of tab.sections || []) {
       lines.push(metaLine('section', sectionMetadata(section)));
       lines.push(`## ${section.title || 'Section'}`);
+      if (isMarkdownSection(section)) {
+        const row = (section.rows || [])[0];
+        const text = row && row.type === 'note' ? String(row.text || '') : sectionMarkdownText(section);
+        if (text.trim()) lines.push(text.replace(/\s+$/, ''));
+        lines.push('');
+        continue;
+      }
       if (section.kind === 'api') {
         const requests = (section.requests || []).length
           ? section.requests
@@ -3032,6 +3135,9 @@ notes: Rolled back after SMTP timeouts
     SECTION_ICON_CHOICES,
     methodAllowsBody,
     parseCurlCommand,
+    isMarkdownSection,
+    normalizeMarkdownSection,
+    sectionMarkdownText,
     DEFAULT_API_COLLECTION,
     normalizeApiCollectionName,
     normalizeApiCollections,

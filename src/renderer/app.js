@@ -119,6 +119,21 @@
     return section?.view === 'raw' ? 'raw' : 'gui';
   }
 
+  // Notes sections can render as one Markdown document (`viewMode: 'markdown'`).
+  function isMarkdownSection(section) {
+    return Boolean(section && section.kind === 'note' && section.viewMode === 'markdown');
+  }
+
+  function sectionMarkdownText(section) {
+    if (typeof D.sectionMarkdownText === 'function') return D.sectionMarkdownText(section);
+    const rows = Array.isArray(section?.rows) ? section.rows : [];
+    if (rows.length <= 1 && rows[0]?.type === 'note') return String(rows[0].text || '');
+    return rows
+      .map((row) => (row.type === 'check' ? `- [${row.done ? 'x' : ' '}] ${row.text || ''}` : String(row.text || '')))
+      .filter((text) => text.trim())
+      .join('\n\n');
+  }
+
   // The global raw/GUI mode is per note: remember which notes were last edited
   // as raw text so switching tabs (or restarting the app) restores it.
   function rememberRawNote(tabId) {
@@ -1431,7 +1446,25 @@
   function sectionUtilityButtons(section) {
     const canAddItem = section.kind !== 'api' && section.controls !== 'env' && section.controls !== 'release';
     const isRaw = sectionView(section) === 'raw';
+    const isMarkdown = isMarkdownSection(section);
+    const markdownToggle =
+      section.kind === 'note'
+        ? `<button type="button" data-action="toggle-section-markdown" data-section-id="${esc(section.id)}"
+            aria-pressed="${isMarkdown}" title="${
+              isMarkdown
+                ? 'Show this section as individual note rows'
+                : 'Render this Notes section as one Markdown document'
+            }"
+            class="inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded font-label text-label-sm border transition-colors duration-state-change ${
+              isMarkdown
+                ? 'bg-primary text-on-primary border-primary'
+                : 'bg-surface-container text-on-surface-variant border-divider hover:bg-surface-container-high hover:text-on-surface'
+            }">
+            ${ICON('description', 14)}<span>Markdown</span>
+          </button>`
+        : '';
     return `<div class="flex items-center gap-gutter-xs shrink-0">
+      ${markdownToggle}
       <button type="button" data-action="toggle-section-view" data-section-id="${esc(section.id)}"
         aria-pressed="${isRaw}" title="${isRaw ? 'Switch this section back to the GUI editor' : 'Edit this section as raw text'}"
         class="inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded font-label text-label-sm border transition-colors duration-state-change ${
@@ -2555,6 +2588,20 @@
     return (section.rows || []).map((row) => renderRow(row, ctx)).join('');
   }
 
+  function renderSectionMarkdown(section, ctx) {
+    const text = sectionMarkdownText(section);
+    const line = ctx.next();
+    const body = text.trim()
+      ? D.renderMarkdown(text, { renderCode: highlightMarkdownCode })
+      : '<p class="md-empty">Nothing here yet. Switch to Raw to write Markdown for this section.</p>';
+    return `<div class="grid grid-cols-[44px_1fr] items-start searchable-row" data-kind="note" data-section-markdown="${esc(section.id)}">
+      ${lineCell(line, 'pt-[18px]', 'items-start')}
+      <div class="markdown-preview px-gutter-lg py-3">
+        <div class="markdown-body max-w-3xl">${body}</div>
+      </div>
+    </div>`;
+  }
+
   function metaToggleButton() {
     const hidden = state.ui.hideRawMeta;
     return `<button type="button" data-action="toggle-raw-meta" aria-pressed="${hidden}" title="${
@@ -2672,6 +2719,7 @@
     const value = lines.map((entry) => entry.line).join('\n');
     const language = rawEditorLanguageFor(section, value);
     const editorStyle = height ? ` style="height:${Number(height)}px;flex:0 0 auto"` : '';
+    const markdownSection = isMarkdownSection(section);
     return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change bg-section-bg flex flex-col flex-1 min-h-[220px]" data-section-id="${esc(
       section.id
     )}" data-kind="${esc(section.kind)}">
@@ -2682,7 +2730,11 @@
           .join('')}</div>
         <div class="px-gutter-lg py-2 flex flex-col gap-gutter-sm h-full min-h-0">
           <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
-            <span class="font-label text-label-sm text-on-surface-variant">Raw text · edit, then apply to rebuild this section</span>
+            <span class="font-label text-label-sm text-on-surface-variant">${
+              markdownSection
+                ? 'Markdown document · edit, then apply — saved as one note, not one row per line'
+                : 'Raw text · edit, then apply to rebuild this section'
+            }</span>
             <div class="flex items-center gap-gutter-xs">
               ${shortcutsButton()}
               ${metaToggleButton()}
@@ -2732,7 +2784,7 @@
       section.id
     )}" data-kind="${esc(section.kind)}">
       ${header}
-      ${renderRowsFor(section, ctx)}
+      ${isMarkdownSection(section) ? renderSectionMarkdown(section, ctx) : renderRowsFor(section, ctx)}
     </section>`;
   }
 
@@ -7813,6 +7865,27 @@
     render();
   }
 
+  function toggleSectionMarkdown(sectionId) {
+    const section = findSection(sectionId);
+    if (!section || section.kind !== 'note') return;
+    if (section.viewMode === 'markdown') {
+      section.viewMode = 'gui';
+    } else {
+      section.viewMode = 'markdown';
+      if (typeof D.normalizeMarkdownSection === 'function') D.normalizeMarkdownSection(section);
+    }
+    if (section.view === 'raw') section.view = 'gui';
+    state.ui.rawMarkdownPreview = false;
+    state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
+    markDirty();
+    render();
+    showToast(
+      section.viewMode === 'markdown'
+        ? 'Markdown view on — this section is one document'
+        : 'Markdown view off — back to note rows'
+    );
+  }
+
   function applySectionRaw(sectionId) {
     const tab = activeTab();
     if (tab.type !== 'smart') return;
@@ -7831,16 +7904,19 @@
     section.headingSize = next.headingSize || section.headingSize;
     section.tags = normalizeTags(next.tags);
     section.controls = controlsForKind(section.kind);
+    if (section.kind === 'note' && next.viewMode === 'markdown') section.viewMode = 'markdown';
+    else if (section.viewMode === 'markdown' && section.kind !== 'note') section.viewMode = 'gui';
     section.rows = next.rows || [];
     section.requests = next.requests || [];
     section.collections = next.collections || [];
     section.activeRequestId = next.activeRequestId || '';
     section.api = next.api || null;
+    if (typeof D.normalizeMarkdownSection === 'function') D.normalizeMarkdownSection(section);
     refreshSectionMeta(section);
     section.view = 'gui';
     markDirty();
     render();
-    showToast('Section rebuilt from raw text');
+    showToast(isMarkdownSection(section) ? 'Markdown section saved as one document' : 'Section rebuilt from raw text');
   }
 
   function envRowsForExport(tab) {
@@ -8118,6 +8194,9 @@
         break;
       case 'toggle-section-view':
         toggleSectionView(target.dataset.sectionId);
+        break;
+      case 'toggle-section-markdown':
+        toggleSectionMarkdown(target.dataset.sectionId);
         break;
       case 'apply-section-raw':
         applySectionRaw(target.dataset.sectionId);
