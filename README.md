@@ -1,44 +1,36 @@
-# DevPad++
+<p align="center">
+  <img src="build/icon.png" alt="DevPad++ bolt icon" width="112" />
+</p>
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Electron](https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#build--distribute)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+<h1 align="center">DevPad++</h1>
 
-**DevPad++** is an open-source desktop smart-notes workspace for developer projects. It turns a
-**single note into the complete hub for a project**: credentials, API requests, production
-releases, environment variables, shell commands, links, code snippets and checklists live
-together as sections in one Notepad++-style window — instead of being scattered across a password
-manager, an API client, a release log, a `.env` editor and a scratch pad.
+<p align="center">
+  <b>The supercharged notepad for developer projects.</b><br/>
+  One portable Markdown note that holds your credentials, API requests, production releases,
+  environment variables, commands, links, snippets and checklists — each as a live, purpose-built
+  section instead of a separate tool.
+</p>
 
-Each section renders purpose-built controls (masked passwords with reveal/copy, an HTTP request
-console, a prod-release tracker with active/rollback actions, an env-var manager with `.env`
-export, syntax-highlighted snippets, …) while the whole project stays in one portable Markdown
-note. DevPad++ also adds multiple workspaces and projects,
-project `.env` files, per-section colours and tags, 11 themes, search and filters, a configurable
-save folder and auto-updates.
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg" /></a>
+  <a href="https://www.electronjs.org/"><img alt="Electron 45" src="https://img.shields.io/badge/Electron-45-47848F?logo=electron&logoColor=white" /></a>
+  <a href="#download"><img alt="Platform Windows Ubuntu Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20Ubuntu%20%7C%20Linux-lightgrey.svg" /></a>
+  <a href="CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" /></a>
+</p>
 
-It started as a high-fidelity port of the DevPad++ HTML design and now ships with a fully generic
-example workspace (`example.md`) that you can replace with your own notes.
+<p align="center">
+  <a href="https://github.com/omrajdorjee/devpad-plus/releases/download/v1.7.0/devpad-plus-setup-1.7.0.exe"><img alt="Download for Windows" src="https://img.shields.io/badge/Download_v1.7.0-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white" /></a>
+  <a href="https://github.com/omrajdorjee/devpad-plus/releases/download/v1.7.0/devpad-plus_1.7.0_amd64.deb"><img alt="Download for Ubuntu" src="https://img.shields.io/badge/Download_v1.7.0-Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white" /></a>
+  <a href="https://github.com/omrajdorjee/devpad-plus/releases"><img alt="All releases" src="https://img.shields.io/badge/All_releases-GitHub-444444?style=for-the-badge&logo=github&logoColor=white" /></a>
+</p>
 
-[![Download for Windows](https://img.shields.io/badge/Download_v1.7.0-Windows-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.7.0/devpad-plus-setup-1.7.0.exe)
-[![Download for Ubuntu](https://img.shields.io/badge/Download_v1.7.0-Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases/download/v1.7.0/devpad-plus_1.7.0_amd64.deb)
-[![All releases](https://img.shields.io/badge/All_releases-GitHub-444444?style=for-the-badge&logo=github&logoColor=white)](https://github.com/omrajdorjee/devpad-plus/releases)
+<p align="center">
+  <img src="docs/screenshot.png" alt="DevPad++ smart workspace in Slate Mint" width="100%" />
+</p>
 
-![DevPad++ workspace in the Amber Sand theme](docs/screenshot.png)
+<p align="center"><i>Smart workspace (Slate Mint) — sections with purpose-built controls, colour + icon tags, masked passwords and a live outline.</i></p>
 
-_Amber Sand workspace — workspace/project navigation, colour + icon tags, section actions and
-inline item controls._
-
-![DevPad++ appearance settings](docs/settings.png)
-
-_Appearance — 11 built-in light/dark palettes, live preview, custom themes and theme JSON
-import/export. The active theme in these screenshots is Amber Sand._
-
-![DevPad++ project environment manager](docs/env-manager.png)
-
-_Project environment manager — sample `.env`: read, search, edit, comment and copy variables,
-then save back in place._
+---
 
 ---
 
@@ -48,6 +40,22 @@ DevPad++ is built around a simple idea: **one note can be the complete workspace
 Instead of switching between a password manager, a Postman collection, a `.env` editor, a snippet
 library and a scratch pad, keep **one DevPad++ note per project** and add a section for each kind
 of detail. Every section renders its own controls while the project stays in a single file.
+
+Why developers keep it open all day:
+
+- **Pastes become structure** — drop in messy Notepad++ text and **Auto-format** (built-in) or
+  your local Ollama model turns it into typed sections with credentials, env vars, commands and
+  API requests already recognised.
+- **It edits like VS Code** — the raw notepad has real syntax colours, a **View as Markdown**
+  preview, and VS Code-style line commands (move/copy/delete lines, comments, bracket jump,
+  word wrap) on both the whole note and any single section.
+- **Two independent theme systems** — 11 app palettes with 56+ component colour tokens for the
+  chrome, and a completely separate editor syntax theme (Dark+, Monokai, One Dark, GitHub Light,
+  Solarized, Dracula, custom) with 49 tokens including full Markdown control. The footer shows
+  both (**App:** / **Editor:**) and switches them instantly.
+- **Stays local and portable** — everything lives in one local JSON workspace (plus your real
+  `.env` files in place); notes export as readable Markdown with hidden metadata comments, so
+  GUI-only fields survive raw editing.
 
 | What the project needs | Section type | What the section gives you |
 | --- | --- | --- |
@@ -127,12 +135,13 @@ verification and signing details.
 
 - [One note for your whole project](#one-note-for-your-whole-project)
 - [Download](#download)
-- [Features](#features)
+- [Features by section type](#features-by-section-type)
+- [Editor, themes and formatting](#editor-themes-and-formatting)
 - [Tech stack](#tech-stack)
 - [Quick start](#quick-start)
 - [Using the app](#using-the-app)
 - [Data, privacy and security](#data-privacy-and-security)
-- [Build & distribute](#build--distribute)
+- [Build & distribute](#build-distribute)
 - [Managing updates](#managing-updates)
 - [Project structure](#project-structure)
 - [Architecture](#architecture)
@@ -140,51 +149,116 @@ verification and signing details.
 - [Support](#support)
 - [License](#license)
 
-## Features
+## Features by section type
 
-### Highlights
+### Credentials — accounts without the password-manager round trip
 
-- **One file per project** — credentials, API requests, environment variables, commands, links,
-  snippets, prod releases and notes are sections of a single note instead of separate tools. See
-  [One note for your whole project](#one-note-for-your-whole-project).
-- **Theme engine** — 11 built-in light/dark palettes, a four-colour custom theme builder plus
-  **56 component colour tokens** (header, tabs, sidebar, menu items, sections, section titles,
-  copy buttons, icons, inputs, borders and more), live preview and JSON import/export. The
-  screenshots above use **Amber Sand**. See [docs/THEMES.md](docs/THEMES.md).
-- **Format notes without AI** — **Auto-format** in Raw notepad classifies links, credentials,
-  environment variables, commands, snippets, API requests and checklists into typed sections,
-  with Save / Undo preview before committing.
-- **Optional local Ollama** — enable Ollama in Settings for AI-assisted formatting. The prompt
-  provides the exact Markdown contract; output is canonicalised into smart-note metadata, and the
-  built-in formatter is used as fallback.
-- **Project environment manager** — point a project at a real `.env` file and read, search, edit,
-  comment/uncomment, select, copy and save variables without opening the project in another
-  editor. Values stay in your file; only the path is stored in DevPad.
-- **Workspaces → projects → notes** — each project keeps its own note tabs, active tab and `.env`
-  path. Create, rename and delete any level from the sidebar.
-- **Configurable sections and tags** — turn any section into notes, commands, links, credentials,
-  env & SSH, snippets, an API tester or prod releases. Give each section its own accent colour,
-  icon, heading size and colour + icon tags.
-- **Multi-request API tester with collections** — organise requests into collections (e.g. User
-  Management, Masters) with collection tabs, grouped request chips and per-request collection
-  assignment; create, rename or delete collections, set JSON/Text/Form request bodies, paste cURL
-  into the URL box to import method/URL/headers/body (Chrome "Copy as cURL" browser headers are
-  stripped automatically), send requests, inspect status/latency/size/JSON and copy cURL.
-- **Prod releases tracker** — record production deployments per service: build type (Docker,
-  manual EC2/SSH, Kubernetes, Serverless), image tag, app version, date picker, active status,
-  server/region/URL/commit, deployed-by and notes. Filter by service or status, **Set active** or
-  **Rollback** (reactivates the previous release of that service), and copy the version, image,
-  `docker pull` command, URL, commit, notes or an active-releases summary.
-- **Raw editor with Markdown preview and editor shortcuts** — every note and every section can
-  flip between GUI widgets and raw Markdown; the raw notepad also has a **View as Markdown**
-  preview that renders the note read-only (headings, lists, task lists, tables, code blocks,
-  links). The raw editor paints hidden metadata as muted comments, can be resized by dragging its
-  bottom edge, and implements VS Code-style line commands (see
-  [Raw editor and keyboard shortcuts](#raw-editor-and-keyboard-shortcuts)).
-- **One-click Windows install** — download the NSIS installer or portable `.exe`; Node.js, npm and
-  Git are only needed for development.
+Emails with masked passwords (reveal on demand), role/status badges (ADMIN, Verified, …),
+one-click **Copy** for email and password, edit/duplicate/delete, and tags. See the smart-view
+screenshot above for the demo accounts section.
 
-### Workspace
+### API tester — Postman-style collections inside your note
+
+- **Collections** (User Management, Masters, Payments, …) with tabs + counts, grouped chips in
+  **All**, create/rename/delete, and per-request **Name** + **Collection** assignment.
+- **Full request editor**: method, URL, headers, JSON/Text/Form body (hidden for GET/HEAD),
+  live JSON validity hint, and a response panel with status, latency, size and pretty JSON.
+- **Paste cURL to import** — bash/PowerShell/cmd quoting handled; Chrome "Copy as cURL" browser
+  boilerplate headers (`sec-ch-ua*`, `sec-fetch-*`, `user-agent`, …) are stripped automatically.
+- **Copy cURL / Copy JSON**, send via the Electron main process (no CORS), 20 s timeout, 1 MB cap.
+
+### Prod releases — what is live, and how it got there
+
+One row per deployment: **service** (FE/BE/MAIL/WORKER/… with custom values), **build type**
+(Docker, manual EC2/SSH, Kubernetes, Serverless), **environment**, **version**, Docker
+**image/tag**, **date** picker, **status**, server/region/URL/commit/deployed-by/notes. Filter by
+service/status, **Set active**, **Rollback** to the previous release, and copy buttons everywhere
+(version, image, `docker pull`, URL, commit, notes, active-releases summary). Raw mode stores
+each release as a readable ```` ```release ```` fenced block.
+
+### Environment & SSH — two ways to manage env vars
+
+- **In-note manager**: `KEY=value` rows scoped STAGING/PROD with reveal/copy, add/delete, scope
+  filters, and **Export .env** (preview first, then copy or save natively).
+- **Project `.env` tab** (key button on a project): reads and writes the project's real file in
+  place — search, edit, add, comment/uncomment, select, copy and save, preserving comments,
+  blanks, `export` prefixes, quotes and line endings. Only the path is stored in DevPad.
+
+<p align="center">
+  <img src="docs/env-manager.png" alt="Project .env manager" width="100%" />
+</p>
+
+<p align="center"><i>Project environment manager — the real <code>.env</code> file, edited in place with commented variables kept visible.</i></p>
+
+### Commands — labelled, tagged runbooks
+
+Optional **label** and shell/tool **tag** (`bash`, `powershell`, `npm`, `docker`, `git`, … with
+suggestions), **multi-line** commands with per-line numbers, copy, edit, duplicate and drag
+between sections. Comment shortcuts in the raw editor follow the tag (`#` shells, `--` SQL).
+
+### Links, snippets, notes & checklists
+
+- **Links** — labelled URLs with **Open** and **Copy URL**, searchable and taggable.
+- **Snippets** — language badge, syntax highlighting, tag filters and copy; the separate
+  **Snippets Library** tab (`snippets.lib`) holds shared snippets across projects, filterable by
+  language.
+- **Notes / checklist** — plain notes and tickable QA items that persist in the note.
+
+## Editor, themes and formatting
+
+### Raw notepad — Markdown you can edit like code
+
+<p align="center">
+  <img src="docs/raw-editor.png" alt="Raw notepad with Markdown syntax highlighting" width="100%" />
+</p>
+
+<p align="center"><i>Raw notepad — Markdown scopes (headings, tasks, bold, code, links, tables) plus fenced TypeScript, all coloured by the independent editor theme. Toolbar: View as Markdown, Shortcuts, Metadata, Syntax, Language.</i></p>
+
+Every note and every section flips between GUI widgets and raw Markdown (**Rebuild smart view** /
+**Apply** re-parses). The raw editor paints hidden `<!-- devpad:… -->` metadata as muted comments
+(toggle **Metadata** to hide it), keeps line numbers in sync while typing, and can be resized by
+dragging its bottom edge. Raw/GUI mode is remembered per note and per section across restarts.
+
+- **Syntax highlighting** for 21 languages (Markdown, JavaScript, TypeScript, Python, JSON,
+  SQL, Shell, PowerShell, YAML, INI/env, HTML, CSS, Java, C/C++, C#, Go, Rust, PHP, Ruby, Diff)
+  with a **Language** dropdown (Auto-detect or forced) and a **Syntax** on/off toggle — both
+  remembered. Fenced blocks delegate to their declared language.
+- **View as Markdown** renders a read-only preview (headings, lists/tasks, tables, blockquotes,
+  highlighted code with copy buttons, safe links only). **Copy Markdown** copies the clean text
+  without metadata.
+- **VS Code-style commands** in both editors: cut/copy/move/copy-line, delete line, insert
+  above/below, indent/outdent, jump to matching bracket, scroll line/page, comment chords
+  (`Ctrl+K` …), `Ctrl+/`, and `Alt+Z` word wrap. The **Shortcuts** button lists them all.
+- **Auto-format** classifies pasted text into typed sections with a Save/Undo preview; optionally
+  route it through a **local Ollama** model (Settings → Local AI formatting, built-in formatter
+  as fallback, nothing leaves your machine except to your own Ollama URL).
+
+### Two theme systems: app chrome + editor syntax
+
+The footer always shows both (**App:** / **Editor:**) — click either for the combined picker.
+
+<p align="center">
+  <img src="docs/settings.png" alt="Appearance settings with app themes" width="100%" />
+</p>
+
+<p align="center"><i>Appearance — 11 built-in app palettes (Slate Mint shown active) plus custom themes and JSON import/export.</i></p>
+
+<p align="center">
+  <img src="docs/syntax-themes.png" alt="Editor syntax theme presets" width="100%" />
+</p>
+
+<p align="center"><i>Editor syntax themes — Auto follows the app theme (Dark+/Light+); presets include Monokai, One Dark, GitHub Light, Solarized Dark and Dracula, plus fully custom themes.</i></p>
+
+- **App themes** — 11 built-in light/dark palettes, a four-colour custom builder, live preview,
+  **56 component colour tokens** (header, tabs, sidebar, menus, sections, copy buttons, icons,
+  inputs, borders, …) and JSON import/export. See [docs/THEMES.md](docs/THEMES.md).
+- **Editor syntax themes (independent)** — Dark+, Light+, Monokai, One Dark, GitHub Light,
+  Solarized Dark, Dracula, or Auto; custom themes edit **49 tokens** (editor canvas, syntax
+  scopes, and a dedicated **Markdown syntax** group: headings/markers, bold/emphasis + markers,
+  inline code, fences, links, lists, blockquotes, tables, tasks, rules) with a live preview.
+  Pair any editor theme with any app theme; snippet cards and Markdown preview code follow it too.
+
+### Workspace highlights
 
 - **Workspaces, projects and notes** — organise work in a three-level tree: a workspace holds
   projects, and each project keeps its own note tabs, active tab and optional `.env` path. Switch
@@ -235,7 +309,7 @@ verification and signing details.
 - **Colour + icon tags** — attach tags with a colour and a Material icon to items and sections to
   scan them faster; tags are searchable and snippets can be filtered by tag. Section-icon and
   tag-icon pickers render the actual icons in the dropdown, with a live tag preview.
-- **Themes** — 11 built-in palettes (Slate Mint is the default; the screenshots use Amber Sand)
+- **Themes** — 11 built-in palettes (Slate Mint is the default and shown in the screenshots)
   with light/dark modes, a custom palette builder, per-component colour overrides and JSON
   import/export. The footer shows both the app theme (**App:**) and the independent editor
   syntax theme (**Editor:**); click either to open the theme picker and switch built-in or
@@ -286,7 +360,7 @@ colour-coded tags with an icon.
 | UI | Plain JavaScript + HTML, Tailwind CSS 3 (precompiled), Material Symbols |
 | Fonts | Outfit, Geist, Geist Mono — bundled woff2 subsets |
 | Persistence | Atomic JSON files in Electron `userData` |
-| Packaging | electron-builder → NSIS installer + portable `.exe` |
+| Packaging | electron-builder → Windows NSIS/portable + Ubuntu `.deb`/AppImage |
 | Updates | electron-updater (GitHub Releases or generic feed) |
 | CI/CD | GitHub Actions (CI packaging + tagged releases) |
 
@@ -737,7 +811,7 @@ exe and dev mode report that updates are only available in the installed app.
 .github/workflows/   CI + tagged release automation
 build/               App icon
 docs/                Screenshots, architecture/workspace/distribution notes and theme reference
-scripts/             Font fetcher
+scripts/             Font fetcher, bolt-icon generator, README screenshot capture
 src/main/            Electron main process, preload bridge, JSON store
 src/renderer/        HTML shell, workspace model, theme engine, UI logic, Tailwind CSS, bundled fonts
 tailwind.config.js   Design tokens mapped to CSS variables + spacing/typography
