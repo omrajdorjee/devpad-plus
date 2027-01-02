@@ -5166,7 +5166,7 @@
       return `<button type="button" data-action="floating-restore" title="Restore ${esc(
         section?.title || 'floating panel'
       )}" aria-label="Restore floating panel" class="floating-pin-btn">
-        ${ICON('bolt', 22)}
+        ${ICON('picture_in_picture', 22)}
       </button>`;
     }
 
@@ -5179,7 +5179,7 @@
         (edge) => `<button type="button" data-action="floating-pin-edge" data-edge="${edge}"
           title="Stick to ${edge} edge" aria-label="Stick to ${edge} edge"
           class="inline-flex items-center justify-center w-6 h-6 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface">
-          ${ICON('side_navigation', 12, edge === 'right' ? 'rotate-180' : edge === 'top' ? 'rotate-90' : edge === 'bottom' ? '-rotate-90' : '')}
+          ${ICON(edge === 'bottom' ? 'arrow_downward' : 'arrow_upward', 12, edge === 'left' ? '-rotate-90' : edge === 'right' ? 'rotate-90' : '')}
         </button>`
       )
       .join('');

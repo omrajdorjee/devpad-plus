@@ -615,9 +615,12 @@ function registerIpc() {
     if (!trusted(event)) throw new Error('Untrusted sender');
     const win = windowFor(event);
     const valid = ['left', 'right', 'top', 'bottom'].includes(edge) ? edge : 'left';
+    if (!win.__minimized) win.__normalBounds = win.getBounds();
+    win.__minimized = true;
     win.setResizable(false);
     win.setBounds(pinnedBounds(valid));
     win.setAlwaysOnTop(true);
+    win.webContents.send('window:floating-mode', 'pinned');
     return valid;
   });
 
