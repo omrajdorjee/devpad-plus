@@ -756,6 +756,13 @@
     formatting: false,
     sectionHeights: {},
     rawNotes: new Set(),
+    windowMode: 'main',
+    windowId: '',
+    detachedTabId: '',
+    floatingSectionId: '',
+    floatingTabId: '',
+    floatingMode: 'panel',
+    detachedTabs: new Set(),
     ollama: { state: 'idle', message: '' },
     update: { state: 'idle', message: '', percent: 0, version: '', packaged: false, portable: false, configured: false },
   };
@@ -980,7 +987,8 @@
     if (!workspace) return;
     syncActiveProjectAlias();
     try {
-      if (desktop?.saveState) await desktop.saveState(workspace);
+      if (state.windowMode !== 'main' && desktop?.syncState) await desktop.syncState(workspace);
+      else if (desktop?.saveState) await desktop.saveState(workspace);
       else localStorage.setItem('devpad.workspace', JSON.stringify(workspace));
       if (announce) showToast('Workspace saved');
     } catch {
@@ -1004,7 +1012,8 @@
 
   function renderTabsStrip(tab) {
     const rawMode = tab.type === 'smart' && state.workspace.view === 'raw';
-    $('#tab-list').innerHTML = state.workspace.tabs
+    const tabs = state.windowMode === 'tab' ? [tab] : state.workspace.tabs;
+    $('#tab-list').innerHTML = tabs
       .map((entry) => {
         const isActive = entry.id === tab.id;
         const activeClasses =
@@ -1307,8 +1316,13 @@
     }
 
     const counts = filterCounts(tab);
+    const noteCount = (tab.sections || []).reduce(
+      (total, section) => total + (section.rows || []).filter((row) => row.type === 'note' || row.type === 'check').length,
+      0
+    );
     const chips = [
-      { key: 'all', label: `All (${counts.all})` },
+      { key: 'all', label: `All (${counts.all + noteCount})` },
+      { key: 'note', label: `Notes (${noteCount})` },
       { key: 'credential', label: `Credentials (${counts.credential})` },
       { key: 'link', label: `Links (${counts.link})` },
       { key: 'command', label: `Commands (${counts.command})` },
@@ -1317,6 +1331,7 @@
       { key: 'api', label: `API (${counts.api})` },
       { key: 'release', label: `Releases (${counts.release})` },
     ];
+    const allCollapsed = (tab.sections || []).every((section) => section.collapsed);
 
     host.innerHTML = `
       <div class="px-gutter-lg py-gutter-sm border-b border-toolbar-border bg-toolbar-bg text-toolbar-text flex flex-wrap items-center justify-between gap-gutter-md">
@@ -1339,8 +1354,30 @@
           ${
             isRaw
               ? ''
+              : `<div class="inline-flex items-center gap-gutter-xs" role="group" aria-label="Quick actions">
+                  <button type="button" data-action="collapse-all-sections" title="${
+                    allCollapsed ? 'Expand all sections' : 'Collapse all sections'
+                  }" aria-label="${allCollapsed ? 'Expand all sections' : 'Collapse all sections'}"
+                    class="inline-flex h-[25px] items-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm rounded font-label text-label-sm hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    ${ICON(allCollapsed ? 'unfold_more' : 'unfold_less', 14)}<span>${
+                  allCollapsed ? 'Expand all' : 'Collapse all'
+                }</span>
+                  </button>
+                  <button type="button" data-action="scroll-editor-top" title="Scroll to top" aria-label="Scroll to top"
+                    class="inline-flex h-[25px] items-center justify-center w-8 bg-surface-container text-on-surface border border-divider rounded hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    ${ICON('vertical_align_top', 15)}
+                  </button>
+                  <button type="button" data-action="scroll-editor-bottom" title="Scroll to bottom" aria-label="Scroll to bottom"
+                    class="inline-flex h-[25px] items-center justify-center w-8 bg-surface-container text-on-surface border border-divider rounded hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    ${ICON('vertical_align_bottom', 15)}
+                  </button>
+                </div>`
+          }
+          ${
+            isRaw
+              ? ''
               : `<button type="button" data-action="new-section"
-                  class="inline-flex h-[34px] items-center justify-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm rounded font-label text-label-sm hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+                  class="inline-flex h-[25px] items-center justify-center gap-gutter-xs bg-primary text-on-primary px-gutter-sm rounded font-label text-label-sm hover:bg-on-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
                   ${ICON('add', 14)}<span>New section</span>
                 </button>`
           }
@@ -1348,7 +1385,7 @@
             id="toggle-raw-btn"
             data-action="toggle-raw"
             type="button"
-            class="inline-flex h-[34px] items-center justify-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm rounded font-label text-label-sm hover:bg-surface-container-high hover:border-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change"
+            class="inline-flex h-[25px] items-center justify-center gap-gutter-xs bg-surface-container text-on-surface border border-divider px-gutter-sm rounded font-label text-label-sm hover:bg-surface-container-high hover:border-outline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change ease-state-change"
           >
             <span id="toggle-raw-icon" class="material-symbols-outlined text-[14px]" aria-hidden="true">${
               isRaw ? 'data_object' : 'code'
@@ -1463,8 +1500,16 @@
             ${ICON('description', 14)}<span>Markdown</span>
           </button>`
         : '';
+    const floatButton = desktop?.openFloatingSection
+      ? `<button type="button" data-action="open-floating-section" data-section-id="${esc(section.id)}"
+          aria-label="Open ${esc(section.title)} in a floating window" title="Open floating window (always on top). Minimize to pin, then click the small icon to restore."
+          class="inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded font-label text-label-sm border bg-surface-container text-on-surface-variant border-divider hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+          ${ICON('picture_in_picture', 14)}<span>Float</span>
+        </button>`
+      : '';
     return `<div class="flex items-center gap-gutter-xs shrink-0">
       ${markdownToggle}
+      ${floatButton}
       <button type="button" data-action="toggle-section-view" data-section-id="${esc(section.id)}"
         aria-pressed="${isRaw}" title="${isRaw ? 'Switch this section back to the GUI editor' : 'Edit this section as raw text'}"
         class="inline-flex items-center gap-gutter-xs h-7 px-gutter-sm rounded font-label text-label-sm border transition-colors duration-state-change ${
@@ -1772,7 +1817,7 @@
           )}" class="reveal-btn inline-flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface">
             ${ICON('visibility', 15)}
           </button>
-          ${copyButton(password, `password for ${row.email}`, { variant: 'xs' })}
+          ${copyButton(password, `password for ${row.email}`, { variant: 'xs', icon: 'key' })}
         </div>`
       : `<span class="font-label text-label-sm text-on-surface-variant">No password saved</span>`;
 
@@ -1785,9 +1830,10 @@
           <span class="edit-on-dblclick font-mono text-mono-md text-on-surface break-all">${esc(row.email)}</span>
           ${badges}
           ${renderTags(row.tags)}
-          ${copyButton(row.email, `email ${row.email}`, { variant: 'xs' })}
+          ${copyButton(row.email, `email ${row.email}`, { variant: 'xs', icon: 'person' })}
+          ${secret}
         </div>
-        <div class="flex items-center gap-gutter-xs shrink-0">${secret}${rowUtilityButtons(row, `account ${row.email}`)}</div>
+        <div class="flex items-center gap-gutter-xs shrink-0">${rowUtilityButtons(row, `account ${row.email}`)}</div>
       </div>
     </div>`;
   }
@@ -1982,6 +2028,7 @@
   }
 
   function renderApiSection(section, ctx, isFirstHeadingSection) {
+      if (section.collapsed) return collapsedSectionHtml(section, isFirstHeadingSection ? 0 : 1, ctx);
       const requests = apiRequests(section);
       const collections = apiCollections(section);
       const activeRequest = activeApiRequest(section);
@@ -2504,6 +2551,14 @@
       ${line == null ? emptyLineGutter('py-1.5') : lineCell(line, 'py-1.5')}
       <div class="px-gutter-lg py-1.5 flex flex-wrap items-center justify-between gap-gutter-sm">
         <div class="flex flex-wrap items-center gap-gutter-sm">
+          <button type="button" data-action="toggle-section-collapse" data-section-id="${esc(
+            section.id
+          )}" aria-expanded="${!section.collapsed}" aria-label="${
+      section.collapsed ? 'Expand' : 'Collapse'
+    } ${esc(section.title)}" title="${section.collapsed ? 'Expand section' : 'Collapse section'}"
+            class="inline-flex items-center justify-center w-6 h-7 rounded text-section-header-text/70 hover:text-primary hover:bg-row-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            ${ICON(section.collapsed ? 'expand_more' : 'unfold_less', 16)}
+          </button>
           <button type="button" class="drag-handle inline-flex items-center justify-center text-section-header-text/70 hover:text-primary cursor-grab active:cursor-grabbing rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Drag to reorder ${esc(
             section.title
           )} section" title="Drag to reorder section">
@@ -2709,6 +2764,7 @@
   }
 
   function renderSectionRaw(section, ctx, index) {
+    if (section.collapsed) return collapsedSectionHtml(section, index, ctx);
     const markdown = D.sectionsToMarkdown({ sections: [section] });
     const hideMeta = state.ui.hideRawMeta;
     const lines = rawLines(markdown, hideMeta);
@@ -2773,7 +2829,17 @@
     </section>`;
   }
 
+  function collapsedSectionHtml(section, index, ctx) {
+    const header = renderSectionHeader(section, ctx.next(), index === 0);
+    return `<section id="sec-${esc(section.id)}" class="smart-block transition-opacity duration-state-change bg-section-bg" data-section-id="${esc(
+      section.id
+    )}" data-kind="${esc(section.kind)}" data-collapsed="true">
+      ${header}
+    </section>`;
+  }
+
   function renderSection(section, index, ctx) {
+    if (section.collapsed) return collapsedSectionHtml(section, index, ctx);
     if (sectionView(section) === 'raw') return renderSectionRaw(section, ctx, index);
     if (section.kind === 'api') return renderApiSection(section, ctx, index === 0);
 
@@ -5006,13 +5072,167 @@
     ).size} languages</span>`;
   }
 
+  function renderFloatingCopyRow(label, value, options = {}) {
+    const text = String(value ?? '');
+    if (!text) return '';
+    const { mono = true, display = text, icon = 'content_copy' } = options;
+    return `<div class="flex items-center justify-between gap-gutter-sm px-gutter-sm py-1.5 border-b border-divider/60 hover:bg-row-hover-bg min-w-0">
+      <div class="flex flex-col min-w-0 flex-1">
+        <span class="font-label text-label-sm text-on-surface-variant truncate">${esc(label)}</span>
+        <span class="${mono ? 'font-mono text-mono-sm' : 'font-body text-body-sm'} text-on-surface truncate" title="${esc(
+      display
+    )}">${esc(display)}</span>
+      </div>
+      <button type="button" data-action="copy" data-copy="${esc(text)}" data-label="${esc(label)}"
+        aria-label="Copy ${esc(label)}" title="Copy ${esc(label)}"
+        class="copy-btn inline-flex items-center justify-center w-7 h-7 rounded bg-copy-bg text-copy-text border border-copy-border hover:bg-copy-hover-bg hover:text-copy-hover-text shrink-0">
+        ${ICON(icon, 13)}
+      </button>
+    </div>`;
+  }
+
+  function floatingItems(tab, section) {
+    const items = [];
+    if (!section) return items;
+    const add = (label, value, options) => {
+      if (String(value ?? '').trim()) items.push({ label, value: String(value), ...(options || {}) });
+    };
+    if (section.kind === 'api') {
+      const requests = section.requests || (section.api ? [section.api] : []);
+      for (const req of requests) {
+        const name = apiRequestLabel(req);
+        add(`${req.method || 'GET'} · ${name}`, req.url);
+        const curl = buildCurl(req);
+        if (curl) add(`cURL · ${name}`, curl, { display: 'Copy cURL command', icon: 'code' });
+      }
+    } else if (section.kind === 'release') {
+      for (const row of section.rows || []) {
+        const title = `${row.service || 'Service'} · ${row.version || ''}`;
+        add(`${title} · version`, row.version);
+        add(`${title} · image`, row.image);
+        add(`${title} · docker pull`, `docker pull ${row.image}`);
+        add(`${title} · url`, row.url);
+        add(`${title} · commit`, row.commit);
+      }
+    } else if (isMarkdownSection(section)) {
+      add('Markdown', sectionMarkdownText(section), { mono: false, display: 'Copy full Markdown' });
+    } else {
+      for (const row of section.rows || []) {
+        switch (row.type) {
+          case 'credential':
+            add(row.email || 'Email', row.email, { display: row.email || '', icon: 'person' });
+            add(`${row.email || 'Account'} · password`, row.password, {
+              display: '••••••••  (click to copy)',
+              icon: 'key',
+            });
+            break;
+          case 'link':
+            add(row.label || 'Link', row.url, { display: row.url || '' });
+            break;
+          case 'command':
+            add(commandLabel(row) || 'Command', row.command, {
+              display: String(row.command || '').replace(/\n/g, ' ↵ '),
+            });
+            break;
+          case 'env':
+          case 'ssh':
+            add(row.key || 'Variable', row.value || row.command, {
+              display: row.key ? `${row.key}=${row.value || ''}` : row.command,
+            });
+            break;
+          case 'snippet':
+            add(row.title || 'Snippet', row.code, { display: String(row.code || '').replace(/\n/g, ' ↵ ') });
+            break;
+          case 'check':
+            add('Task', row.text, { mono: false, icon: 'check_circle' });
+            break;
+          default:
+            add('Note', row.text, { mono: false });
+            break;
+        }
+      }
+    }
+    return items;
+  }
+
+  function renderFloatingWindow() {
+    document.body.dataset.windowMode = 'floating';
+    document.body.dataset.floatingMode = state.floatingMode;
+    const section = (state.workspace?.tabs || [])
+      .flatMap((tab) => (tab.sections || []).map((entry) => ({ tab, entry })))
+      .find(({ entry }) => entry.id === state.floatingSectionId)?.entry;
+
+    if (state.floatingMode === 'pinned') {
+      return `<button type="button" data-action="floating-restore" title="Restore ${esc(
+        section?.title || 'floating panel'
+      )}" aria-label="Restore floating panel" class="floating-pin-btn">
+        ${ICON('bolt', 22)}
+      </button>`;
+    }
+
+    const query = String(state.ui.floatingSearch || '').trim().toLowerCase();
+    const items = floatingItems(activeTab(), section).filter(
+      (item) => !query || `${item.label} ${item.display || item.value}`.toLowerCase().includes(query)
+    );
+    const pinButtons = ['left', 'right', 'top', 'bottom']
+      .map(
+        (edge) => `<button type="button" data-action="floating-pin-edge" data-edge="${edge}"
+          title="Stick to ${edge} edge" aria-label="Stick to ${edge} edge"
+          class="inline-flex items-center justify-center w-6 h-6 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface">
+          ${ICON('side_navigation', 12, edge === 'right' ? 'rotate-180' : edge === 'top' ? 'rotate-90' : edge === 'bottom' ? '-rotate-90' : '')}
+        </button>`
+      )
+      .join('');
+
+    return `<div class="flex flex-col h-full min-h-0 bg-section-bg text-on-surface">
+      <div class="floating-bar px-gutter-sm py-1 flex items-center justify-between gap-gutter-xs shrink-0">
+        <span class="inline-flex items-center gap-gutter-xs min-w-0 font-title text-title-sm truncate">
+          ${ICON('bolt', 14, 'text-primary')}<span class="truncate" title="${esc(section?.title || '')}">${esc(
+      section?.title || 'Floating section'
+    )}</span>
+        </span>
+        <div class="flex items-center gap-gutter-xs shrink-0">
+          ${pinButtons}
+          <button type="button" data-action="floating-minimize" title="Minimize & stick to screen edge" aria-label="Minimize to screen edge"
+            class="inline-flex items-center justify-center w-6 h-6 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface">
+            ${ICON('minimize', 13)}
+          </button>
+          <button type="button" data-action="floating-close" title="Close floating window" aria-label="Close floating window"
+            class="inline-flex items-center justify-center w-6 h-6 rounded text-on-surface-variant hover:bg-error-container hover:text-on-error-container">
+            ${ICON('close', 13)}
+          </button>
+        </div>
+      </div>
+      <div class="px-gutter-sm py-gutter-xs border-b border-divider shrink-0">
+        <input type="search" data-floating-search value="${esc(state.ui.floatingSearch || '')}" placeholder="Filter copy items…"
+          class="w-full px-gutter-sm py-1 rounded bg-input-bg border border-input-border font-body text-body-sm text-input-text focus:outline-none focus:border-primary" />
+      </div>
+      <div class="flex-1 min-h-0 overflow-y-auto">
+        ${
+          items.length
+            ? items.map((item) => renderFloatingCopyRow(item.label, item.value, item)).join('')
+            : '<p class="p-gutter-md font-body text-body-sm text-on-surface-variant">No copyable items here yet.</p>'
+        }
+      </div>
+      <div class="px-gutter-sm py-1 border-t border-divider font-label text-label-sm text-on-surface-variant flex items-center justify-between shrink-0">
+        <span>Always on top · drag header to move</span>
+        <span>${items.length} item${items.length === 1 ? '' : 's'}</span>
+      </div>
+    </div>`;
+  }
+
   function render(options = {}) {
+    if (state.windowMode === 'floating') {
+      $('#editor-content').innerHTML = renderFloatingWindow();
+      return;
+    }
+    document.body.dataset.windowMode = state.windowMode;
     syncActiveProjectAlias();
     const tab = activeTab();
     if (!tab) return;
     closeTabMenu();
     renderTabsStrip(tab);
-    renderSidebar(tab);
+    if (state.windowMode !== 'tab') renderSidebar(tab);
     renderSubtoolbar(tab);
     renderEditor(tab, options);
   }
@@ -7774,6 +7994,15 @@
         disabled: index >= state.workspace.tabs.length - 1,
       },
       { separator: true },
+      ...(desktop?.detachTab && state.windowMode === 'main'
+        ? [
+            {
+              action: 'menu-detach-tab',
+              icon: 'open_in_new',
+              label: state.detachedTabs.has(tabId) ? 'Show in new window' : 'Move tab to new window',
+            },
+          ]
+        : []),
       { action: 'menu-duplicate', icon: 'content_copy', label: 'Duplicate', disabled: isFixed },
       { action: 'menu-rename', icon: 'edit', label: 'Rename…', disabled: isFixed },
       { action: 'menu-export', icon: 'save', label: 'Export note…', disabled: isFixed },
@@ -8198,6 +8427,58 @@
       case 'toggle-section-markdown':
         toggleSectionMarkdown(target.dataset.sectionId);
         break;
+      case 'toggle-section-collapse': {
+        const section = findSection(target.dataset.sectionId);
+        if (!section) break;
+        section.collapsed = !section.collapsed;
+        state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
+        markDirty();
+        render();
+        break;
+      }
+      case 'open-floating-section': {
+        const sectionId = target.dataset.sectionId;
+        if (!desktop?.openFloatingSection) {
+          showToast('Floating windows are available in the desktop app');
+          break;
+        }
+        desktop.openFloatingSection(sectionId, activeTab()?.id || '');
+        showToast('Opened floating section window');
+        break;
+      }
+      case 'floating-minimize':
+        desktop?.floatingMinimize?.();
+        break;
+      case 'floating-restore':
+        desktop?.floatingRestore?.();
+        break;
+      case 'floating-pin-edge':
+        desktop?.floatingPinEdge?.(target.dataset.edge || 'left');
+        break;
+      case 'floating-close':
+        desktop?.floatingClose?.();
+        break;
+      case 'collapse-all-sections': {
+        const tab = activeTab();
+        if (tab.type !== 'smart') break;
+        const allCollapsed = (tab.sections || []).every((section) => section.collapsed);
+        for (const section of tab.sections || []) section.collapsed = !allCollapsed;
+        state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
+        markDirty();
+        render();
+        showToast(allCollapsed ? 'All sections expanded' : 'All sections collapsed');
+        break;
+      }
+      case 'scroll-editor-top': {
+        const scroller = $('#editor-scroll');
+        if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+        break;
+      }
+      case 'scroll-editor-bottom': {
+        const scroller = $('#editor-scroll');
+        if (scroller) scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+        break;
+      }
       case 'apply-section-raw':
         applySectionRaw(target.dataset.sectionId);
         break;
@@ -8464,6 +8745,7 @@
       case 'menu-close':
       case 'menu-close-others':
       case 'menu-close-right':
+      case 'menu-detach-tab':
       case 'menu-duplicate':
       case 'menu-rename':
       case 'menu-export':
@@ -8474,6 +8756,11 @@
         else if (action === 'menu-close-others') closeOtherTabs(tabId);
         else if (action === 'menu-close-right') closeTabsToRight(tabId);
         else if (action === 'menu-duplicate') duplicateTabById(tabId);
+        else if (action === 'menu-detach-tab') {
+          state.detachedTabs.add(tabId);
+          desktop?.detachTab?.(tabId);
+          showToast('Opened tab in a new window');
+        }
         else if (action === 'menu-rename') openRenameModal(tabId);
         else if (action === 'menu-export') exportTab(tabId);
         else if (action === 'menu-delete') deleteNoteById(tabId);
@@ -9152,6 +9439,17 @@
       return;
     }
 
+    if (target.matches('[data-floating-search]')) {
+      state.ui.floatingSearch = target.value;
+      render();
+      const input = $('[data-floating-search]');
+      if (input) {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      }
+      return;
+    }
+
     if (target.matches('[data-api-name]')) {
       const section = findSection(target.closest('.smart-block')?.dataset.sectionId);
       if (!section) return;
@@ -9310,6 +9608,11 @@
     document.addEventListener('input', onInput);
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('paste', onPaste);
+    window.addEventListener('mouseup', () => {
+      if (state.windowMode === 'floating' && state.floatingMode === 'pinned') {
+        desktop?.floatingDragEnd?.();
+      }
+    });
 
     $('#toast-dismiss').addEventListener('click', () => $('#copy-toast').classList.add('hidden'));
 
@@ -9458,6 +9761,70 @@
 
   async function boot() {
     bindDocumentEvents();
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const requestedMode = urlParams.get('mode');
+    if (requestedMode === 'tab' || requestedMode === 'floating') {
+      state.windowMode = requestedMode;
+      state.windowId = urlParams.get('id') || '';
+      state.detachedTabId = urlParams.get('tabId') || '';
+      state.floatingSectionId = urlParams.get('sectionId') || '';
+      state.floatingTabId = state.detachedTabId;
+    }
+    document.body.dataset.windowMode = state.windowMode;
+    document.body.dataset.floatingMode = state.floatingMode;
+
+    if (desktop?.onStateSync) {
+      desktop.onStateSync((incoming) => {
+        const keepTabId = state.workspace?.activeTabId;
+        state.workspace = D.normalizeWorkspace(incoming);
+        if (state.windowMode === 'tab' && state.detachedTabId) {
+          state.workspace.activeTabId = state.detachedTabId;
+        } else if (keepTabId && state.workspace.tabs.some((entry) => entry.id === keepTabId)) {
+          state.workspace.activeTabId = keepTabId;
+        }
+        state.scrollTop = $('#editor-scroll')?.scrollTop ?? state.scrollTop;
+        render();
+      });
+    }
+    if (desktop?.onDetachedClosed) {
+      desktop.onDetachedClosed((tabId) => {
+        state.detachedTabs.delete(tabId);
+        if (state.windowMode === 'main') render();
+      });
+    }
+    if (desktop?.onFloatingMode) {
+      desktop.onFloatingMode((mode) => {
+        state.floatingMode = mode === 'pinned' ? 'pinned' : 'panel';
+        render();
+      });
+    }
+    if (desktop?.onInitMode) {
+      desktop.onInitMode((payload) => {
+        if (!payload || payload.mode !== state.windowMode) return;
+        state.windowId = payload.id || state.windowId;
+        state.detachedTabId = payload.tabId || state.detachedTabId;
+        state.floatingSectionId = payload.sectionId || state.floatingSectionId;
+        if (payload.state) state.workspace = D.normalizeWorkspace(payload.state);
+        if (state.windowMode === 'tab' && state.detachedTabId) {
+          state.workspace.activeTabId = state.detachedTabId;
+        }
+        if (state.windowMode === 'floating') {
+          const found = (state.workspace.tabs || [])
+            .find((tab) => (tab.sections || []).some((section) => section.id === state.floatingSectionId));
+          if (found) state.floatingTabId = found.id;
+        }
+        applyCurrentTheme();
+        render({ resetScroll: true });
+        if (state.windowMode === 'floating') {
+          desktop?.floatingResizePanel?.(
+            Math.min(420, Math.max(260, 340)),
+            Math.min(760, Math.max(260, 460))
+          );
+        }
+      });
+    }
+
     setupWindowControls();
 
     if (desktop?.appInfo) {
@@ -9518,12 +9885,16 @@
       setActiveProject(initialProject, initialWorkspace, { skipSync: true });
     }
 
-    if (!state.workspace.settings.reopenLastNote) {
+    if (!state.workspace.settings.reopenLastNote && state.windowMode === 'main') {
       const example = state.workspace.tabs.find((tab) => tab.id === 'example') || state.workspace.tabs[0];
       state.workspace.activeTabId = example.id;
     }
 
     render({ resetScroll: true });
+    if (state.windowMode === 'floating' && desktop?.floatingSetBackground) {
+      const theme = currentSyntaxTheme();
+      desktop.floatingSetBackground(theme?.colors?.editorBackground || '#2A282F');
+    }
   }
 
   if (document.readyState === 'loading') {

@@ -23,6 +23,8 @@ const ICON_NAMES = [
   'local_cafe',
   'rocket_launch', 'deployed_code', 'dns', 'cloud_upload', 'undo', 'schedule',
   'calendar_month', 'keyboard',
+  'picture_in_picture', 'vertical_align_top', 'vertical_align_bottom', 'unfold_less',
+  'expand_less', 'arrow_upward', 'arrow_downward', 'minimize', 'side_navigation',
 ].join(',');
 
 const REQUESTS = [

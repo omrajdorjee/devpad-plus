@@ -23,6 +23,23 @@ contextBridge.exposeInMainWorld('desktop', {
   isMaximized: () => ipcRenderer.invoke('window:is-maximized'),
   onMaximizeChange: (callback) => subscribe('window:maximized', callback),
 
+  // Detached tabs & always-on-top floating section windows
+  detachTab: (tabId) => ipcRenderer.invoke('window:detach-tab', String(tabId ?? '')),
+  openFloatingSection: (sectionId, tabId) =>
+    ipcRenderer.invoke('window:open-floating-section', String(sectionId ?? ''), String(tabId ?? '')),
+  syncState: (state) => ipcRenderer.invoke('window:sync-state', state),
+  onStateSync: (callback) => subscribe('window:state-sync', callback),
+  onInitMode: (callback) => subscribe('window:init-mode', callback),
+  onDetachedClosed: (callback) => subscribe('window:detached-closed', callback),
+  onFloatingMode: (callback) => subscribe('window:floating-mode', callback),
+  floatingMinimize: () => ipcRenderer.invoke('floating:minimize'),
+  floatingRestore: () => ipcRenderer.invoke('floating:restore'),
+  floatingPinEdge: (edge) => ipcRenderer.invoke('floating:pin-edge', String(edge ?? 'left')),
+  floatingDragEnd: () => ipcRenderer.invoke('floating:drag-end'),
+  floatingResizePanel: (w, h) => ipcRenderer.invoke('floating:resize-panel', Number(w), Number(h)),
+  floatingClose: () => ipcRenderer.invoke('floating:close'),
+  floatingSetBackground: (color) => ipcRenderer.invoke('floating:set-background', String(color ?? '')),
+
   // Workspace persistence
   loadState: () => ipcRenderer.invoke('state:load'),
   saveState: (state) => ipcRenderer.invoke('state:save', state),

@@ -28,6 +28,10 @@ const OLLAMA_STATUS_TIMEOUT_MS = 5000;
 
 /** @type {BrowserWindow | null} */
 let mainWindow = null;
+/** @type {Map<string, BrowserWindow>} */
+const detachedWindows = new Map();
+/** @type {Map<string, BrowserWindow>} */
+const floatingWindows = new Map();
 /** @type {JsonStore | null} */
 let workspaceStore = null;
 /** @type {JsonStore | null} */
@@ -148,7 +152,109 @@ function configureUpdater() {
 }
 
 function trusted(event) {
-  return mainWindow && event.sender === mainWindow.webContents;
+  const win = BrowserWindow.fromWebContents(event.sender);
+  return Boolean(win && !win.isDestroyed() && event.sender === win.webContents);
+}
+
+function windowFor(event) {
+  return BrowserWindow.fromWebContents(event.sender) || mainWindow;
+}
+
+function broadcastState(state, exceptWin = null) {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed() || win === exceptWin) continue;
+    win.webContents.send('window:state-sync', state);
+  }
+}
+
+const RENDERER_PRELOAD = path.join(__dirname, 'preload.js');
+
+function createSecondaryWindow({ mode, id, tabId, sectionId, width, height, extra = {} }) {
+  const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow.getBounds() : { x: 80, y: 80 };
+  const offset = (detachedWindows.size + floatingWindows.size) * 28;
+  const params = { mode };
+  if (tabId) params.tabId = String(tabId);
+  if (sectionId) params.sectionId = String(sectionId);
+
+  const win = new BrowserWindow({
+    width,
+    height,
+    x: parent.x + 40 + offset,
+    y: parent.y + 40 + offset,
+    minWidth: extra.minWidth ?? 360,
+    minHeight: extra.minHeight ?? 240,
+    show: false,
+    frame: false,
+    icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
+    backgroundColor: '#2A282F',
+    title: 'DevPad++',
+    autoHideMenuBar: true,
+    ...extra,
+    webPreferences: {
+      preload: RENDERER_PRELOAD,
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: false,
+    },
+  });
+
+  win.setMenuBarVisibility(false);
+  win.loadFile(RENDERER_HTML, { query: params });
+  win.once('ready-to-show', () => win.show());
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (event, url) => {
+    if (url !== win.webContents.getURL()) {
+      event.preventDefault();
+      if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    }
+  });
+  win.once('did-finish-load', () => {
+    if (win.isDestroyed()) return;
+    win.webContents.send('window:init-mode', {
+      mode,
+      id,
+      tabId: tabId || null,
+      sectionId: sectionId || null,
+      state: workspaceStore ? workspaceStore.read() : {},
+    });
+  });
+  return win;
+}
+
+function nearestEdge(bounds) {
+  const display = screen.getDisplayMatching(bounds);
+  const area = display.workArea;
+  const centerX = bounds.x + bounds.width / 2;
+  const centerY = bounds.y + bounds.height / 2;
+  const distances = {
+    left: centerX - area.x,
+    right: area.x + area.width - centerX,
+    top: centerY - area.y,
+    bottom: area.y + area.height - centerY,
+  };
+  return Object.entries(distances).sort((a, b) => a[1] - b[1])[0][0];
+}
+
+function pinnedBounds(edge) {
+  const cursor = screen.getCursorScreenPoint();
+  const area = screen.getDisplayMatching({ x: cursor.x, y: cursor.y, width: 1, height: 1 }).workArea;
+  const size = 44;
+  const gap = 8;
+  switch (edge) {
+    case 'right':
+      return { x: area.x + area.width - size - gap, y: Math.round(area.y + area.height / 2), width: size, height: size };
+    case 'top':
+      return { x: Math.round(area.x + area.width / 2), y: area.y + gap, width: size, height: size };
+    case 'bottom':
+      return { x: Math.round(area.x + area.width / 2), y: area.y + area.height - size - gap, width: size, height: size };
+    case 'left':
+    default:
+      return { x: area.x + gap, y: Math.round(area.y + area.height / 2), width: size, height: size };
+  }
 }
 
 function ollamaUrl(base, endpoint) {
@@ -402,24 +508,160 @@ function registerIpc() {
 
   ipcMain.handle('window:minimize', (event) => {
     if (!trusted(event)) throw new Error('Untrusted sender');
-    mainWindow.minimize();
+    windowFor(event).minimize();
   });
 
   ipcMain.handle('window:toggle-maximize', (event) => {
     if (!trusted(event)) throw new Error('Untrusted sender');
-    if (mainWindow.isMaximized()) mainWindow.unmaximize();
-    else mainWindow.maximize();
-    return mainWindow.isMaximized();
+    const win = windowFor(event);
+    if (win.isMaximized()) win.unmaximize();
+    else win.maximize();
+    return win.isMaximized();
   });
 
   ipcMain.handle('window:close', (event) => {
     if (!trusted(event)) throw new Error('Untrusted sender');
-    mainWindow.close();
+    windowFor(event).close();
   });
 
   ipcMain.handle('window:is-maximized', (event) => {
     if (!trusted(event)) throw new Error('Untrusted sender');
-    return mainWindow.isMaximized();
+    return windowFor(event).isMaximized();
+  });
+
+  ipcMain.handle('window:detach-tab', (event, tabId) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const id = String(tabId || '');
+    if (!id) throw new Error('Missing tab id');
+    const existing = detachedWindows.get(id);
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) existing.restore();
+      existing.focus();
+      return true;
+    }
+    const win = createSecondaryWindow({
+      mode: 'tab',
+      id,
+      tabId: id,
+      width: 1100,
+      height: 780,
+      extra: { minWidth: 420, minHeight: 360 },
+    });
+    detachedWindows.set(id, win);
+    win.on('close', () => {
+      detachedWindows.delete(id);
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('window:detached-closed', id);
+    });
+    win.on('closed', () => detachedWindows.delete(id));
+    return true;
+  });
+
+  ipcMain.handle('window:open-floating-section', (event, sectionId, tabId) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const id = String(sectionId || '');
+    if (!id) throw new Error('Missing section id');
+    const existing = floatingWindows.get(id);
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) existing.restore();
+      existing.focus();
+      return true;
+    }
+    const win = createSecondaryWindow({
+      mode: 'floating',
+      id,
+      sectionId: id,
+      tabId: String(tabId || ''),
+      width: 340,
+      height: 460,
+      extra: {
+        minWidth: 200,
+        minHeight: 160,
+        alwaysOnTop: true,
+        skipTaskbar: true,
+        fullscreenable: false,
+      },
+    });
+    win.__normalBounds = { x: win.getBounds().x, y: win.getBounds().y, width: 340, height: 460 };
+    win.__minimized = false;
+    floatingWindows.set(id, win);
+    win.on('closed', () => floatingWindows.delete(id));
+    return true;
+  });
+
+  ipcMain.handle('floating:minimize', (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const win = windowFor(event);
+    if (!win.__minimized) win.__normalBounds = win.getBounds();
+    win.__minimized = true;
+    win.setResizable(false);
+    win.setBounds(pinnedBounds(nearestEdge(win.getBounds())));
+    win.setAlwaysOnTop(true);
+    win.webContents.send('window:floating-mode', 'pinned');
+    return true;
+  });
+
+  ipcMain.handle('floating:restore', (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const win = windowFor(event);
+    win.__minimized = false;
+    win.setResizable(true);
+    const bounds = win.__normalBounds || { width: 340, height: 460 };
+    win.setBounds(bounds);
+    win.webContents.send('window:floating-mode', 'panel');
+    return true;
+  });
+
+  ipcMain.handle('floating:pin-edge', (event, edge) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const win = windowFor(event);
+    const valid = ['left', 'right', 'top', 'bottom'].includes(edge) ? edge : 'left';
+    win.setResizable(false);
+    win.setBounds(pinnedBounds(valid));
+    win.setAlwaysOnTop(true);
+    return valid;
+  });
+
+  ipcMain.handle('floating:drag-end', (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const win = windowFor(event);
+    if (!win.__minimized) return false;
+    const cursor = screen.getCursorScreenPoint();
+    win.setBounds(pinnedBounds(nearestEdge({ x: cursor.x, y: cursor.y, width: 1, height: 1 })));
+    return true;
+  });
+
+  ipcMain.handle('floating:resize-panel', (event, width, height) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const win = windowFor(event);
+    const w = Math.min(640, Math.max(240, Number(width) || 340));
+    const h = Math.min(900, Math.max(200, Number(height) || 460));
+    if (!win.__minimized) {
+      win.__normalBounds = { ...(win.__normalBounds || win.getBounds()), width: w, height: h };
+      win.setSize(w, h);
+    }
+    return true;
+  });
+
+  ipcMain.handle('floating:close', (event) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    windowFor(event).close();
+  });
+
+  ipcMain.handle('floating:set-background', (event, color) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    const hex = String(color || '').trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(hex)) windowFor(event).setBackgroundColor(hex);
+    return true;
+  });
+
+  ipcMain.handle('window:sync-state', (event, state) => {
+    if (!trusted(event)) throw new Error('Untrusted sender');
+    if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error('Invalid workspace state');
+    const serialized = JSON.stringify(state);
+    if (serialized.length > MAX_STATE_BYTES) throw new Error('Workspace state too large');
+    workspaceStore.write(state);
+    broadcastState(state, windowFor(event));
+    return true;
   });
 
   ipcMain.handle('state:load', (event) => {
@@ -435,6 +677,7 @@ function registerIpc() {
     const serialized = JSON.stringify(state);
     if (serialized.length > MAX_STATE_BYTES) throw new Error('Workspace state too large');
     workspaceStore.write(state);
+    broadcastState(state, windowFor(event));
     return true;
   });
 

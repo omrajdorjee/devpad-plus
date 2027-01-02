@@ -1989,6 +1989,7 @@ notes: Rolled back after SMTP timeouts
         color: TAG_COLORS.includes(sectionMeta.color) ? sectionMeta.color : 'neutral',
         view: sectionMeta.view === 'raw' ? 'raw' : 'gui',
         viewMode: sectionMeta.viewMode === 'markdown' && requestedKind === 'note' ? 'markdown' : 'gui',
+        collapsed: sectionMeta.collapsed === true,
         controls: ['env', 'snippets', 'api', 'release'].includes(sectionMeta.controls)
           ? sectionMeta.controls
           : null,
@@ -2534,6 +2535,7 @@ notes: Rolled back after SMTP timeouts
               color: TAG_COLORS.includes(section.color) ? section.color : 'neutral',
               view: section.view === 'raw' ? 'raw' : 'gui',
               viewMode: section.viewMode === 'markdown' && section.kind === 'note' ? 'markdown' : 'gui',
+              collapsed: section.collapsed === true,
               controls: ['env', 'snippets', 'api', 'release'].includes(section.controls)
                 ? section.controls
                 : section.kind === 'release'
@@ -2574,6 +2576,7 @@ notes: Rolled back after SMTP timeouts
               meta: '',
               badge: null,
               tags: [],
+              collapsed: typeof section.collapsed === 'boolean' ? section.collapsed : false,
               controls: null,
               rows: [],
               requests: [],
@@ -2841,6 +2844,8 @@ notes: Rolled back after SMTP timeouts
       color: TAG_COLORS.includes(section.color) ? section.color : 'neutral',
       view: section.view === 'raw' ? 'raw' : 'gui',
       viewMode: section.kind === 'note' && section.viewMode === 'markdown' ? 'markdown' : 'gui',
+      collapsed: section.collapsed === true,
+      collapsed: section.collapsed === true,
       controls: section.controls || null,
       activeRequestId: section.activeRequestId || '',
       ...(isApi ? { collections } : {}),

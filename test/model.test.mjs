@@ -475,6 +475,22 @@ test('section view mode survives the smart Markdown round trip', () => {
   assert.equal(parsed[0].view, 'gui');
 });
 
+test('collapsed sections survive raw Markdown and workspace round-trips', () => {
+  const D = loadModel();
+  const tab = sampleTab(D);
+  tab.sections[0].collapsed = true;
+  tab.sections[3].collapsed = true;
+  const raw = D.sectionsToMarkdown(tab);
+  assert.match(raw, /"collapsed":true/);
+  const parsed = D.parseRawNote(tab.title, raw);
+  assert.equal(parsed[0].collapsed, true);
+  assert.equal(parsed[3].collapsed, true);
+  assert.equal(parsed[1].collapsed, false);
+  const normalized = D.normalizeWorkspace({ tabs: [tab] });
+  assert.equal(normalized.tabs[0].sections[0].collapsed, true);
+  assert.equal(normalized.tabs[0].sections[1].collapsed, false);
+});
+
 test('Markdown Notes sections save raw edits as one document, not one row per line', () => {
   const D = loadModel();
   const tab = sampleTab(D);
